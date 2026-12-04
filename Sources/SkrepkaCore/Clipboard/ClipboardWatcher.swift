@@ -33,6 +33,7 @@ public actor ClipboardWatcher {
     /// baseline instead of emitting whatever happened to be on the clipboard
     /// when Skrepka launched.
     private var lastChangeCount: Int?
+    private var lastFrontmostBundleID: String?
     /// Whichever of the two loops ``start()`` chose. One property, because only
     /// one of them ever runs.
     private var watchTask: Task<Void, Never>?
@@ -69,6 +70,7 @@ public actor ClipboardWatcher {
     /// newest decisions while the consumer is busy. Nil keeps every decision.
     public func start(maximumPendingDecisions: Int? = nil) async -> AsyncStream<CaptureDecision> {
         stop()
+        lastFrontmostBundleID = await sourceProvider()
         lastChangeCount = await source.changeCount()
         let (stream, continuation) = AsyncStream<CaptureDecision>.makeStream(
             bufferingPolicy: maximumPendingDecisions.map { .bufferingNewest(max(0, $0)) } ?? .unbounded
@@ -137,29 +139,34 @@ public actor ClipboardWatcher {
     /// beat's worth when polling. Internal rather than private so a test can
     /// drive either loop a step at a time instead of racing a timer.
     ///
-    /// **Every `await` below releases the actor, and ``pause()`` and
-    /// ``resume()`` are exactly what runs in the gap** — the paste path calls
-    /// one on each side of a write of its own to the clipboard. So the pause
-    /// state is re-read after each suspension rather than once at the top.
-    /// Reading it once let a check that began before the paste finish after it
-    /// and read back Skrepka's own paste-back as a fresh capture: ordinarily a
-    /// duplicate that reorders history, and at worst a concealed clip pasted as
-    /// plain text landing as a new *unconcealed* row, which ``syncIndex`` would
-    /// then offer to peers.
+    /// Rechecks the pause state and count after each suspension so a paste
+    /// that pauses and re-baselines the watcher cannot be captured as a copy.
+    /// Records a change before sampling the foreground app so overlapping
+    /// checks cannot act on it twice.
+    ///
+    /// Samples the foreground app even on steady ticks. If either endpoint
+    /// of the interval is excluded, the new selection may have come from it.
     func checkForChange() async {
         let current = await source.changeCount()
         guard let last = lastChangeCount else {
             lastChangeCount = current
             return
         }
-        guard current != last, !isPaused else { return }
-        // Written before the read rather than after, so two checks that overlap
-        // cannot both act on one change. It doubles as this call's token: only
-        // a ``resume()`` re-baselining onto something newer can change it back.
+        guard !isPaused else { return }
         lastChangeCount = current
 
         let bundleID = await sourceProvider()
         guard isStillCurrent(current) else { return }
+        let previousBundleID = lastFrontmostBundleID
+        lastFrontmostBundleID = bundleID
+
+        guard current != last else { return }
+        let excluded = [bundleID, previousBundleID].compactMap { $0 }
+            .first(where: rules.excludedBundleIDs.contains)
+        if let excluded {
+            emit(.rejectedExcludedApp(bundleID: excluded))
+            return
+        }
         let read = await source.read(sourceBundleID: bundleID)
         guard isStillCurrent(current) else { return }
 

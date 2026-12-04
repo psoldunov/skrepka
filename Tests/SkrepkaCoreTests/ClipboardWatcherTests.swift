@@ -131,12 +131,13 @@ struct ClipboardWatcherTests {
     /// rather than outrunning it.
     @Test("A paste that lands mid-check is not captured")
     func pauseDuringACheckSuppressesTheCapture() async {
-        let source = FakeClipboardSource()
+        let source = FakeClipboardSource(pushes: true)
         let gate = CheckGate()
         let watcher = ClipboardWatcher(
             source: source,
             pollInterval: Self.neverAgain,
             sourceProvider: {
+                guard await source.changeCount() != 0 else { return nil }
                 await gate.enter()
                 return nil
             }
@@ -163,12 +164,13 @@ struct ClipboardWatcherTests {
     /// `sourceProvider` into a dropped copy.
     @Test("A check suspended across no pause still captures")
     func aSuspendedCheckStillCaptures() async throws {
-        let source = FakeClipboardSource()
+        let source = FakeClipboardSource(pushes: true)
         let gate = CheckGate()
         let watcher = ClipboardWatcher(
             source: source,
             pollInterval: Self.neverAgain,
             sourceProvider: {
+                guard await source.changeCount() != 0 else { return nil }
                 await gate.enter()
                 return "com.example.editor"
             }
