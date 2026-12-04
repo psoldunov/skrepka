@@ -90,6 +90,24 @@ struct PictureFilePreviewTests {
         #expect(!outside.detail.isEmpty)
     }
 
+    /// Checks the live-push metadata for a generic re-copy of a stored picture selection.
+    @Test("a live push uses the stored picture kind and selection count")
+    func repeatedCopyPushesStoredPictureKind() async throws {
+        let (daemon, directory) = try ForeignFileWriteTests.daemon()
+        let files = [directory.appending(path: "shot.png"), directory.appending(path: "loop.gif")]
+        let payload = ClipPayload(representations: ["public.file-url": Data(files[0].absoluteString.utf8)])
+        let picture = ClipItem(kind: .imageFile, text: "2 pictures", payload: payload, fileURLs: files)
+        let repeatCopy = ClipItem(kind: .file, text: "2 pictures", payload: payload, fileURLs: files)
+        try #require(picture.contentHash == repeatCopy.contentHash)
+        try #require(await daemon.historyStore.capture(picture))
+        try #require(await daemon.historyStore.capture(repeatCopy))
+
+        let device = try #require(SyncDeviceID(hex: FileSyncDocumentTests.peer))
+        let meta = try #require(await daemon.meta(for: repeatCopy, originDeviceID: device))
+        #expect(meta.kind == ClipKind.imageFile.rawValue)
+        #expect(meta.fileCount == 2)
+    }
+
     /// Checks that a foreign selection takes its layers from the held bundle in bundle order.
     @Test("foreign layers use the indexed bundle file and enforce the byte cap")
     func layersFromForeignBundle() async throws {

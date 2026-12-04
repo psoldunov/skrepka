@@ -6,12 +6,22 @@ import Testing
 /// Sync metadata normalisation, wire compatibility and combining.
 @Suite("Sync clip metadata")
 struct SyncClipMetaTests {
+    /// Checks that an out-of-range wire count leaves the rest of the metadata intact.
     @Test(
-        "Rejects invalid file counts on the wire",
-        arguments: [CBORValue.integer(-1), .integer(0), .integer(1_000_001), .text("2")]
+        "Out-of-range wire file counts stay unknown",
+        arguments: [
+            CBORValue.integer(-1), .integer(0), .integer(1_000_001), .unsigned(.max), .negative(.max),
+        ]
     )
-    func rejectsInvalidWireFileCount(_ count: CBORValue) throws {
+    func decodesOutOfRangeWireFileCount(_ count: CBORValue) throws {
         let frame = try fileMetaFrame(count)
+        #expect(try FrameCodec.message(from: frame) == .itemMeta(fileMeta()))
+    }
+
+    /// Checks that a noninteger count is still a wire shape error.
+    @Test("Rejects a noninteger file count on the wire")
+    func rejectsNonintegerWireFileCount() throws {
+        let frame = try fileMetaFrame(.text("2"))
         #expect(throws: FrameError.self) { try FrameCodec.message(from: frame) }
     }
 

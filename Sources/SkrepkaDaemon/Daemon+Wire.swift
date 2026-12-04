@@ -3,20 +3,22 @@ import SkrepkaCore
 import SkrepkaSync
 
 extension Daemon {
-    /// Describes the captured item at its persisted version for the given sync identity.
-    func meta(for item: ClipItem, createdAt: Date, originDeviceID: SyncDeviceID) -> SyncClipMeta {
+    /// Describes the capture's payload for the given sync identity, using the
+    /// stored timestamp, kind and file count. Returns nil if the capture cannot be pushed.
+    func meta(for item: ClipItem, originDeviceID: SyncDeviceID) async -> SyncClipMeta? {
+        guard let stored = await store.livePushSummary(for: item) else { return nil }
         let representations = item.payload.representations.compactMap { type, data in
             RepresentationKeyMap.key(forUTI: type)
                 .map { RepresentationDescriptor(key: $0, byteCount: data.count) }
         }
         return SyncClipMeta(
             contentHash: item.contentHash,
-            kind: item.kind.rawValue,
+            kind: stored.kind.rawValue,
             preview: item.text,
-            createdAt: createdAt,
+            createdAt: stored.createdAt,
             isPinned: LWWRegister(
                 value: item.isPinned,
-                timestamp: createdAt,
+                timestamp: stored.createdAt,
                 deviceID: originDeviceID
             ),
             isConcealed: item.isConcealed,
@@ -25,7 +27,7 @@ extension Daemon {
             sourceBundleID: item.sourceBundleID,
             originDeviceID: originDeviceID,
             representations: representations,
-            fileCount: item.fileURLs.isEmpty ? nil : item.fileURLs.count
+            fileCount: stored.fileCount > 0 ? stored.fileCount : nil
         )
     }
 
