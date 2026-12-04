@@ -4,6 +4,14 @@ import Logging
 #if canImport(Glibc)
     import Glibc
 #endif
+// For `stat`'s members in the static release build — see `OpenedFile.swift`.
+#if canImport(CoreFoundation)
+    import CoreFoundation
+#endif
+// And in a cold debug build — see `OpenedFile.swift`.
+#if canImport(CDispatch)
+    import CDispatch
+#endif
 
 /// `config.json` on the disk: read once at start, rewritten whole on every
 /// change.
