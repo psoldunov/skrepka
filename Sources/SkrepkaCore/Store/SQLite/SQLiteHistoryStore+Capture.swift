@@ -23,11 +23,13 @@
                     if let existing = try clipRow(contentHash: item.contentHash) {
                         try database.run(
                             """
-                            UPDATE clip SET created_at = ?, source_bundle_id = ? WHERE id = ?
+                            UPDATE clip SET created_at = ?, source_bundle_id = ?,
+                                is_concealed = MAX(is_concealed, ?) WHERE id = ?
                             """,
                             [
                                 .value(item.createdAt),
                                 .value(item.sourceBundleID ?? existing.sourceBundleID),
+                                .value(item.isConcealed),
                                 .value(existing.id),
                             ]
                         )

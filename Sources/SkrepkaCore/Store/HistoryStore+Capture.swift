@@ -26,6 +26,7 @@
                 if let existing = try recordMatching(contentHash: item.contentHash) {
                     existing.createdAt = item.createdAt
                     existing.sourceBundleID = item.sourceBundleID ?? existing.sourceBundleID
+                    existing.isConcealed = existing.isConcealed || item.isConcealed
                     backfillDetails(details, from: item, into: existing)
                     try context.save()
                     project(upserts: [existing])
