@@ -4,8 +4,8 @@ import SkrepkaIPC
 ///
 /// A seam over ``DaemonProxy`` so the window can be driven by a fake in a test
 /// or the palette demo, the same way `SyncDaemon` narrows the daemon for the
-/// Settings window. Every member is one the daemon exports at interface
-/// version 3 — see `SkrepkaInterface`.
+/// Settings window. Each member is one the daemon exports; those newer than
+/// interface version 3 say so — see `SkrepkaInterface`.
 public protocol PickerDaemon: Sendable {
     /// History, newest first with pinned entries hoisted. `limit` of 0 is all.
     func history(limit: UInt32) async throws -> HistoryDocument
@@ -21,6 +21,10 @@ public protocol PickerDaemon: Sendable {
     func delete(_ selector: ClipSelector) async throws -> ActionDocument
     /// The picture one entry holds. `maxBytes` of 0 asks the daemon's default.
     func preview(_ selector: ClipSelector, maxBytes: UInt32) async throws -> PreviewDocument
+    /// The picture of the `index`-th file of a copied selection. Since
+    /// interface version 7.
+    func previewLayer(_ selector: ClipSelector, index: UInt32, maxBytes: UInt32) async throws
+        -> PreviewDocument
     /// One element per `HistoryChanged`, until the caller stops reading.
     func historyChanges() async throws -> AsyncStream<Void>
     /// Every entry whose bytes are arriving from a peer now. Since interface
@@ -39,6 +43,21 @@ extension PickerDaemon {
             history: .init(entries: 0, pinned: 0, images: 0),
             protectedMarkers: []
         )
+    }
+
+    /// No layer — what a fake that predates stacks answers.
+    ///
+    /// - Parameters:
+    ///   - selector: The entry.
+    ///   - index: Which file; ignored.
+    ///   - maxBytes: The limit; ignored.
+    /// - Returns: A document with no picture.
+    public func previewLayer(
+        _ selector: ClipSelector,
+        index: UInt32,
+        maxBytes: UInt32
+    ) async throws -> PreviewDocument {
+        .unavailable("No preview", contentHash: selector.wireValue)
     }
 
     /// Nothing arriving — what a fake that predates transfers answers.

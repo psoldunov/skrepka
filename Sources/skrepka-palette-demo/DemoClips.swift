@@ -14,7 +14,43 @@ enum DemoClips {
     private static let notePreview =
         "Retention is two dials, not one: a hard item count and an age cutoff. Pinned entries a…"
 
+    /// The canned history, newest first.
+    ///
+    /// - Returns: Every demo row.
     static func all() -> [ClipDocument] {
+        let rows = singles()
+        return Array(rows.prefix(1)) + selections() + Array(rows.dropFirst())
+    }
+
+    /// Copies of several files: three pictures, which stack, and three mixed
+    /// files, which do not.
+    ///
+    /// - Returns: The two rows.
+    private static func selections() -> [ClipDocument] {
+        let now = Date()
+        return [
+            doc(
+                hash: "j10",
+                preview: "sunset.png, forest.png, lake.png",
+                kind: "imageFile",
+                at: now.addingTimeInterval(-15),
+                bytes: 3_100_000,
+                files: 3,
+                hasPreview: true),
+            doc(
+                hash: "k11",
+                preview: "report.pdf, data.csv, notes.zip",
+                kind: "file",
+                at: now.addingTimeInterval(-20),
+                bytes: 840_000,
+                files: 3),
+        ]
+    }
+
+    /// One row of every kind that holds a single thing.
+    ///
+    /// - Returns: The rows, newest first.
+    private static func singles() -> [ClipDocument] {
         let now = Date()
         func ago(_ seconds: TimeInterval) -> Date { now.addingTimeInterval(-seconds) }
         return [
@@ -75,10 +111,29 @@ enum DemoClips {
             hasPreview: hasPreview)
     }
 
-    /// A blue-to-pink gradient with a couple of glass discs, drawn with Cairo
-    /// and encoded as PNG — a stand-in screenshot for the image row so its
-    /// thumbnail reads as a real picture next to the macOS one.
-    static func previewPNG() -> Data? {
+    /// A colour, each part from 0 to 1.
+    typealias Tint = (red: Double, green: Double, blue: Double)
+
+    /// The pictures of the demo's three-image selection, front first.
+    ///
+    /// - Returns: PNGs in three colourings.
+    static func layerPNGs() -> [Data] {
+        [
+            previewPNG(from: (1.0, 0.62, 0.04), to: (1.0, 0.22, 0.37)),
+            previewPNG(from: (0.19, 0.82, 0.35), to: (0.0, 0.35, 0.3)),
+            previewPNG(from: (0.39, 0.82, 1.0), to: (0.37, 0.36, 0.9)),
+        ].compactMap { $0 }
+    }
+
+    /// A gradient with a couple of glass discs, drawn with Cairo and encoded as
+    /// PNG — a stand-in screenshot, so a thumbnail reads as a real picture next
+    /// to the macOS one.
+    ///
+    /// - Parameters:
+    ///   - start: The top-left colour; blue by default.
+    ///   - end: The bottom-right colour; pink by default.
+    /// - Returns: The PNG, or nil when Cairo cannot make it.
+    static func previewPNG(from start: Tint = (0.04, 0.48, 1.0), to end: Tint = (1.0, 0.42, 0.82)) -> Data? {
         guard let surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 512, 512),
             let context = cairo_create(surface)
         else { return nil }
@@ -86,16 +141,22 @@ enum DemoClips {
             cairo_destroy(context)
             cairo_surface_destroy(surface)
         }
-        paint(into: context)
+        paint(into: context, from: start, to: end)
         let path = NSTemporaryDirectory() + "skrepka-demo-preview.png"
         guard cairo_surface_write_to_png(surface, path) == CAIRO_STATUS_SUCCESS else { return nil }
         return try? Data(contentsOf: URL(fileURLWithPath: path))
     }
 
-    private static func paint(into context: OpaquePointer) {
+    /// Paints the gradient and its discs.
+    ///
+    /// - Parameters:
+    ///   - context: Where to paint.
+    ///   - start: The gradient's top-left colour.
+    ///   - end: Its bottom-right colour.
+    private static func paint(into context: OpaquePointer, from start: Tint, to end: Tint) {
         if let gradient = cairo_pattern_create_linear(0, 0, 512, 512) {
-            cairo_pattern_add_color_stop_rgb(gradient, 0, 0.04, 0.48, 1.0)
-            cairo_pattern_add_color_stop_rgb(gradient, 1, 1.0, 0.42, 0.82)
+            cairo_pattern_add_color_stop_rgb(gradient, 0, start.red, start.green, start.blue)
+            cairo_pattern_add_color_stop_rgb(gradient, 1, end.red, end.green, end.blue)
             cairo_set_source(context, gradient)
             cairo_paint(context)
             cairo_pattern_destroy(gradient)

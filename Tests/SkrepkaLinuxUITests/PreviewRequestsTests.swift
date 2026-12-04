@@ -69,11 +69,11 @@ struct PickerLinkPreviewFailureTests {
         let (events, sink) = AsyncStream<PickerEvent>.makeStream()
         let link = PickerLink(connect: { throw Unreachable() }, report: { sink.yield($0) })
         await link.start(retryingAfter: .milliseconds(50))
-        link.preview(hash: "abc")
+        link.preview(PreviewTarget(hash: "abc"))
 
         var reported: PreviewDocument?
         for await event in events {
-            guard case .preview(let hash, let document) = event, hash == "abc" else { continue }
+            guard case .preview(let target, let document) = event, target.hash == "abc" else { continue }
             reported = document
             break
         }

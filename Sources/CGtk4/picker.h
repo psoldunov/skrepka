@@ -100,6 +100,22 @@ static inline void skrepka_image_set_icon_names(GtkImage *image, const char *fir
 /// theme lacks the guessed icon still draws a built-in rather than a
 /// missing-image glyph. Falls back entirely to `fallback` when the type cannot
 /// be guessed.
+/* Puts `child`, a square `side` wide, into the GtkFixed `fixed` with the middle
+ * of its bottom edge at (`pivot_x`, `pivot_y`), turned `degrees` clockwise about
+ * that point. */
+static inline void skrepka_fixed_put_tilted(GtkWidget *fixed, GtkWidget *child,
+                                            float pivot_x, float pivot_y,
+                                            float degrees, float side) {
+	graphene_point_t pivot = {pivot_x, pivot_y};
+	graphene_point_t corner = {-side / 2, -side};
+	GskTransform *transform = gsk_transform_translate(NULL, &pivot);
+	transform = gsk_transform_rotate(transform, degrees);
+	transform = gsk_transform_translate(transform, &corner);
+	gtk_fixed_put(GTK_FIXED(fixed), child, 0, 0);
+	gtk_fixed_set_child_transform(GTK_FIXED(fixed), child, transform);
+	gsk_transform_unref(transform);
+}
+
 static inline void skrepka_image_set_file_icon(GtkImage *image, const char *filename,
                                                const char *fallback) {
 	gboolean uncertain = FALSE;

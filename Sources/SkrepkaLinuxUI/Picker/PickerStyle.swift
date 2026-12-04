@@ -42,12 +42,19 @@ enum PickerStyle {
     }
 
     /// The whole stylesheet, as one string, with every length at `scale`.
+    ///
+    /// - Parameters:
+    ///   - isDark: Which mode's colours.
+    ///   - accent: The selection colour, as a CSS value.
+    ///   - scale: The interface size.
+    /// - Returns: The stylesheet.
     static func css(isDark: Bool, accent: String, scale: InterfaceScale = .standard) -> String {
         let palette = SkrepkaPalette.forMode(isDark: isDark)
         let design = [
             window(palette),
             search(palette),
             list(palette, accent: accent),
+            stack(palette),
             footer(palette),
             empty(palette),
         ].joined(separator: "\n")
@@ -132,6 +139,22 @@ enum PickerStyle {
         .skrepka-list > row:selected .skrepka-transfer progressbar progress { background: #ffffff; }
         .skrepka-list > row:selected .skrepka-badge {
           color: rgba(255,255,255,0.85); background: rgba(255,255,255,0.16);
+        }
+        """
+    }
+
+    /// The file stack's layers and the file count in a tile's corner. The
+    /// count is opaque, so it reads over a picture and a selected row alike.
+    ///
+    /// - Parameter palette: The mode's colours.
+    /// - Returns: The rules.
+    private static func stack(_ palette: SkrepkaPalette) -> String {
+        """
+        .skrepka-layer { filter: drop-shadow(0 1px 2px rgba(0,0,0,0.32)); }
+        .skrepka-count {
+          font-size: 9px; font-weight: 600; font-feature-settings: "tnum"; color: \(palette.primary);
+          background: \(palette.window); border-radius: 4px;
+          border: 0.5px solid \(palette.hairline); padding: 0 4px; margin: 3px;
         }
         """
     }
