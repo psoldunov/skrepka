@@ -54,6 +54,15 @@ struct DaemonSettings: Codable, Sendable, Hashable {
         sync: Sync(enabled: true)
     )
 
+    /// What stands in for a config that exists and cannot be read: the
+    /// defaults with both retention limits off. Nobody can tell what that file
+    /// asked for, and an eviction made on a guess cannot be taken back.
+    static let withoutEviction = DaemonSettings(
+        version: currentVersion,
+        retention: Retention(maximumItems: 0, maximumAgeDays: 0),
+        sync: Sync(enabled: true)
+    )
+
     init(
         version: Int,
         retention: Retention,

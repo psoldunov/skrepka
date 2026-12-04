@@ -75,6 +75,110 @@ extension HistoryStoringTests {
         #expect(try await store.payload(for: meta.contentHash, key: EngineFixtures.richTextKey) == rich)
     }
 
+    /// Live push names the same stored version that an index offer would name.
+    @Test("A live push uses the persisted copy time", arguments: HistoryStoreEngine.all)
+    func livePushUsesThePersistedCopyTime(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let now = Date()
+        let copied = EngineFixtures.item("re-copy", at: now)
+        let tombstone = Tombstone(
+            contentHash: copied.contentHash,
+            deletedAt: now.addingTimeInterval(120),
+            deviceID: EngineFixtures.peerDevice
+        )
+        try await store.recordTombstone(tombstone)
+        try #require(await store.capture(copied))
+
+        let sentAt = try #require(await store.livePushCreatedAt(for: copied))
+        let indexedAt = try #require(try await store.syncIndex(since: nil).first?.createdAt)
+        #expect(WireTimestamp(sentAt) == WireTimestamp(indexedAt))
+        #expect(WireTimestamp(sentAt).milliseconds == WireTimestamp(tombstone.deletedAt).milliseconds + 1)
+    }
+
+    /// A newer push advances the persisted version even when its bytes are already held.
+    @Test(
+        "Peer pushes advance the copy time only when newer",
+        arguments: HistoryStoreEngine.all)
+    func acceptedPushAdvancesTheStoredVersion(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let old = EngineFixtures.meta("repeated push", at: EngineFixtures.at(1))
+        let newest = EngineFixtures.meta("repeated push", at: EngineFixtures.at(3))
+        let delayed = EngineFixtures.meta("repeated push", at: EngineFixtures.at(2))
+        let bytes = [EngineFixtures.plainTextKey: Data("repeated push".utf8)]
+
+        try #require(try await store.capture(old, payloads: bytes))
+        try #require(try await store.capture(newest, payloads: bytes))
+        #expect(try await store.syncIndex(since: nil).first?.createdAt == newest.createdAt)
+        #expect(try await store.capture(delayed, payloads: bytes))
+        #expect(try await store.syncIndex(since: nil).first?.createdAt == newest.createdAt)
+    }
+
+    /// An older offer supplies the bytes still missing after a local re-copy.
+    @Test("Delayed peer bytes fill a row re-copied locally", arguments: HistoryStoreEngine.all)
+    func delayedPeerBytesFillALocalRecopy(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let older = EngineFixtures.meta("repeated", at: EngineFixtures.at(1))
+        let recopy = EngineFixtures.item("repeated", at: EngineFixtures.at(2))
+        try await store.applyRemote([.insert(older)])
+        try #require(await store.capture(recopy))
+        try #require(try await store.payload(for: older.contentHash, key: EngineFixtures.plainTextKey) == nil)
+
+        let bytes = Data("repeated".utf8)
+        #expect(try await store.capture(older, payloads: [EngineFixtures.plainTextKey: bytes]))
+        #expect(try await store.payload(for: older.contentHash, key: EngineFixtures.plainTextKey) == bytes)
+        #expect(try await store.syncIndex(since: nil).first?.createdAt == recopy.createdAt)
+    }
+
+    /// A peer cannot fill the missing bytes of a row marked concealed by a local re-copy.
+    @Test("An older offer cannot fill a concealed row", arguments: HistoryStoreEngine.all)
+    func delayedPeerBytesCannotFillAConcealedRow(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let offered = EngineFixtures.meta("concealed", at: EngineFixtures.at(1))
+        let recopy = EngineFixtures.item("concealed", concealed: true, at: EngineFixtures.at(2))
+        try await store.applyRemote([.insert(offered)])
+        try #require(await store.capture(recopy))
+
+        let bytes = Data("concealed".utf8)
+        #expect(try await !store.capture(offered, payloads: [EngineFixtures.plainTextKey: bytes]))
+        #expect(try await store.syncIndex(since: nil).isEmpty)
+    }
+
+    /// Applies a plan derived before another capture replaced the row's version.
+    @Test("A delayed delete preserves a newer copy", arguments: HistoryStoreEngine.all)
+    func delayedDeletePreservesNewerCopy(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let now = Date()
+        let newer = EngineFixtures.meta("recopied", at: now)
+        try await store.applyRemote([.insert(newer)])
+        let tombstone = Tombstone(
+            contentHash: newer.contentHash,
+            deletedAt: now.addingTimeInterval(-1),
+            deviceID: EngineFixtures.peerDevice
+        )
+
+        try await store.applyRemote([
+            .recordTombstone(tombstone), .deleteLocally(contentHash: newer.contentHash),
+        ])
+        #expect(try await store.syncIndex(since: nil).first?.createdAt == newer.createdAt)
+    }
+
+    /// Applies a pin action derived before the more recent register landed.
+    @Test("A delayed pin action preserves the newer register", arguments: HistoryStoreEngine.all)
+    func delayedPinPreservesNewerRegister(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let now = Date()
+        let meta = EngineFixtures.meta("pin race", at: now.addingTimeInterval(-2))
+        let newer = LWWRegister(value: false, timestamp: now, deviceID: EngineFixtures.localDevice)
+        let older = LWWRegister(
+            value: true, timestamp: now.addingTimeInterval(-1), deviceID: EngineFixtures.peerDevice)
+        try await store.applyRemote([
+            .insert(meta), .applyPin(contentHash: meta.contentHash, register: newer),
+        ])
+
+        try await store.applyRemote([.applyPin(contentHash: meta.contentHash, register: older)])
+        #expect(try await store.syncIndex(since: nil).first?.isPinned == newer)
+    }
+
     /// Identity is `contentHash`, so a peer can name content this machine
     /// captured itself. Filling in absent bytes must not become a way to replace
     /// bytes that are there.

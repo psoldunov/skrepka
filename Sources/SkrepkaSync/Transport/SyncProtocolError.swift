@@ -6,6 +6,12 @@ public enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertibl
     /// The peer went away where an answer was required.
     case connectionClosed
 
+    /// An index did not fit within the allowed number of pages.
+    case indexOfferTooLarge
+
+    /// A single entry could not fit in an index page.
+    case indexEntryTooLarge
+
     case unexpectedMessage(expected: SyncMessageType, got: SyncMessageType)
 
     /// A `payloadChunk` that does not continue where the last one stopped.
@@ -24,6 +30,10 @@ public enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertibl
         switch self {
         case .connectionClosed:
             "the peer closed the connection before answering"
+        case .indexOfferTooLarge:
+            "the index exceeds the \(SyncLimits.maximumIndexPages) page limit"
+        case .indexEntryTooLarge:
+            "an index entry exceeds the frame budget"
         case .unexpectedMessage(let expected, let got):
             "expected \(expected) and the peer sent \(got)"
         case .payloadOutOfOrder(let expected, let got):

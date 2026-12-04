@@ -33,6 +33,7 @@ protocol HistoryStoreConforming: Sendable {
     func delete(_ id: UUID) async
     func clear(keepingPinned: Bool) async
 
+    func livePushCreatedAt(for item: ClipItem) async -> Date?
     func syncIndex(since cursor: Date?) async throws -> [SyncClipMeta]
     func applyRemote(_ actions: [MergeAction]) async throws
     func tombstones(since cursor: Date?) async throws -> [Tombstone]
@@ -45,7 +46,9 @@ protocol HistoryStoreConforming: Sendable {
     /// `MergeInput.now` is: a ninety-day window is untestable against a clock.
     func pruneExpiredTombstones(asOf now: Date) async throws
     func payload(for contentHash: String, key: RepresentationKey) async throws -> Data?
-    func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws
+    /// Returns false when policy refuses the offer, so callers can suppress clipboard handoff.
+    @discardableResult
+    func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws -> Bool
 
     func pairedPeers() async throws -> [PairedPeer]
     func pairedPeer(_ deviceID: SyncDeviceID) async throws -> PairedPeer?

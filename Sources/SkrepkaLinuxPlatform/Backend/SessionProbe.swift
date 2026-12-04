@@ -124,6 +124,7 @@ public struct SessionProbe: Sendable {
         // `run(environment:)` would only appear to take an argument.
         let globals = waylandDisplay.map { WaylandGlobals.enumerate(displayName: $0) } ?? []
         let x11Display = environment["DISPLAY"]
+        if x11Display != nil { _ = XClipboardSession.installIOErrorHandler }
 
         return Self.decide(
             waylandGlobals: globals,

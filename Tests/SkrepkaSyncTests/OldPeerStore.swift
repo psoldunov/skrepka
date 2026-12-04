@@ -16,6 +16,17 @@ actor OldPeerStore: HistoryStoring {
         await inner.syncIndex(since: cursor)
     }
 
+    /// Merges a peer offer at `receivedAt`, filtering peer items to the representations this older peer can store.
+    func mergeRemote(
+        items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
+    ) async -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
+        await inner.mergeRemote(
+            items: items.map { CapabilityFilter.none.meta($0) },
+            tombstones: tombstones,
+            receivedAt: receivedAt
+        )
+    }
+
     func applyRemote(_ actions: [MergeAction]) async {
         await inner.applyRemote(
             actions.map { action in
@@ -37,10 +48,12 @@ actor OldPeerStore: HistoryStoring {
         await inner.payload(for: contentHash, key: key)
     }
 
-    func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async {
+    /// Applies this peer's capability filter and reports whether the inner store accepted the offer.
+    @discardableResult
+    func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async -> Bool {
         if !payloads.isEmpty { capturesWithBytes += 1 }
         let filter = CapabilityFilter.none
-        await inner.capture(filter.meta(meta), payloads: filter.payloads(payloads))
+        return await inner.capture(filter.meta(meta), payloads: filter.payloads(payloads))
     }
 }
 

@@ -92,14 +92,10 @@
         /// by pasteboard type. Denormalised out of ``payloadData`` — see
         /// ``RepresentationIndex``.
         ///
-        /// It records what the content *has*, not what this machine *holds*, so
-        /// an index offer filters it against the payload before advertising it:
-        /// a row learned from a peer carries the full claim while holding none
-        /// of the bytes, and offering that claim onward would have a peer fetch
-        /// what this device cannot serve. That filter is the one external-storage
-        /// read this field was denormalised to avoid, and it is paid only by rows
-        /// that actually hold bytes.
+        /// Includes representations a peer offered even if this device never fetched them.
         var representationIndex: Data?
+        /// Representation byte counts for bytes held locally. Nil marks a row awaiting backfill.
+        var heldRepresentationIndex: Data?
 
         init(
             id: UUID,

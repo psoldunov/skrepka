@@ -7,10 +7,6 @@ import Foundation
 /// conforms to it; the Linux daemon's store will conform to the same thing; a
 /// test conforms with a dictionary.
 ///
-/// Deliberately six methods. Everything the transport does is metadata offers,
-/// tombstones and one payload at a time, and any method beyond those would be
-/// a decision the store is making on the protocol's behalf.
-///
 /// **Concealed content is filtered by the conformance, on both paths that can
 /// emit it** — ``syncIndex(since:)`` and ``payload(for:key:)`` — never by a
 /// caller. The storage boundary is the only honest place for that rule, because
@@ -32,6 +28,14 @@ public protocol HistoryStoring: Sendable {
     /// miss anything asks for the whole index instead of carrying a cursor at
     /// all.
     func syncIndex(since cursor: Date?) async throws -> [SyncClipMeta]
+
+    /// Merges the peer's items and tombstones on the store's isolation domain without suspending
+    /// between the local reads and writes. `receivedAt` supplies the merge clock.
+    /// Returns the pre-merge local index and the applied actions for payload fetch planning.
+    @discardableResult
+    func mergeRemote(
+        items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
+    ) async throws -> (localItems: [SyncClipMeta], actions: [MergeAction])
 
     /// Applies a merge plan.
     ///
@@ -83,5 +87,7 @@ public protocol HistoryStoring: Sendable {
     /// device captured itself — the hash is over the content, not over who has
     /// it — so a conformance that overwrote would let a peer substitute its own
     /// bytes for the user's under a hash that still matches the original.
-    func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws
+    /// Returns false when policy refuses the offer, so callers can suppress clipboard handoff.
+    @discardableResult
+    func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws -> Bool
 }

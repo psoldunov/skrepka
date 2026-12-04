@@ -1,4 +1,4 @@
-# The Linux development environment: Swift 6.3 and everything the Linux targets
+# The Linux development environment: Swift 6.4 and everything the Linux targets
 # link, inside an FHS sandbox so the official toolchain runs unmodified.
 #
 #   nix build .#linux-dev-env -o .build-linux/nix-dev-env
@@ -27,10 +27,10 @@
 # package treats as an error. Matching the container also means a native gate
 # and a container gate check the same thing.
 #
-# The toolchain is the same release as the build image's `swift:6.3-noble`
-# base (Swift 6.3.3, docker tag 6.3.3-noble, per swift.org's release API on
-# 2026-09-28). Release builds still go through the container —
-# scripts/build-deck.sh — which is where the release floor is defined.
+# The toolchain is the same release as the build image's `swift:6.4-noble`
+# base (Swift 6.4.3, docker tag 6.4.3-noble, released 2026-11-20). Release
+# builds still go through the container — scripts/build-deck.sh — which is
+# where the release floor is defined.
 #
 # x86_64 only, like the release. An aarch64 toolchain exists for the same
 # release; adding it is one more `fetchurl` hash, not a design change.
@@ -49,7 +49,7 @@
 }:
 
 let
-  swiftVersion = "6.3.3";
+  swiftVersion = "6.4.3";
 
   toolchain = stdenvNoCC.mkDerivation {
     pname = "swift-toolchain";
@@ -57,7 +57,7 @@ let
 
     src = fetchurl {
       url = "https://download.swift.org/swift-${swiftVersion}-release/ubuntu2404/swift-${swiftVersion}-RELEASE/swift-${swiftVersion}-RELEASE-ubuntu24.04.tar.gz";
-      hash = "sha256-2oJypf3czWWxUp7Q5S4EUm4urdQjfVjWIg7+uXPGzRk=";
+      hash = "sha256-lFbpW8v3OEnd5EyQ6UxuT3R/crNfcIket+qFYqKuogI=";
     };
 
     dontConfigure = true;

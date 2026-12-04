@@ -6,7 +6,7 @@
 #   SKREPKA_LINUX_ARCH=amd64 scripts/linux-image.sh   build the amd64 variant
 #
 # scripts/linux.sh requires this image and does not fall back to stock
-# swift:6.3-noble: the stock image resolves neither CSQLite nor the Phase 5
+# swift:6.4-noble: the stock image resolves neither CSQLite nor the Phase 5
 # wayland and X11 system libraries, so the fallback produced a pkg-config
 # failure that read as a broken repository. Run this first on a fresh clone.
 #
@@ -27,7 +27,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-SWIFT_VERSION="${SKREPKA_SWIFT_VERSION:-6.3}"
+SWIFT_VERSION="${SKREPKA_SWIFT_VERSION:-6.4}"
 
 # Before anything else asks docker a question: under `set -e` a failing
 # `docker info` inside the command substitution below ends the script with no

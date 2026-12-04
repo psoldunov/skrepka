@@ -67,7 +67,7 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-crypto", from: "4.5.2"),
         // `os.Logger` has no Linux equivalent. Linux-only, so the macOS build
         // keeps logging through the platform's own facility.
-        .package(url: "https://github.com/apple/swift-log", from: "1.15.0"),
+        .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
         // One transport on both platforms. Network framework is the native
         // answer on macOS and D-9 would normally insist on it, but writing
         // pinned-certificate verification twice is the worst duplication
@@ -75,11 +75,11 @@ let package = Package(
         // to one that works. macOS keeps the native half that actually differs
         // — NWPathMonitor for sleep, wake, Wi-Fi and VPN transitions — over one
         // NIO transport underneath.
-        .package(url: "https://github.com/apple/swift-nio", from: "2.102.0"),
-        .package(url: "https://github.com/apple/swift-nio-ssl", from: "2.37.4"),
+        .package(url: "https://github.com/apple/swift-nio", from: "2.105.3"),
+        .package(url: "https://github.com/apple/swift-nio-ssl", from: "2.37.8"),
         // Self-signed P-256 device certificates. SyncDeviceID is SHA-256 over
         // the DER encoding, so this package decides the device's identity.
-        .package(url: "https://github.com/apple/swift-certificates", from: "1.20.0"),
+        .package(url: "https://github.com/apple/swift-certificates", from: "1.21.2"),
         // The two platform-specific dependencies are declared here, on both
         // platforms, even though each is used on one only: KeyboardShortcuts by
         // the macOS app target, dbus by the Linux targets. Both targets stay
@@ -97,7 +97,7 @@ let package = Package(
         // Swift 6.3.3), and presumably the same for 'dbus' on macOS, not yet
         // seen there. It is a package diagnostic, not a compiler warning, so
         // `treatAllWarnings` does not make it an error.
-        .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.0.1"),
+        .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.1.0"),
         // A pure-Swift NIO implementation of the D-Bus wire protocol, needing
         // neither `libdbus-1` nor a system-library target. Two things in Phase 6
         // speak D-Bus and both are Linux-only: `AvahiDiscovery` calls
@@ -202,7 +202,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SkrepkaSyncTests",
-            dependencies: ["SkrepkaSync", "SkrepkaProbe"],
+            dependencies: ["SkrepkaSync", "SkrepkaProbe", "SkrepkaCore"],
             swiftSettings: sharedSwiftSettings
         ),
     ]
@@ -473,12 +473,14 @@ let package = Package(
         // binary's own directory at execution time, so the tarball can be
         // untarred anywhere and still work. The token is written as a shell
         // literal, not expanded, because ld is what reads it.
+        // Link layer shell before SwiftPM's transitive libwayland-client so
+        // GTK resolves the Wayland shims to layer shell first.
         .executableTarget(
             name: "skrepka-palette-demo",
             dependencies: ["SkrepkaCore", "SkrepkaLinuxUI"],
             swiftSettings: sharedSwiftSettings,
             linkerSettings: [
-                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib"])
+                .unsafeFlags(["-lgtk4-layer-shell", "-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib"])
             ]
         ),
         // The Settings window, drawn against an in-process fake daemon so every
@@ -497,12 +499,14 @@ let package = Package(
         // demo does; `$ORIGIN/../lib/skrepka` finds the private copy
         // `install.sh` puts beside an installed `~/.local/bin`. A system copy,
         // where there is one, is found after both without either.
+        // Keep layer shell first for Wayland symbol interposition, as above.
         .executableTarget(
             name: "skrepka-gui",
             dependencies: ["SkrepkaLinuxUI"],
             swiftSettings: sharedSwiftSettings,
             linkerSettings: [
                 .unsafeFlags([
+                    "-lgtk4-layer-shell",
                     "-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib",
                     "-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib/skrepka",
                 ])

@@ -13,7 +13,7 @@
 #              Swift install with no GTK or Wayland headers would be picked and
 #              then fail halfway through the first build.
 #   nix        a Linux host with `nix`: the FHS sandbox nix/dev-env.nix builds,
-#              holding Swift 6.3.3 and the Ubuntu 24.04-era libraries the
+#              holding Swift 6.4.3 and the Ubuntu 24.04-era libraries the
 #              targets link. Built once into .build-nix/dev-env and reused
 #              until flake.nix, flake.lock, nix/packages.nix or
 #              nix/dev-env.nix changes.
@@ -30,6 +30,23 @@ SKREPKA_LINUX_MIN_SWIFT="6.3"
 # The pkg-config modules behind Package.swift's `.systemLibrary` targets:
 # CSQLite, CWaylandClient, CX11 and CGtk4.
 SKREPKA_LINUX_PKG_CONFIG_MODULES=(sqlite3 wayland-client xfixes gtk4-layer-shell-0)
+
+# linux_check_layer_shell_order <binary…> — prints each binary's relevant
+# ELF dependencies and fails if layer shell cannot interpose Wayland symbols.
+linux_check_layer_shell_order() {
+	local binary
+	for binary in "$@"; do
+		printf '%s\n' "${binary}"
+		if ! LC_ALL=C readelf -d "${binary}" | awk '
+			/\(NEEDED\).*\[libgtk4-layer-shell\.so\./ { layer_shell = NR; print }
+			/\(NEEDED\).*\[libwayland-client\.so\./ { wayland_client = NR; print }
+			END { exit !(layer_shell && wayland_client && layer_shell < wayland_client) }
+		'; then
+			echo "error: ${binary} must list libgtk4-layer-shell before libwayland-client in DT_NEEDED" >&2
+			return 1
+		fi
+	done
+}
 
 # linux_env_repository — the repository root, whatever the caller's cwd.
 linux_env_repository() {

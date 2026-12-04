@@ -1,7 +1,7 @@
 # The Linux build image for Skrepka.
 #
-# Build it with scripts/linux-image.sh, which tags it skrepka-linux:6.3 and is
-# what scripts/linux.sh looks for. The stock swift:6.3-noble image is missing
+# Build it with scripts/linux-image.sh, which tags it skrepka-linux:6.4 and is
+# what scripts/linux.sh looks for. The stock swift:6.4-noble image is missing
 # several things this repository needs, and they are cheap to add here rather
 # than rediscovering them per machine:
 #
@@ -60,12 +60,12 @@
 # minutes to every image rebuild for a check the macOS gate already runs.
 # scripts/doctor-linux.sh reports it as a named skip and says why.
 
-ARG SWIFT_VERSION=6.3
+ARG SWIFT_VERSION=6.4
 FROM swift:${SWIFT_VERSION}-noble
 
 # pkg-config so the `.systemLibrary` targets can find sqlite3.pc, xfixes.pc and
 # wayland-client.pc; curl to fetch the SwiftLint release asset below, which
-# swift:6.3-noble does not ship even though it does ship unzip.
+# swift:6.4-noble does not ship even though it does ship unzip.
 #
 # --no-install-recommends matters more than usual for sway and xvfb: with
 # recommends on, the two pull in a desktop's worth of fonts, a policy kit and a

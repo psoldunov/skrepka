@@ -64,6 +64,18 @@ extension CBORValue {
 // MARK: - Reading
 
 extension CBORValue {
+    /// The number of values the wire decoder charges for this CBOR tree.
+    var wireItemCount: Int {
+        switch self {
+        case .map(let pairs):
+            pairs.reduce(1) { count, pair in count + pair.key.wireItemCount + pair.value.wireItemCount }
+        case .array(let elements):
+            elements.reduce(1) { count, element in count + element.wireItemCount }
+        default:
+            1
+        }
+    }
+
     /// The signed integer this value denotes, or `nil` if it is not an integer
     /// or does not fit in one.
     ///

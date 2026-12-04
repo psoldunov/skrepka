@@ -21,6 +21,8 @@ final class PickerListView {
     /// key without threading the hash back out of the widget.
     private var rowHashes: [String] = []
     private var pinnedByHash: [String: Bool] = [:]
+    /// The documents the rows were built from, for a longer list to extend.
+    private var built: [ClipDocument] = []
     /// Each row's subtitle line, by hash, for a transfer to switch in place.
     /// Replaced whole by ``setRows(_:text:texture:)``, which is what removes
     /// the rows these point into.
@@ -40,7 +42,10 @@ final class PickerListView {
     var onPin: ((String) -> Void)?
     var onCopyPlain: ((String) -> Void)?
     var onDelete: ((String) -> Void)?
+    /// The list was scrolled to its bottom edge.
+    var onEndReached: (() -> Void)?
 
+    /// Builds an empty list, or nil when GTK refuses a widget.
     init?() {
         guard let listWidget = gtk_list_box_new(),
             let list = skrepka_as_list_box(listWidget),
@@ -60,6 +65,7 @@ final class PickerListView {
         self.menu = menu
         wireMenu()
         wireMotion()
+        PickerRowSignals.onBottomEdge(scrollBox) { [weak self] in self?.onEndReached?() }
     }
 
     private func wireMenu() {
@@ -79,28 +85,40 @@ final class PickerListView {
         gtk_widget_add_controller(listWidget, motion)
     }
 
-    /// Rebuilds every row from `documents`.
+    /// Shows `documents`: appends the new rows when they only extend the list,
+    /// and rebuilds every row otherwise.
+    ///
+    /// - Parameters:
+    ///   - documents: The rows to show, in order.
+    ///   - text: The words of a row.
+    ///   - texture: The picture of a row, if cached.
+    /// - Returns: Whether the rows already built were kept.
     func setRows(
         _ documents: [ClipDocument],
         text: (ClipDocument) -> PickerRowText,
         texture: (ClipDocument) -> OpaquePointer?
-    ) {
-        gtk_list_box_remove_all(list)
-        transferSlots = [:]
+    ) -> Bool {
+        let start = PickerPaging.appendStart(built: built, next: documents)
+        if start == nil {
+            gtk_list_box_remove_all(list)
+            transferSlots = [:]
+        }
+        built = documents
         rowHashes = documents.map(\.contentHash)
         pinnedByHash = Dictionary(documents.map { ($0.contentHash, $0.isPinned) }) { first, _ in first }
-        for (index, document) in documents.enumerated() {
+        for (index, document) in documents.enumerated().dropFirst(start ?? 0) {
             guard
-                let built = PickerRowView.make(
+                let row = PickerRowView.make(
                     document, text: text(document), index: index, texture: texture(document), metrics: metrics
                 )
             else { continue }
             let hash = document.contentHash
-            attach(built.row, hash: hash)
-            gtk_list_box_append(list, built.row)
-            transferSlots[hash] = built.transfer
-            built.transfer.show(transferFractions[hash])
+            attach(row.row, hash: hash)
+            gtk_list_box_append(list, row.row)
+            transferSlots[hash] = row.transfer
+            row.transfer.show(transferFractions[hash])
         }
+        return start != nil
     }
 
     /// Switches each row between its subtitle and a progress bar, in place.
@@ -162,13 +180,14 @@ final class PickerListView {
         menu.open(hash: hash, pinned: pinnedByHash[hash] ?? false, over: rowWidget, x: 24, y: 24)
     }
 
-    func select(index: Int?) {
+    /// Selects the row at `index`, or none, scrolling to it when `revealing`.
+    func select(index: Int?, reveal revealing: Bool = true) {
         guard let index, let row = gtk_list_box_get_row_at_index(list, Int32(index)) else {
             gtk_list_box_unselect_all(list)
             return
         }
         gtk_list_box_select_row(list, row)
-        reveal(row)
+        if revealing { reveal(row) }
     }
 
     func scrollToTop() {

@@ -107,6 +107,39 @@ extension HistoryStoringTests {
         )
     }
 
+    /// Exercises Delete and Clear against an item learned from a fast peer.
+    @Test("Local deletions cover the peer version", arguments: HistoryStoreEngine.all, [false, true])
+    func deletionCoversFastPeerVersion(engine: HistoryStoreEngine, clear: Bool) async throws {
+        let store = try await Self.makeStore(engine)
+        let meta = EngineFixtures.meta("fast", at: Date().addingTimeInterval(120))
+        try await store.applyRemote([.insert(meta)])
+        let id = try #require(try await store.summaries().first?.id)
+
+        if clear {
+            await store.clear(keepingPinned: false)
+        } else {
+            await store.delete(id)
+        }
+
+        let tombstone = try #require(try await store.tombstones(since: nil).first)
+        #expect(tombstone.deletedAt >= meta.createdAt)
+    }
+
+    /// Simulates plans and fetches that started before the user deleted an item.
+    @Test("Delayed peer metadata and bytes cannot restore deleted content", arguments: HistoryStoreEngine.all)
+    func delayedPeerDataDoesNotRestoreDeletedItem(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let meta = EngineFixtures.meta("deleted", at: Date().addingTimeInterval(-1))
+        try await store.applyRemote([.insert(meta)])
+        let id = try #require(try await store.summaries().first?.id)
+        await store.delete(id)
+
+        try await store.applyRemote([.insert(meta)])
+        #expect(try await store.summaries().isEmpty)
+        #expect(try await !store.capture(meta, payloads: [EngineFixtures.plainTextKey: Data("deleted".utf8)]))
+        #expect(try await store.summaries().isEmpty)
+    }
+
     // MARK: - Pruning
 
     @Test("An expired tombstone is pruned and a live one is left", arguments: HistoryStoreEngine.all)
@@ -195,6 +228,38 @@ extension HistoryStoringTests {
         #expect(plan == [.insert(offer)])
         try await store.applyRemote(plan)
         #expect(try await store.summaries().map(\.text) == ["gone"])
+    }
+
+    /// Re-copying a deletion's content must survive a merge, even while the
+    /// tombstone's timestamp is still ahead of the local clock.
+    @Test("Local copies survive a future-dated tombstone", arguments: HistoryStoreEngine.all)
+    func localCopiesSurviveAFutureTombstone(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let now = Date()
+        let future = now.addingTimeInterval(60)
+        let first = EngineFixtures.item("repeat", at: future)
+        try #require(await store.capture(first))
+        let id = try #require(try await store.summaries().first?.id)
+        await store.delete(id)
+        let deletion = Tombstone(
+            contentHash: first.contentHash, deletedAt: future, deviceID: EngineFixtures.localDevice)
+        try await store.recordTombstone(deletion)
+
+        for copiedAt in [now, now.addingTimeInterval(1)] {
+            try #require(await store.capture(EngineFixtures.item("repeat", at: copiedAt)))
+            let items = try await store.syncIndex(since: nil)
+            let newest = try #require(items.first?.createdAt)
+            #expect(newest > deletion.deletedAt)
+        }
+        let plan = MergeEngine.plan(
+            MergeInput(
+                localItems: try await store.syncIndex(since: nil),
+                remoteItems: [],
+                remoteTombstones: [deletion],
+                now: now
+            ))
+        try await store.applyRemote(plan)
+        #expect(try await store.summaries().map(\.text) == ["repeat"])
     }
 
     /// What a peer offering `offer` would have this store do, given the tombstones

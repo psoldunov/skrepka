@@ -34,19 +34,24 @@
         /// the pasteboard yields no item at all, so a denied read is reportable
         /// instead of silent.
         public func read(sourceBundleID: String?) -> PasteboardRead {
-            let pasteboard = NSPasteboard.general
-            let items = pasteboard.pasteboardItems ?? []
-            guard let item = items.first else { return .unreadable }
+            guard
+                let snapshot = Self.snapshot(
+                    of: NSPasteboard.general.pasteboardItems ?? [], sourceBundleID: sourceBundleID
+                )
+            else { return .unreadable }
+            return .contents(snapshot)
+        }
 
-            let declaredTypes = item.types.map(\.rawValue)
-            // Check the markers before reading a single byte of content.
+        /// Freezes the supplied items and source app into a snapshot, or nil when there are no items.
+        static func snapshot(of items: [NSPasteboardItem], sourceBundleID: String?) -> PasteboardSnapshot? {
+            guard let item = items.first else { return nil }
+
+            let fileURLType = NSPasteboard.PasteboardType(PasteboardType.fileURL)
+            let consumedItems = [item] + items.dropFirst().filter { $0.types.contains(fileURLType) }
+            let declaredTypes = consumedItems.flatMap(\.types).map(\.rawValue)
             guard !PrivacyMarkers.isRejected(types: declaredTypes) else {
-                return .contents(
-                    PasteboardSnapshot(
-                        representations: [:],
-                        declaredTypes: declaredTypes,
-                        sourceBundleID: sourceBundleID
-                    )
+                return PasteboardSnapshot(
+                    representations: [:], declaredTypes: declaredTypes, sourceBundleID: sourceBundleID
                 )
             }
 
@@ -56,13 +61,11 @@
                 representations[type.rawValue] = data
             }
 
-            return .contents(
-                PasteboardSnapshot(
-                    representations: representations,
-                    declaredTypes: declaredTypes,
-                    fileURLs: Self.fileURLs(in: items),
-                    sourceBundleID: sourceBundleID
-                )
+            return PasteboardSnapshot(
+                representations: representations,
+                declaredTypes: declaredTypes,
+                fileURLs: Self.fileURLs(in: consumedItems),
+                sourceBundleID: sourceBundleID
             )
         }
 

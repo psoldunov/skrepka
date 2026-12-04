@@ -15,15 +15,26 @@ public actor PickerLink {
     public typealias Connect = @Sendable () async throws -> any PickerDaemon
     public typealias Report = @Sendable (PickerEvent) -> Void
 
+    /// The rows in one page. The list builds a widget tree per row on GTK's loop
+    /// thread, so the whole history is not fetched up front: a search reaches all
+    /// of it through the daemon, blank history grows a page at a time from the
+    /// end of the list, and each reply carries the total.
+    static let rowLimit: UInt32 = 200
+
     enum Command: Sendable {
-        /// Re-read what the list shows: the full history, or the open search.
-        /// With `onlyIfStale`, the full history alone, and only when the last
-        /// read of it failed.
+        /// Re-read the history, and the open search if there is one. The
+        /// history is read even under a search because it is what opening the
+        /// picker paints: a picker closed on a search would otherwise open on
+        /// entries from before the change. With `onlyIfStale`, the history
+        /// alone, and only when the last read of it failed.
         case prefetch(onlyIfStale: Bool = false)
         case search(String)
-        case copy(hash: String, style: CopyStyle)
-        case setPinned(hash: String, pinned: Bool)
-        case delete(hash: String)
+        /// How many entries of the history to read from here on, read at once
+        /// when it is more than before or the last read failed.
+        case historyLimit(UInt32)
+        case copy(hash: String, style: CopyStyle, choice: Int)
+        /// A pin or a delete: after it the open view is read again.
+        case change(@Sendable (any PickerDaemon) async throws -> ActionDocument)
         case preview(hash: String)
         case settings
         case shutdown
@@ -39,6 +50,8 @@ public actor PickerLink {
     /// The query the open list is showing, so a pin or a delete can redraw the
     /// same view rather than snapping it back to the full history.
     private var lastQuery = ""
+    /// How many entries of the history are read — see ``showHistory(limit:)``.
+    private var historyLimit = PickerLink.rowLimit
     /// Whether the last read of the full history failed, so the controller's
     /// copy of it — what opening the picker paints — is not what the daemon
     /// holds. See ``opened()``.
@@ -72,20 +85,33 @@ public actor PickerLink {
     /// that failed — the daemon still coming up when the app starts at login —
     /// left the picker painting an empty list until something was copied.
     public nonisolated func opened() {
+        firstPage()
         enqueue(.settings)
         enqueue(.prefetch(onlyIfStale: true))
     }
 
+    /// Reads the history `limit` entries long, until the next search or
+    /// ``firstPage()``.
+    nonisolated func showHistory(limit: UInt32) { enqueue(.historyLimit(limit)) }
+
+    /// Goes back to reading one page of the history, without reading it now.
+    nonisolated func firstPage() { enqueue(.historyLimit(Self.rowLimit)) }
+
     public nonisolated func search(_ query: String) { enqueue(.search(query)) }
     public nonisolated func preview(hash: String) { enqueue(.preview(hash: hash)) }
     public nonisolated func refreshSettings() { enqueue(.settings) }
-    public nonisolated func copy(hash: String, style: CopyStyle) {
-        enqueue(.copy(hash: hash, style: style))
+    /// Copies one entry. `choice` comes back in the reply — see ``PickerChoice``.
+    public nonisolated func copy(hash: String, style: CopyStyle, choice: Int) {
+        enqueue(.copy(hash: hash, style: style, choice: choice))
     }
+    /// Pins or unpins the entry `hash`, as `pinned` says.
     public nonisolated func setPinned(hash: String, pinned: Bool) {
-        enqueue(.setPinned(hash: hash, pinned: pinned))
+        enqueue(.change { try await $0.setPinned(.hash(hash), pinned) })
     }
-    public nonisolated func delete(hash: String) { enqueue(.delete(hash: hash)) }
+    /// Deletes the entry `hash`.
+    public nonisolated func delete(hash: String) {
+        enqueue(.change { try await $0.delete(.hash(hash)) })
+    }
 
     /// Finishes what is queued and stops. Reports nothing more after.
     public func shutdown() async {
@@ -101,29 +127,26 @@ public actor PickerLink {
         for await command in commands where await handle(command) { return }
     }
 
-    /// Runs one command. Answers whether it was the shutdown.
+    /// Runs one command, `command`. Answers whether it was the shutdown.
     private func handle(_ command: Command) async -> Bool {
         switch command {
         case .prefetch(let onlyIfStale):
             await prefetch(onlyIfStale: onlyIfStale)
         case .search(let query):
             lastQuery = query
-            await load(query)
-        case .copy(let hash, let style):
+            historyLimit = Self.rowLimit
+            await refreshOpen()
+        case .historyLimit(let limit):
+            await readHistory(upTo: limit)
+        case .copy(let hash, let style, let choice):
             await act {
                 try await self.connect().copy(.hash(hash), style: style)
             } onSuccess: {
-                self.report(.copied(automatically: self.pasteAutomatically))
+                self.report(.copied(choice: choice, automatically: self.pasteAutomatically))
             }
-        case .setPinned(let hash, let pinned):
+        case .change(let change):
             await act {
-                try await self.connect().setPinned(.hash(hash), pinned)
-            } onSuccess: {
-                await self.refreshOpen()
-            }
-        case .delete(let hash):
-            await act {
-                try await self.connect().delete(.hash(hash))
+                try await change(self.connect())
             } onSuccess: {
                 await self.refreshOpen()
             }
@@ -145,28 +168,37 @@ public actor PickerLink {
     /// See ``Command/prefetch(onlyIfStale:)``.
     private func prefetch(onlyIfStale: Bool) async {
         if !onlyIfStale {
+            if !lastQuery.isEmpty { await load(nil) }
             await refreshOpen()
         } else if historyIsStale {
             await load(nil)
         }
     }
 
-    /// Loads the history, or the matches for `query`, and reports it. A `nil`
-    /// query is the full history, painted straight away; a real one is a search
-    /// reply, tagged so a stale one can be dropped.
+    /// Loads one page of the history, or of the matches for `query`, and reports
+    /// it. A `nil` query is the history; a real one is a search reply, tagged so
+    /// a stale one can be dropped.
     private func load(_ query: String?) async {
         do {
             let daemon = try await connect()
             if let query {
-                report(.results(query: query, rows: try await daemon.search(query, limit: 0).clips))
+                report(.results(query: query, page: try await daemon.search(query, limit: Self.rowLimit)))
             } else {
-                report(.history(try await daemon.history(limit: 0).clips))
+                report(.history(try await daemon.history(limit: historyLimit)))
                 historyIsStale = false
             }
         } catch {
             if query == nil { historyIsStale = true }
             report(.unreachable(for: error))
         }
+    }
+
+    /// See ``Command/historyLimit(_:)``.
+    private func readHistory(upTo limit: UInt32) async {
+        let grew = limit > historyLimit
+        let isRetry = limit > Self.rowLimit && historyIsStale
+        historyLimit = limit
+        if grew || isRetry { await load(nil) }
     }
 
     private func refreshOpen() async {

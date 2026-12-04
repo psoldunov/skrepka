@@ -13,15 +13,13 @@
 # module caches, and sharing one scratch directory forces a full rebuild on
 # every switch.
 #
-# SKREPKA_LINUX_IMAGE overrides the image. Pinned to 6.3 rather than to what
-# the macOS toolchain ships: Xcode 27 ships Swift 6.4, and there is no
-# `swift:6.4-noble` on Docker Hub as of 2026-09-18, so the image stays on 6.3
-# until the base is published. The two compilers no longer agree on the
-# language exactly; the source in this tree still has to compile against
-# both.
+# SKREPKA_LINUX_IMAGE overrides the image. Pinned to 6.4, the minor Xcode 27
+# ships, so the two gates compile with the same language. The image stayed on
+# 6.3 from 2026-09-18 until `swift:6.4-noble` was published on Docker Hub; the
+# move to 6.4 landed with Swift 6.4.3.
 #
 # SKREPKA_LINUX_ARCH — arm64 or amd64 — runs the command in that variant of the
-# image, skrepka-linux:6.3-<arch>, with a matching `--platform`, emulated when it
+# image, skrepka-linux:6.4-<arch>, with a matching `--platform`, emulated when it
 # is not the host's arch. scripts/linux-image.sh builds it under that tag on
 # every host. Unset, the plain tag: the host's own arch.
 
@@ -30,7 +28,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
-# skrepka-linux:6.3 is the stock image plus libsqlite3-dev and SwiftLint — see
+# skrepka-linux:6.4 is the stock image plus libsqlite3-dev and SwiftLint — see
 # docker/Dockerfile.linux, built by scripts/linux-image.sh.
 #
 # There is no falling back to the stock image, and this comment used to claim
@@ -56,7 +54,7 @@ if ! docker info > /dev/null 2>&1; then
 	exit 1
 fi
 
-SWIFT_VERSION="${SKREPKA_SWIFT_VERSION:-6.3}"
+SWIFT_VERSION="${SKREPKA_SWIFT_VERSION:-6.4}"
 PLATFORM_ARGS=()
 case "${SKREPKA_LINUX_ARCH:-}" in
 	"")

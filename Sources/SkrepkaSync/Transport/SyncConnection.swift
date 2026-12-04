@@ -48,11 +48,9 @@ public actor SyncConnection {
 
     /// The next message, or nil once the peer has gone.
     ///
-    /// Frames whose body does not decode are counted and skipped rather than
-    /// thrown: ``FrameError/malformedBody(reason:)`` is raised after the frame
-    /// has been consumed, so the stream is still on a boundary and one bad
-    /// frame from a peer must not end a session. What was skipped is readable
-    /// through ``diagnosticsSnapshot()``.
+    /// Pinned peers can skip malformed bodies and read the diagnostics. On a
+    /// pairing connection the frame decoder closes the channel on a malformed
+    /// body, even while the responder waits for user approval.
     ///
     /// A message ``policy`` does not permit is the other kind of refusal: the
     /// connection is closed here and now, and
@@ -73,7 +71,9 @@ public actor SyncConnection {
     /// the nil that would otherwise read as an ordinary hang-up.
     public func receive() async throws -> SyncMessage? {
         if let refusal = diagnostics.pairingRefusal { throw refusal }
+        if policy == .pairing, let failure = diagnostics.failure { throw failure }
         while let frame = await frames.next() {
+            if policy == .pairing, let failure = diagnostics.failure { throw failure }
             let message: SyncMessage
             do {
                 message = try FrameCodec.message(from: frame)
@@ -173,12 +173,20 @@ public final class SyncConnectionDiagnostics: Sendable {
     /// The error that ended the stream, if one did.
     var failure: (any Error)? { state.withLockedValue { $0.failure } }
 
+    /// Records a skipped type byte while there is room in the diagnostic log.
     func recordUnknownFrame(_ rawValue: UInt8) {
-        state.withLockedValue { $0.unknownFrameTypes.append(rawValue) }
+        state.withLockedValue {
+            if $0.unknownFrameTypes.count < SyncServer.refusalLogLimit {
+                $0.unknownFrameTypes.append(rawValue)
+            }
+        }
     }
 
+    /// Records a rejected body while there is room in the diagnostic log.
     func recordMalformedBody(_ reason: String) {
-        state.withLockedValue { $0.malformedBodies.append(reason) }
+        state.withLockedValue {
+            if $0.malformedBodies.count < SyncServer.refusalLogLimit { $0.malformedBodies.append(reason) }
+        }
     }
 
     func recordFailure(_ error: any Error) {
@@ -198,8 +206,11 @@ public final class SyncConnectionDiagnostics: Sendable {
         }
     }
 
+    /// Records the first message refused by the pairing policy.
     func recordRefusalOutsidePairing(_ type: SyncMessageType) {
-        state.withLockedValue { $0.refusedOutsidePairing.append(type) }
+        state.withLockedValue {
+            if $0.refusedOutsidePairing.isEmpty { $0.refusedOutsidePairing.append(type) }
+        }
     }
 
     public func snapshot() -> Snapshot {

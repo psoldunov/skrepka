@@ -8,6 +8,21 @@
     import SkrepkaSync
 
     extension SQLiteHistoryStore {
+        /// The persisted version to announce, or nil if either copy is concealed or the row is gone.
+        public func livePushCreatedAt(for item: ClipItem) -> Date? {
+            guard !item.isConcealed else { return nil }
+            do {
+                guard let row = try clipRow(contentHash: item.contentHash), !row.isConcealed else {
+                    return nil
+                }
+                return row.createdAt
+            } catch {
+                SkrepkaLog.store.error(
+                    "Failed to check whether a clip can be pushed: \(error.localizedDescription)")
+                return nil
+            }
+        }
+
         // MARK: - Clips
 
         /// Every clip the filter admits, with `trailing` — an `ORDER BY`, a

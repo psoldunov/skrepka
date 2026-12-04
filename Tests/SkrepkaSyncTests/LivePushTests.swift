@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaCore
 import Testing
 
 @testable import SkrepkaSync
@@ -12,6 +13,43 @@ import Testing
 @Suite("Live push over the wire")
 struct LivePushTests {
     private static let key = RepresentationKey(canonical: "text/plain;charset=utf-8")
+
+    /// Checks that a slower peer's re-copy reaches the sink with a newer row already stored.
+    @MainActor
+    @Test("An older-stamped Linux push reaches the clipboard sink")
+    func skewedPushReachesClipboardSink() async throws {
+        let harness = try await LoopbackHarness()
+        defer { harness.shutdown() }
+        #if os(macOS)
+            let store = try HistoryStore(location: nil)
+            store.localDeviceID = harness.serverIdentity.deviceID
+        #else
+            let store = try SQLiteHistoryStore(location: nil, localDeviceID: harness.serverIdentity.deviceID)
+        #endif
+        let bytes = Data("copied on both devices".utf8)
+        let held = Self.meta(bytes: bytes, deviceID: harness.serverIdentity.deviceID, at: harness.now)
+        let pushed = Self.meta(
+            bytes: bytes, deviceID: harness.clientIdentity.deviceID, at: harness.now.addingTimeInterval(-30))
+        try #require(try await store.capture(held, payloads: [Self.key: bytes]))
+        let pair = try await harness.connectedPair(
+            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
+            clientPolicy: .pinned([harness.serverIdentity.deviceID])
+        )
+        let received = ReceivedPushes()
+        let responder = harness.responder(for: pair.serverSide, onLivePush: received.record, store: store)
+        let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
+
+        async let served: Void = try responder.serve()
+        try await initiator.push(pushed, payloads: [Self.key: bytes])
+        try await pair.client.send(.ping(nonce: 1))
+        #expect(try await pair.client.receive() == .ping(nonce: 1))
+        #expect(await received.first()?.inline[Self.key] == bytes)
+        await pair.close()
+        _ = try? await served
+
+        let history: any HistoryStoring = store
+        #expect(try await history.syncIndex(since: nil).first?.createdAt == held.createdAt)
+    }
 
     @Test("A pushed item is stored and reported, with its bytes inline")
     func aPushIsStoredAndReported() async throws {
@@ -115,6 +153,41 @@ struct LivePushTests {
                 $0.contentHash != meta.contentHash
             }
         )
+
+        await pair.close()
+        _ = try? await served
+    }
+
+    /// A push refused by the receiver's store must never reach the clipboard sink.
+    @Test("A delayed push of deleted content never reaches the sink")
+    func deletedContentIsNotHandedOff() async throws {
+        let harness = try await LoopbackHarness()
+        defer { harness.shutdown() }
+        let pair = try await harness.connectedPair(
+            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
+            clientPolicy: .pinned([harness.serverIdentity.deviceID])
+        )
+        let received = ReceivedPushes()
+        let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
+        let initiator = try harness.initiator(
+            for: pair.client, expecting: harness.serverIdentity.deviceID
+        )
+        let bytes = Data("already deleted".utf8)
+        let meta = Self.meta(bytes: bytes, deviceID: harness.clientIdentity.deviceID, at: harness.now)
+        await harness.serverStore.recordTombstone(
+            Tombstone(
+                contentHash: meta.contentHash,
+                deletedAt: harness.now,
+                deviceID: harness.serverIdentity.deviceID
+            )
+        )
+
+        async let served: Void = try responder.serve()
+        try await initiator.push(meta, payloads: [Self.key: bytes])
+        try await pair.client.send(.ping(nonce: 1))
+        #expect(try await pair.client.receive() == .ping(nonce: 1))
+        #expect(await received.isEmpty())
+        #expect(await harness.serverStore.payload(for: meta.contentHash, key: Self.key) == nil)
 
         await pair.close()
         _ = try? await served

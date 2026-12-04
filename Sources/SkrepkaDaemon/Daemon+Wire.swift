@@ -3,19 +3,8 @@ import SkrepkaCore
 import SkrepkaSync
 
 extension Daemon {
-    /// A captured item as the protocol describes it.
-    ///
-    /// Nil before this device has an identity, which is the same condition
-    /// under which the store refuses to build an index at all: `SyncClipMeta`
-    /// names the device that recorded the content, and `SyncDeviceID` is
-    /// derived from a certificate rather than invented.
-    ///
-    /// Deliberately the same construction the macOS coordinator makes in
-    /// `SyncCoordinator+LivePush.swift`. Two devices describing one item must
-    /// produce identical metadata, or the merge sees two items where there is
-    /// one — so this is a place where duplication is the requirement rather
-    /// than the smell.
-    func meta(for item: ClipItem, originDeviceID: SyncDeviceID) -> SyncClipMeta? {
+    /// Describes the captured item at its persisted version for the given sync identity.
+    func meta(for item: ClipItem, createdAt: Date, originDeviceID: SyncDeviceID) -> SyncClipMeta {
         let representations = item.payload.representations.compactMap { type, data in
             RepresentationKeyMap.key(forUTI: type)
                 .map { RepresentationDescriptor(key: $0, byteCount: data.count) }
@@ -24,10 +13,10 @@ extension Daemon {
             contentHash: item.contentHash,
             kind: item.kind.rawValue,
             preview: item.text,
-            createdAt: item.createdAt,
+            createdAt: createdAt,
             isPinned: LWWRegister(
                 value: item.isPinned,
-                timestamp: item.createdAt,
+                timestamp: createdAt,
                 deviceID: originDeviceID
             ),
             isConcealed: item.isConcealed,

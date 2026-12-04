@@ -139,12 +139,17 @@ struct LoopbackHarness {
     ///   - onPushWithoutBytes: told about a push that arrived without its bytes.
     ///   - capabilities: what the server says it can take in its `hello`.
     ///   - fileSync: the server's file-size limit; the ceiling by default.
+    ///   - store: the receiver's history store. Defaults to the harness store.
+    ///   - trust: the receiver's trust store. Defaults to the harness trust store.
     func responder(
         for connection: SyncConnection,
         onLivePush: @escaping LivePushSink = { _, _ in },
         onPushWithoutBytes: @escaping PushFetchRequest = { _, _ in },
         capabilities: [String] = [],
-        fileSync: FileSyncPolicy = FileSyncPolicy()
+        fileSync: FileSyncPolicy = FileSyncPolicy(),
+        store: (any HistoryStoring)? = nil,
+        trust: (any TrustStore)? = nil,
+        confirmPairing: @escaping PairingConfirmation = { _ in true }
     ) -> SyncResponder {
         SyncResponder(
             connection: connection,
@@ -153,9 +158,9 @@ struct LoopbackHarness {
                     serverIdentity, name: "server", platform: .macos, capabilities: capabilities),
                 localCertificate: serverIdentity
             ),
-            trust: serverTrust,
-            store: serverStore,
-            confirmPairing: { _ in true },
+            trust: trust ?? serverTrust,
+            store: store ?? serverStore,
+            confirmPairing: confirmPairing,
             onLivePush: onLivePush,
             onPushWithoutBytes: onPushWithoutBytes,
             fileSync: fileSync,

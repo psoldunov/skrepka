@@ -4,10 +4,16 @@ import SkrepkaLinuxPlatform
 protocol PasteHandling: AnyObject {
     func paste()
     func setAutomaticPasteEnabled(_ enabled: Bool)
+    /// Drops a paste asked for and not sent yet: a newer opening or choice has
+    /// superseded it.
+    func cancel()
 }
 
 extension PasteHandling {
+    /// Nothing to switch off, for fakes.
     func setAutomaticPasteEnabled(_: Bool) {}
+    /// Nothing delayed to drop, for fakes.
+    func cancel() {}
 }
 
 final class PasteCoordinator: PasteHandling {
@@ -32,6 +38,15 @@ final class PasteCoordinator: PasteHandling {
         AppLog.note("paste: selected \(mechanism.summary)")
     }
 
+    /// Drops the delayed keystroke, and a portal paste still waiting on the
+    /// desktop.
+    func cancel() {
+        timer?.cancel()
+        timer = nil
+        remoteDesktop.cancelPendingPaste()
+    }
+
+    /// Sends Ctrl+V after the delay that lets focus return to the target.
     func paste() {
         timer?.cancel()
         timer = LoopTimer(milliseconds: 80) { [weak self] in
@@ -40,6 +55,7 @@ final class PasteCoordinator: PasteHandling {
         }
     }
 
+    /// Follows the daemon's paste-automatically setting, `enabled`.
     func setAutomaticPasteEnabled(_ enabled: Bool) {
         if enabled, !isAutomaticPasteEnabled { didShowFailure = false }
         isAutomaticPasteEnabled = enabled

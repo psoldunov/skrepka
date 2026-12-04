@@ -37,6 +37,7 @@ public struct LivePushGate: Sendable {
     /// they land. Cleared by anything that makes it no longer the newest
     /// thing the user would expect on the clipboard.
     private var awaitingBytes: String?
+    private var deferredCopy: UUID?
 
     public init() {}
 
@@ -50,6 +51,7 @@ public struct LivePushGate: Sendable {
     public mutating func noteReceived(_ contentHash: String, at now: Date) {
         recentlyReceived.remember(contentHash, at: now)
         handoff.received(contentHash)
+        deferredCopy = nil
         if awaitingBytes != contentHash { awaitingBytes = nil }
     }
 
@@ -60,6 +62,7 @@ public struct LivePushGate: Sendable {
     /// putting on the clipboard.
     public mutating func noteAwaitingBytes(_ contentHash: String) {
         awaitingBytes = contentHash
+        deferredCopy = nil
     }
 
     /// The bytes of a push that arrived without them have landed: whether they
@@ -93,8 +96,32 @@ public struct LivePushGate: Sendable {
         isConcealed: Bool,
         at now: Date
     ) -> Bool {
-        handoff.captured(contentHash)
-        awaitingBytes = nil
+        noteUnrecordedCopy(contentHash)
+        return isOfferable(contentHash, isConcealed: isConcealed, at: now)
+    }
+
+    /// Records a local copy whose preparation must finish before it can be offered.
+    public mutating func noteDeferredCopy(_ contentHash: String) -> UUID {
+        noteUnrecordedCopy(contentHash)
+        let ticket = UUID()
+        deferredCopy = ticket
+        return ticket
+    }
+
+    /// Offers a prepared copy if nothing has superseded its ticket.
+    public mutating func admitDeferredCopy(
+        _ contentHash: String,
+        ticket: UUID,
+        isConcealed: Bool,
+        at now: Date
+    ) -> Bool {
+        guard deferredCopy == ticket else { return false }
+        deferredCopy = nil
+        return isOfferable(contentHash, isConcealed: isConcealed, at: now)
+    }
+
+    /// Whether a copy may be announced given its concealment, hash and current time.
+    private func isOfferable(_ contentHash: String, isConcealed: Bool, at now: Date) -> Bool {
         guard !isConcealed, !handoff.isHandedOver(contentHash) else { return false }
         return !recentlyReceived.contains(contentHash, at: now)
     }
@@ -108,5 +135,6 @@ public struct LivePushGate: Sendable {
     public mutating func noteUnrecordedCopy(_ contentHash: String? = nil) {
         handoff.captured(contentHash)
         awaitingBytes = nil
+        deferredCopy = nil
     }
 }

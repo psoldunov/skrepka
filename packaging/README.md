@@ -468,7 +468,7 @@ other:
 has no track record with a SwiftPM package of this size. `nix/master.nix` runs
 the same `swift build -c release --static-swift-stdlib` as
 `scripts/build-deck.sh`, inside the `nix/dev-env.nix` sandbox, so it builds
-with the release's Swift 6.3.3 against the release's Ubuntu 24.04 library
+with the release's Swift 6.4.3 against the release's Ubuntu 24.04 library
 floor. That sandbox is bubblewrap nested in Nix's build sandbox, so the build
 machine has to allow unprivileged user namespaces, which NixOS does by
 default. The build has no network: the SwiftPM checkouts come from one

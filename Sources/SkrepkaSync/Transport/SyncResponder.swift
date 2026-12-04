@@ -105,7 +105,7 @@ public actor SyncResponder {
 
     /// Answers until the peer hangs up, or until first contact is finished.
     ///
-    /// A `pairConfirm` written ends the exchange rather than continuing it.
+    /// An accepted pairing is saved before its confirmation ends the exchange.
     /// ``PinPolicy/pairingMessages`` defines first contact as one request and
     /// one confirm, and a connection left open past the confirm is one an
     /// unauthenticated peer can raise a second approval sheet on — which is the
@@ -114,11 +114,12 @@ public actor SyncResponder {
     public func serve() async throws {
         while let message = try await connection.receive() {
             for reply in try await replies(to: message) {
-                try await connection.send(reply)
-                if reply.type == .pairConfirm {
+                if case .pairConfirm(_, let accepted, _) = reply {
+                    try await sendPairConfirmation(reply, accepting: accepted ? proposal?.peer : nil)
                     await connection.close()
                     return
                 }
+                try await connection.send(reply)
             }
         }
     }
@@ -179,7 +180,8 @@ public actor SyncResponder {
     ///
     /// Stored *before* the sink runs, and the sink's outcome is not consulted:
     /// putting this on the clipboard is a convenience, keeping it in history is
-    /// the product. A sink that throws or hangs must not cost the row.
+    /// the product. A sink that throws or hangs must not cost the row. If the
+    /// store accepts the content, its copy time does not affect the handoff.
     ///
     /// Answers with no messages. A live push is applied, not acknowledged — see
     /// ``SyncInitiator/push(_:payloads:)``.
@@ -193,6 +195,8 @@ public actor SyncResponder {
         _ meta: SyncClipMeta,
         inline: [RepresentationKey: Data]
     ) async throws -> [SyncMessage] {
+        let meta = meta.attributingInboundOrigin(
+            local: session.localIdentity.deviceID, sender: connection.peerDeviceID)
         guard InboundClock.isPlausible(meta, receivedAt: now()) else { return [] }
         guard !UniversalClipboardRelay.isRelay(meta, payloads: inline) else {
             try await store.discardRelay(meta, by: session.localIdentity.deviceID, at: now())
@@ -203,7 +207,7 @@ public actor SyncResponder {
         // have asked for it. The metadata keeps naming it, which is what lets the
         // row say it is over the limit.
         let kept = FileSyncLimit.admitted(inline, under: await fileSync.maximumBytes)
-        try await store.capture(meta, payloads: kept)
+        guard try await store.capture(meta, payloads: kept) else { return [] }
         await onLivePush(meta, kept)
         if kept.isEmpty, !meta.isConcealed, !meta.representations.isEmpty {
             await onPushWithoutBytes(connection.peerDeviceID, meta)
@@ -225,16 +229,14 @@ public actor SyncResponder {
     /// same instant decides what is plausible and what has expired.
     private func mergeOffer(items: [SyncClipMeta], tombstones: [Tombstone]) async throws -> [SyncMessage] {
         let receivedAt = now()
-        let plan = MergeEngine.plan(
-            MergeInput(
-                localItems: try await store.syncIndex(since: nil),
-                localTombstones: try await store.tombstones(since: nil),
-                remoteItems: InboundClock.plausible(items, receivedAt: receivedAt),
-                remoteTombstones: InboundClock.plausible(tombstones, receivedAt: receivedAt),
-                now: receivedAt
-            )
+        try await store.mergeRemote(
+            items: InboundClock.plausible(items, receivedAt: receivedAt).map {
+                $0.attributingInboundOrigin(
+                    local: session.localIdentity.deviceID, sender: connection.peerDeviceID)
+            },
+            tombstones: InboundClock.plausible(tombstones, receivedAt: receivedAt),
+            receivedAt: receivedAt
         )
-        try await store.applyRemote(plan)
         return []
     }
 }

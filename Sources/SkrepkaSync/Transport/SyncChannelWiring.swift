@@ -54,12 +54,17 @@ struct SyncChannelWiring: Sendable {
             IdleStateHandler(readTimeout: readTimeout),
             IdleTimeoutHandler(),
             ByteToMessageHandler(
-                FrameDecoder(onUnknownFrame: { diagnostics.recordUnknownFrame($0) })
+                FrameDecoder(policy: policy, onUnknownFrame: { diagnostics.recordUnknownFrame($0) })
             ),
             FrameSink(
                 deliver: { frames.deliver($0) },
                 finish: { frames.finish() },
-                fail: { diagnostics.recordFailure($0) }
+                fail: { error in
+                    if let frameError = error as? FrameError, case .malformedBody(let reason) = frameError {
+                        diagnostics.recordMalformedBody(reason)
+                    }
+                    diagnostics.recordFailure(error)
+                }
             ),
         ]
     }

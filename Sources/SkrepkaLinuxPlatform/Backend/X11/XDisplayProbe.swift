@@ -19,11 +19,22 @@ enum XDisplayProbe {
     ///
     /// The extension has shipped in every X.Org release since 2003, so this
     /// returning false is nearly always a display that is simply not there.
+    ///
+    /// - Parameter displayName: The X11 display to check, or nil to use DISPLAY.
     static func canConnect(_ displayName: String?) -> Bool {
         guard let display = XOpenDisplay(displayName) else { return false }
-        defer { XCloseDisplay(display) }
-        var eventBase: Int32 = 0
-        var errorBase: Int32 = 0
-        return XFixesQueryExtension(display, &eventBase, &errorBase) != 0
+        var connectionLost = false
+        return withUnsafeMutablePointer(to: &connectionLost) { lost in
+            XSetIOErrorExitHandler(
+                display,
+                { _, context in
+                    context?.assumingMemoryBound(to: Bool.self).pointee = true
+                }, lost)
+            var eventBase: Int32 = 0
+            var errorBase: Int32 = 0
+            let hasXFixes = XFixesQueryExtension(display, &eventBase, &errorBase) != 0
+            XCloseDisplay(display)
+            return hasXFixes && !lost.pointee
+        }
     }
 }

@@ -118,7 +118,7 @@ extension Daemon {
             fileURLs: contents.fileURLs,
             preview: entry.summary.text,
             contentHash: entry.contentHash,
-            isForeign: Self.isForeign(origin: entry.originDeviceID, local: local)
+            isForeign: Self.isForeign(entry, local: local)
         )
         return .found(entry, await clipboardWrite(for: source))
     }

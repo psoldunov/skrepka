@@ -34,6 +34,7 @@
                 try store.recordMatching(contentHash: SyncFixtures.contentHash("legacy"))
             )
             record.representationIndex = nil
+            record.heldRepresentationIndex = nil
             try store.context.save()
 
             let entry = try #require(try store.syncIndex(since: nil).first)
@@ -41,6 +42,10 @@
             // Backfilled rather than recomputed on every index: the answer is
             // written back, so the external-storage read is paid once per row.
             #expect(record.representationIndex != nil)
+
+            record.payloadData = Data([0xFF])
+            let offeredAgain = try #require(try store.syncIndex(since: nil).first)
+            #expect(offeredAgain.representations == entry.representations)
         }
     }
 

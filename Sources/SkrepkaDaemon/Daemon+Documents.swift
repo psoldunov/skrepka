@@ -66,7 +66,7 @@ extension Daemon {
             isConcealed: summary.isConcealed,
             hasPreview: !summary.isConcealed
                 && Self.hasPicture(
-                    listing, isForeign: isForeign(origin: listing.originDeviceID, local: localDeviceHex)),
+                    listing, isForeign: isForeign(listing, local: localDeviceHex)),
             filesStatus: Self.filesStatus(listing, localDeviceHex: localDeviceHex, fileLimit: fileLimit)
         )
     }
@@ -94,7 +94,7 @@ extension Daemon {
     ) -> String? {
         let status = SyncedFilesStatus.of(
             kind: listing.summary.kind,
-            isForeign: isForeign(origin: listing.originDeviceID, local: localDeviceHex),
+            isForeign: isForeign(listing, local: localDeviceHex),
             offeredTypes: Set(listing.representationTypes),
             heldTypes: Set(listing.localRepresentationTypes),
             offeredBundleBytes: listing.fileBundleBytes,

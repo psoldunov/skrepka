@@ -137,7 +137,7 @@ extension Daemon {
         let hash = entry.contentHash
         let local = await localDeviceHex(ifAnyOf: [entry])
         guard entry.summary.kind == .imageFile, fileURLs.count == 1, let url = fileURLs.first,
-            !Self.isForeign(origin: entry.originDeviceID, local: local)
+            !Self.isForeign(entry, local: local)
         else { return .unavailable("that entry has no picture to preview", contentHash: hash) }
         switch await ImageFileProbe.picture(atFileURL: url, limit: limit) {
         case .picture(let format, let bytes):

@@ -4,7 +4,6 @@ import Observation
 import SkrepkaCore
 import SkrepkaSync
 import SwiftUI
-import os
 
 /// Wires the pieces together: store, capture loop, hotkey, menu bar, picker.
 ///
@@ -42,12 +41,12 @@ final class AppCoordinator {
     private let pasteService = PasteService()
     private let pickerModel: PickerModel
     private let panelController: PickerPanelController
-    /// Built in `start()` rather than `init`, because it needs a fully formed
-    /// coordinator to hand to the settings view.
+    /// Created in `start()` so Settings receives the initialized coordinator.
     private var settingsWindow: SettingsWindowController?
+    private static let maximumPendingDecisions = 2
+    private let fileCapture = BoundedFileCapture()
     private var captureTask: Task<Void, Never>?
-    /// The app that was frontmost when the picker opened, captured before the
-    /// panel appears so paste-back knows where to send the keystroke.
+    /// The app that should receive a paste, captured before opening the picker.
     private var pasteTarget: NSRunningApplication?
     /// Skrepka asks for Accessibility at most once per launch, at the moment the
     /// user actually needs it — not on a cold first run, when the request has
@@ -56,6 +55,7 @@ final class AppCoordinator {
     /// Guards against stacking alerts if several pastes fail in a row.
     private var isPresentingNotice = false
 
+    /// Constructs the app services and connects them to the clipboard watcher.
     init() {
         let preferences = Preferences()
         self.preferences = preferences
@@ -70,14 +70,11 @@ final class AppCoordinator {
         store.fileCache = fileCache
         self.fileCache = fileCache
 
+        let appActivations = WorkspaceAppActivations()
         watcher = ClipboardWatcher(
             source: PasteboardReader(),
             rules: preferences.captureRules,
-            sourceProvider: {
-                // NSWorkspace carries no main-actor annotation in the macOS 26
-                // SDK, so reading it from the watcher actor is sanctioned.
-                NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            }
+            sourceProvider: { await appActivations.observe() }
         )
         let transferProgress = TransferProgress()
         pickerModel = PickerModel(
@@ -136,7 +133,9 @@ final class AppCoordinator {
         Task { [sync] in await sync.start() }
     }
 
+    /// Stops accepting clipboard changes and invalidates pending file offers.
     func stop() {
+        fileCapture.stop()
         captureTask?.cancel()
         captureTask = nil
         Task { [sync, watcher] in
@@ -155,39 +154,42 @@ final class AppCoordinator {
 
     // MARK: - Capture
 
+    /// Starts recording watcher decisions and offers eligible stored copies to peers.
     private func startCaptureLoop() {
         captureTask = Task { [weak self, watcher, store] in
-            let stream = await watcher.start()
+            let stream = await watcher.start(maximumPendingDecisions: Self.maximumPendingDecisions)
             for await decision in stream {
-                self?.captureHealth.record(decision)
-                self?.refreshHealth()
-                guard let copied = decision.item else {
-                    Self.logRejection(decision)
-                    if decision.isRefusedCopy { self?.sync.noteUnrecordedCopy() }
-                    continue
-                }
-                // Once per copy, read off the main actor, and the same result
-                // to the store and to peers: a file copy reaches them as files.
-                let limit = self?.preferences.maximumFileSyncBytes ?? FileSyncLimit.defaultBytes
-                let item = await FileBundleReader.attachingBundle(to: copied, limit: limit)
-                // The same stream, not a second watcher. Offered once stored, so
-                // a peer never learns of a clipping this machine failed to keep.
-                guard await store.capture(item) else {
-                    self?.sync.noteUnrecordedCopy(item.contentHash)
-                    continue
-                }
-                self?.sync.offerLivePush(item)
+                guard !Task.isCancelled, let self else { return }
+                reportCapture(decision)
+                let isFile = decision.item?.kind.isFileSystemEntry == true
+                let fileChangeCount = isFile ? await currentFileChangeCount(for: decision.item) : nil
+                let observedItem = isFile && fileChangeCount == nil ? nil : decision.item
+                let deferredCopy = observedItem.map { sync.observeDeferredCopy($0.contentHash) }
+                await fileCapture.process(
+                    decision,
+                    fileLimit: preferences.maximumFileSyncBytes,
+                    capture: { await store.capture($0) },
+                    offer: { [weak self] item in
+                        guard let self, let deferredCopy,
+                            !item.kind.isFileSystemEntry
+                                || NSPasteboard.general.changeCount == fileChangeCount
+                        else { return }
+                        sync.offerLivePush(item, deferredCopy: deferredCopy)
+                    },
+                    unrecorded: { [weak self] hash in
+                        if decision.isRefusedCopy { self?.sync.noteUnrecordedCopy(hash) }
+                    })
             }
         }
     }
 
-    private static func logRejection(_ decision: CaptureDecision) {
-        guard let message = decision.rejectionLogMessage else { return }
-        if decision.isNoteworthyRejection {
-            SkrepkaLog.clipboard.notice("\(message, privacy: .public)")
-        } else {
-            SkrepkaLog.clipboard.debug("\(message, privacy: .public)")
-        }
+    /// Returns the watcher's observed count when the file copy still owns the clipboard.
+    private func currentFileChangeCount(for item: ClipItem?) async -> Int? {
+        guard let item, item.kind.isFileSystemEntry,
+            let count = await watcher.observedChangeCount(forFile: item.id),
+            NSPasteboard.general.changeCount == count
+        else { return nil }
+        return count
     }
 
     // MARK: - Picker
@@ -215,6 +217,7 @@ final class AppCoordinator {
         return frontmost
     }
 
+    /// Copies the picked entry and pastes it into ``pasteTarget`` in `style`.
     private func choose(_ item: ClipSummary, style: PasteStyle) {
         panelController.dismiss()
 
@@ -225,26 +228,23 @@ final class AppCoordinator {
 
         let target = pasteTarget
         let shouldPaste = preferences.pasteAutomatically
-        // The system prompt already offers to open Settings, so Skrepka's own
-        // notice would just stack a second dialog on top of it.
         let didPrompt = shouldPaste && requestAccessibilityIfNeeded()
         let foreignRow = foreignFileRow(for: item, contents: contents, style: style)
+        let pasteable = pasteableContents(for: item, contents: contents)
         Task { [pasteService, watcher, fileCache] in
-            // Before the pause: a synced file row writes its files first.
             let fileItems = await Self.fileItems(for: foreignRow, cache: fileCache)
-            // Skrepka is about to own the pasteboard; do not re-record our own write.
             await watcher.pause()
             let outcome = await pasteService.deliver(
                 PasteService.Request(
-                    contents: contents,
+                    contents: pasteable,
                     fileItems: fileItems,
                     plainText: item.text,
                     style: style,
                     sourceBundleID: item.sourceBundleID,
                     target: target,
                     shouldPaste: shouldPaste,
-                    // The user's own pick: it reaches their other devices.
-                    staysOnThisMac: false
+                    staysOnThisMac: false,
+                    isConcealed: item.isConcealed
                 )
             )
             await watcher.resume()

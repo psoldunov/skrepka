@@ -21,7 +21,7 @@
       # `release` is the tarball a GitHub release ships; `master` is compiled
       # from this flake's own commit. Both install as `skrepka` with the same
       # identity, so a system carries one or the other. `linux-dev-env` is the
-      # Swift 6.3 toolchain and every library the Linux targets link, for
+      # Swift 6.4 toolchain and every library the Linux targets link, for
       # building from this checkout; scripts/linux-env.sh builds and enters it.
       packages = forAllSystems (
         pkgs:

@@ -83,12 +83,10 @@ public enum SyncLimits {
     /// gigabyte resident and roughly twice that at the peak of the array's
     /// doubling growth, per connection, from a peer that has not paired yet.
     ///
-    /// Sized from the largest message the protocol itself emits, a full
-    /// `indexOffer`. One `SyncClipMeta` decodes into `29 + 9r` values for `r`
-    /// representations — 101 at the eight a rich pasteboard item carries — and
-    /// one ``Tombstone`` into 7. A device offering 5000 items and 5000
-    /// tombstones at once therefore needs about 675,000, so 2^20 leaves better
-    /// than a third of the budget spare. At the ceiling the decoder holds on
-    /// the order of the frame body it came from rather than sixteen times it.
+    /// Index pages budget these values before sending, including map keys and
+    /// collection headers, so a page within the byte limit can still be split.
     public static let maximumWireItemCount = 1 << 20
+
+    /// Bounds the total accumulated index and fits the inbound mailbox of v1 peers.
+    static let maximumIndexPages = 16
 }

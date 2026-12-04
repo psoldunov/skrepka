@@ -35,7 +35,8 @@ final class SettingsHost {
     /// The window on screen, if any.
     private var open: SettingsWindow?
     /// Windows that have closed and whose links are still winding up, by
-    /// identity — each removes itself when its link reports it is done.
+    /// identity — each removes itself when its link reports it is done. Each
+    /// also keeps this host alive until then, so the wind-up outlives a quit.
     private var closing: [ObjectIdentifier: SettingsWindow] = [:]
 
     init(
@@ -129,6 +130,16 @@ final class SettingsHost {
         !closing.isEmpty
     }
 
+    /// Builds a window with a link of its own, wired to move itself to
+    /// ``closing`` when it closes.
+    ///
+    /// `onFinished` holds this host strongly, on purpose: a quit drops the
+    /// host's owner straight after closing the window, and the host holds the
+    /// window, whose link watch must live to deliver the wind-up and release
+    /// the application. The cycle ends when the window leaves ``closing``.
+    ///
+    /// - Returns: The window, not yet presented.
+    /// - Throws: When the window or its inbox cannot be made.
     private func makeWindow() throws -> SettingsWindow {
         if appearance == nil { apply(.unknown) }
         let inbox = try MainLoopInbox<SyncEvent>()
@@ -154,9 +165,7 @@ final class SettingsHost {
             guard let self, let window else { return }
             if self.open === window { self.open = nil }
             self.closing[key] = window
-        }
-        window.onFinished = { [weak self] in
-            self?.closing[key] = nil
+            window.onFinished = { self.closing[key] = nil }
         }
         Task(priority: .medium) { await link.start() }
         return window

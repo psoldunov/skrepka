@@ -47,12 +47,12 @@ reasoning, because both are the kind of thing that gets "simplified" back out.
 ## Running it
 
 ```
-scripts/linux-image.sh                                       # from the repo root; builds skrepka-linux:6.3
+scripts/linux-image.sh                                       # from the repo root; builds skrepka-linux:6.4
 mkdir -p /tmp/palette-home
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/home-mnt \
   -v /tmp/palette-home:/home-mnt \
   -v "$(pwd)/prototypes/palette-bakeoff:/work" -w /work \
-  skrepka-linux:6.3 bash -c 'swift build && bash harness.sh'
+  skrepka-linux:6.4 bash -c 'swift build && bash harness.sh'
 ```
 
 `harness.sh` starts sway on the headless backend with one output, opens a plain toplevel to be

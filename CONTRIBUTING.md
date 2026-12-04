@@ -88,7 +88,7 @@ They find a toolchain through `scripts/linux-env.sh`, in this order:
    `docker/Dockerfile.linux` installs — SQLite, Wayland, libX11/libXfixes, GTK
    4.12 or newer and gtk4-layer-shell — visible to pkg-config.
 2. **Nix**, on x86_64. Nothing to install by hand: the first run builds
-   `nix/dev-env.nix`, a sandbox with Swift 6.3.3 and Ubuntu 24.04's library
+   `nix/dev-env.nix`, a sandbox with Swift 6.4.3 and Ubuntu 24.04's library
    versions, which downloads about 1 GB once. `nix develop` opens a shell in it.
 3. **Docker**, with the build image from `scripts/linux-image.sh`.
 

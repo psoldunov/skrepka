@@ -97,42 +97,67 @@
         /// renderer, and that read is advisory: it decides only whether starting
         /// a render is worth it. **Its result must never be carried across the
         /// await and written.** Hoisting it up here to spare the second fetch is
-        /// the edit that puts the double insert back, because the row it saw may
-        /// have been inserted, filled or deleted by the other link while this one
-        /// was decoding.
-        public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws {
+        /// could otherwise overwrite a row that changed during rendering.
+        /// Preview rendering reads bundled bytes and never opens a peer-supplied path.
+        ///
+        /// - Parameters:
+        ///   - meta: the offered row.
+        ///   - payloads: the bytes that arrived for it.
+        /// - Returns: true if the offer was accepted, including when its bytes
+        ///   were already held.
+        @discardableResult
+        public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws -> Bool {
             guard !meta.isConcealed else {
                 SkrepkaLog.store.error(
                     "Refused a concealed item offered by a peer; concealed content does not sync."
                 )
-                return
+                return false
             }
             let representations = RepresentationKeyMap.utiKeyed(payloads)
-            // Rendered before the context is written to, so no store mutation
-            // spans the suspension. The lookup this makes on the way is advisory
-            // only — see the note above on what must not be hoisted out of it.
-            // A bundle holding one picture is rendered from that picture.
             let preview = try await preview(
                 for: meta,
-                from: ForeignFileGuard.withBundledPicture(representations)
+                from: ForeignFileGuard.withoutFileReferences(
+                    ForeignFileGuard.withBundledPicture(representations))
             )
 
+            let deletedAt = try tombstoneRecords(matching: [meta.contentHash])[meta.contentHash]?.deletedAt
+            guard !TombstoneExpiry.covers(createdAt: meta.createdAt, deletedAt: deletedAt, at: Date()) else {
+                return false
+            }
+
             if let existing = try recordMatching(contentHash: meta.contentHash) {
-                try fillPayload(of: existing, with: representations, preview: preview)
-                return
+                guard !existing.isConcealed else { return false }
+                let filled = try fillPayload(of: existing, with: representations, preview: preview)
+                if filled || meta.createdAt > existing.createdAt {
+                    existing.createdAt = max(meta.createdAt, existing.createdAt)
+                    try savePeerCapture(existing)
+                }
+                return true
             }
 
             let record = try SyncMetaMapping.makeRecord(from: meta)
             if !representations.isEmpty {
-                record.payloadData = try ClipRecordMapping.encode(
-                    ClipPayload(representations: representations)
-                )
+                let payload = ClipPayload(representations: representations)
+                record.payloadData = try ClipRecordMapping.encode(payload)
+                record.heldRepresentationIndex = try RepresentationIndex.encode(
+                    RepresentationIndex.make(from: payload))
             }
             backfillPreview(preview, into: record)
             Self.promoteToImageFile(record, provenBy: preview)
             context.insert(record)
-            try context.save()
-            project(upserts: [record])
+            try savePeerCapture(record)
+            return true
+        }
+
+        /// Saves and projects the updated peer row, discarding changes if the save fails.
+        private func savePeerCapture(_ record: ClipRecord) throws {
+            do {
+                try context.save()
+                project(upserts: [record])
+            } catch {
+                context.rollback()
+                throw error
+            }
         }
 
         /// The picture this offer should draw, or nil when it should draw none.
@@ -193,57 +218,49 @@
         /// local bytes with its own — but the unit of that rule is the
         /// representation, not the row.
         ///
-        /// Guarding the whole row instead was wrong, and wrong permanently rather
-        /// than once. `SyncExchange` can fetch an item's representations in
-        /// pieces: its per-round budget can run out mid-item, and a
-        /// representation the peer no longer holds comes back as an empty final
-        /// chunk. So round one lands the text, `payloadData` stops being empty,
-        /// and the RTF that arrives in round two is dropped — while the stored
-        /// index still reports it missing, so it is fetched and dropped again
-        /// every ``PeerLink/resyncInterval`` for the life of the pairing. The
-        /// bytes never land and the bandwidth is spent forever.
+        /// Arrived bytes go under what is held, so a peer cannot replace a
+        /// representation this Mac captured, and a row of this Mac's own takes no
+        /// file reference at all. The offered index is merged rather than
+        /// replaced: a fetch that brought one of two representations must not
+        /// retract the peer's claim about the other.
         ///
-        /// The SQLite engine had this right — its `UPDATE … WHERE bytes IS NULL`
-        /// is per representation — and the two disagreeing is the more serious
-        /// half: `HistoryStoringContractTests` exists so that the answer to a
-        /// question like this is the same on both engines.
-        ///
-        /// `preview` is whatever picture the arriving bytes held, drawn before the
-        /// context was touched. It lands under the same rule the local capture
-        /// path uses — see ``backfillPreview(_:into:)`` — and only where bytes did:
-        /// a round that brought nothing new leaves the row exactly as it was.
+        /// - Parameters:
+        ///   - record: the row to fill.
+        ///   - representations: arrived bytes, keyed by local type.
+        ///   - preview: the picture rendered from them, if any.
+        /// - Returns: whether missing bytes were added.
         private func fillPayload(
             of record: ClipRecord,
             with representations: [String: Data],
             preview: ThumbnailMaker.Preview?
-        ) throws {
-            guard !representations.isEmpty else { return }
+        ) throws -> Bool {
+            // shortcut: a file reference refused here is fetched again each round; record refusals if that shows up.
+            let offered =
+                isForeign(record) ? representations : ForeignFileGuard.withoutFileReferences(representations)
+            guard !offered.isEmpty else { return false }
             var held: [String: Data] = [:]
             if !record.payloadData.isEmpty {
                 held = try ClipRecordMapping.decodePayload(record.payloadData).representations
             }
-            // The arrived bytes go *under* what is already held, so a peer cannot
-            // replace a representation this machine captured itself, and the ones
-            // it has nothing for are filled.
-            let merged = held.merging(representations) { local, _ in local }
-            guard merged.count > held.count else { return }
+            let merged = held.merging(offered) { local, _ in local }
+            guard merged.count > held.count else { return false }
 
             let payload = ClipPayload(representations: merged)
-            record.payloadData = try ClipRecordMapping.encode(payload)
-            backfillPreview(preview, into: record)
-            Self.promoteToImageFile(record, provenBy: preview)
-            // Merged into the stored index rather than replacing it: a fetch that
-            // brought one of two representations must not retract the peer's claim
-            // about the other, and what did arrive is measured here rather than
-            // trusted from the offer.
             var index: [String: Int] = [:]
             if let stored = record.representationIndex {
                 index = try RepresentationIndex.decode(stored)
             }
-            index.merge(RepresentationIndex.make(from: payload)) { _, arrived in arrived }
-            record.representationIndex = try RepresentationIndex.encode(index)
-            try context.save()
-            project(upserts: [record])
+            let heldIndex = RepresentationIndex.make(from: payload)
+            index.merge(heldIndex) { _, arrived in arrived }
+            let encodedPayload = try ClipRecordMapping.encode(payload)
+            let encodedHeldIndex = try RepresentationIndex.encode(heldIndex)
+            let encodedOfferedIndex = try RepresentationIndex.encode(index)
+            record.payloadData = encodedPayload
+            record.heldRepresentationIndex = encodedHeldIndex
+            record.representationIndex = encodedOfferedIndex
+            backfillPreview(preview, into: record)
+            Self.promoteToImageFile(record, provenBy: preview)
+            return true
         }
 
         /// Pasteboard types that can serve `key`, best first.
