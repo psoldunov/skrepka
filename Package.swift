@@ -202,7 +202,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SkrepkaSyncTests",
-            dependencies: ["SkrepkaSync", "SkrepkaProbe"],
+            dependencies: ["SkrepkaSync", "SkrepkaProbe", "SkrepkaCore"],
             swiftSettings: sharedSwiftSettings
         ),
     ]

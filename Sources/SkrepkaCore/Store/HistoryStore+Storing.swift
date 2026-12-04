@@ -126,9 +126,7 @@
             }
 
             if let existing = try recordMatching(contentHash: meta.contentHash) {
-                guard !existing.isConcealed,
-                    WireTimestamp(existing.createdAt) <= WireTimestamp(meta.createdAt)
-                else { return false }
+                guard !existing.isConcealed else { return false }
                 let filled = try fillPayload(of: existing, with: representations, preview: preview)
                 if filled || meta.createdAt > existing.createdAt {
                     existing.createdAt = max(meta.createdAt, existing.createdAt)

@@ -96,8 +96,7 @@
             return try database.transaction {
                 guard try !isCoveredByDeletion(meta) else { return false }
                 if let held = try clipRow(contentHash: meta.contentHash) {
-                    guard !held.isConcealed, WireTimestamp(held.createdAt) <= WireTimestamp(meta.createdAt)
-                    else { return false }
+                    guard !held.isConcealed else { return false }
                     try fillPayload(of: held, from: meta, payloads: payloads)
                     if meta.createdAt > held.createdAt {
                         try bumpCreatedAt(contentHash: meta.contentHash, to: meta.createdAt)

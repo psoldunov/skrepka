@@ -12,6 +12,43 @@ struct FileSyncExchangeTests {
     /// Three chunks' worth, so a fetch has progress to report between them.
     private static let bundleBytes = SyncLimits.payloadChunkBytes * 2 + 1_000
 
+    /// Checks that a round fetches missing data from an older offer for the same content.
+    @Test("An older index offer supplies bytes missing from a newer row")
+    func fetchesMissingBytesFromOlderOffer() async throws {
+        let harness = try await LoopbackHarness()
+        defer { harness.shutdown() }
+        let held = SyncClipMeta(
+            contentHash: LoopbackHarness.contentHash,
+            kind: "text",
+            preview: "the quick brown fox",
+            createdAt: harness.now.addingTimeInterval(30),
+            isPinned: LWWRegister(
+                value: false, timestamp: harness.now, deviceID: harness.clientIdentity.deviceID),
+            originDeviceID: harness.clientIdentity.deviceID,
+            representations: []
+        )
+        let clientStore = FakeHistoryStore(items: [held])
+        let pair = try await harness.connectedPair(
+            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
+            clientPolicy: .pinned([harness.serverIdentity.deviceID])
+        )
+        let responder = harness.responder(for: pair.serverSide)
+        let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
+        let runtime = Self.runtime(harness: harness, store: clientStore, fileSync: FileSyncPolicy())
+
+        async let served: Void = try responder.serve()
+        _ = try await initiator.handshake()
+        _ = try await SyncExchange(runtime: runtime, initiator: initiator).run()
+        #expect(
+            await clientStore.payload(for: held.contentHash, key: LoopbackHarness.representation)
+                == LoopbackHarness.payload
+        )
+        #expect(await clientStore.syncIndex(since: nil).first?.createdAt == held.createdAt)
+
+        await pair.close()
+        _ = try? await served
+    }
+
     @Test("A receiver does not fetch a bundle over its own limit, and does under it")
     func receiverLimit() async throws {
         for (limit, expectsBundle) in [(0, false), (1_024, false), (FileSyncLimit.ceiling, true)] {

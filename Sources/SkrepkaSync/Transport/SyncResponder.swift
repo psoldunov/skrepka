@@ -180,7 +180,8 @@ public actor SyncResponder {
     ///
     /// Stored *before* the sink runs, and the sink's outcome is not consulted:
     /// putting this on the clipboard is a convenience, keeping it in history is
-    /// the product. A sink that throws or hangs must not cost the row.
+    /// the product. A sink that throws or hangs must not cost the row. If the
+    /// store accepts the content, its copy time does not affect the handoff.
     ///
     /// Answers with no messages. A live push is applied, not acknowledged — see
     /// ``SyncInitiator/push(_:payloads:)``.
