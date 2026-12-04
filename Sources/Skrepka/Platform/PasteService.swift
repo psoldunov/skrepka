@@ -98,6 +98,15 @@ struct PasteService {
     ///   `writeObjects` keeps it, and reading it afterwards could pick up
     ///   another app's write.
     private func write(_ request: Request) -> Int? {
+        let items = Self.pasteboardItems(for: request)
+        if let head = items.first {
+            Self.markSource(of: head, as: request.sourceBundleID)
+            let concealedType = NSPasteboard.PasteboardType(PrivacyMarkers.concealedType)
+            if request.isConcealed, !head.setData(Data(), forType: concealedType) {
+                SkrepkaLog.paste.error("Could not mark the pasteboard entry as concealed.")
+                return nil
+            }
+        }
         let changeCount: Int
         let pasteboard = NSPasteboard.general
         if request.staysOnThisMac || request.isConcealed {
@@ -109,16 +118,6 @@ struct PasteService {
             changeCount = pasteboard.clearContents()
         }
 
-        let items = Self.pasteboardItems(for: request)
-        if let head = items.first {
-            Self.markSource(of: head, as: request.sourceBundleID)
-            if request.isConcealed,
-                !head.setData(Data(), forType: NSPasteboard.PasteboardType(PrivacyMarkers.concealedType))
-            {
-                SkrepkaLog.paste.error("Could not mark the pasteboard entry as concealed.")
-                return nil
-            }
-        }
         guard pasteboard.writeObjects(items) else {
             SkrepkaLog.paste.error("The pasteboard refused the entry.")
             return nil
