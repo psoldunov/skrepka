@@ -31,6 +31,20 @@ struct PickerTileTests {
             hasPreview: hasPreview)
     }
 
+    @Test(
+        "a stack draws only the unbroken run of loaded layers from the front",
+        arguments: [
+            ([nil, nil, nil], []),
+            ([nil, 1, 2], []),
+            ([0, nil, 2], [0]),
+            ([0, 1, nil], [0, 1]),
+            ([0, 1, 2], [0, 1, 2]),
+            ([], []),
+        ] as [([Int?], [Int])])
+    func frontRun(loaded: [Int?], drawn: [Int]) {
+        #expect(PickerTile.frontRun(loaded) == drawn)
+    }
+
     @Test("a copy of several image files asks for one layer per file, up to the stack's depth")
     func stackLayers() {
         let two = PickerTile(Self.clip(.imageFile, files: 2, hasPreview: true))
@@ -79,8 +93,11 @@ struct PickerTileTests {
         let cache = ThumbnailCache()
         cache.store(hash: targets[2].key, data: ThumbnailCacheTests.rotatedJPEG)
         let stacked = Self.clip(.imageFile, files: 3, hasPreview: true)
-        #expect(cache.textures(for: stacked) == [cache.texture(for: targets[2].key)].compactMap { $0 })
-        #expect(cache.textures(for: stacked).count == 1)
+        #expect(cache.textures(for: stacked).isEmpty)
+        cache.store(hash: targets[1].key, data: ThumbnailCacheTests.rotatedJPEG)
+        let front = [targets[1], targets[2]].compactMap { cache.texture(for: $0.key) }
+        #expect(front.count == 2)
+        #expect(cache.textures(for: stacked) == front)
     }
 
     @Test("a stack fans out inside its tile: smaller and higher behind, tilted to alternate sides")

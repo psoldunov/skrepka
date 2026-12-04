@@ -31,6 +31,19 @@ enum PickerTile: Equatable {
         }
     }
 
+    /// The layers a tile draws out of those that have loaded.
+    ///
+    /// A layer behind a missing one is held back: closing the gap would draw it
+    /// in front, and the stack would reshuffle as the answers arrive in any
+    /// order. So a new layer only ever appears behind those already drawn.
+    ///
+    /// - Parameter layers: One slot per layer, front first; nil where the
+    ///   picture has not arrived or failed.
+    /// - Returns: The layers before the first nil.
+    static func frontRun<Layer>(_ layers: [Layer?]) -> [Layer] {
+        Array(layers.prefix { $0 != nil }.compactMap { $0 })
+    }
+
     /// The number the tile's corner badge shows.
     ///
     /// - Parameter document: The row's entry.
