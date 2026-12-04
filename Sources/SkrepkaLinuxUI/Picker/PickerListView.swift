@@ -24,7 +24,7 @@ final class PickerListView {
     /// The documents the rows were built from, for a longer list to extend.
     private var built: [ClipDocument] = []
     /// Each row's subtitle line, by hash, for a transfer to switch in place.
-    /// Replaced whole by ``setRows(_:text:texture:)``, which is what removes
+    /// Replaced whole by ``setRows(_:text:leading:)``, which is what removes
     /// the rows these point into.
     private var transferSlots: [String: PickerTransferSlot] = [:]
     /// The fractions last shown, so rows built afterwards start in step.
@@ -91,12 +91,12 @@ final class PickerListView {
     /// - Parameters:
     ///   - documents: The rows to show, in order.
     ///   - text: The words of a row.
-    ///   - textures: The cached pictures of a row, front first.
+    ///   - leading: What a row leads with, and its cached pictures, front first.
     /// - Returns: Whether the rows already built were kept.
     func setRows(
         _ documents: [ClipDocument],
         text: (ClipDocument) -> PickerRowText,
-        textures: (ClipDocument) -> [OpaquePointer]
+        leading: (ClipDocument) -> PickerRowView.Leading
     ) -> Bool {
         let start = PickerPaging.appendStart(built: built, next: documents)
         if start == nil {
@@ -112,7 +112,7 @@ final class PickerListView {
                     document,
                     text: text(document),
                     index: index,
-                    textures: textures(document),
+                    leading: leading(document),
                     metrics: metrics
                 )
             else { continue }

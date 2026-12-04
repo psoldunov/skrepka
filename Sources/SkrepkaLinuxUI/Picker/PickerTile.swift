@@ -31,6 +31,24 @@ enum PickerTile: Equatable {
         }
     }
 
+    /// The tile `document` leads with, given what its pictures came back as.
+    ///
+    /// A stack none of whose layers came back with a picture draws the kind's
+    /// symbol, at a text row's height, as the macOS row does for a selection
+    /// it has no icons for; ``PickerRowView`` lays the count over it either
+    /// way. A layer still pending keeps the stack's room.
+    ///
+    /// - Parameters:
+    ///   - document: The row's entry.
+    ///   - requests: The answers the daemon has given so far.
+    init(_ document: ClipDocument, requests: PreviewRequests) {
+        self.init(document)
+        let layers = targets(hash: document.contentHash)
+        if case .stack = self, layers.allSatisfy({ requests.hasFailed($0.key) }) {
+            self = .symbol
+        }
+    }
+
     /// Where one layer's picture stands.
     enum Layer<Picture> {
         /// Not answered yet, or about to be asked for again.

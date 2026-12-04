@@ -1,5 +1,4 @@
 import CGtk4
-import SkrepkaIPC
 
 /// The picker's floating window: an undecorated, keyboard-driven surface that
 /// appears over the frontmost app, hosting the one ``PickerPanel``.
@@ -64,9 +63,9 @@ public final class PaletteWindow {
     /// How tall the panel wants to be for the rows on screen, before the
     /// output's ceiling — what both kinds of window size the panel by.
     var wantedHeight = PaletteMetrics.standard.minimumHeight
-    /// The rows ``wantedHeight`` was last worked out for, so a new interface
-    /// size can work it out again.
-    private var sizedDocuments: [ClipDocument] = []
+    /// The tiles of the rows ``wantedHeight`` was last worked out for, so a
+    /// new interface size can work it out again.
+    private var sizedTiles: [PickerTile] = []
     /// The plain window's last size, so an unchanged resize is skipped.
     var lastPlainSize: (Int32, Int32)?
     /// Whether the window has been the active window since it was last shown.
@@ -134,16 +133,15 @@ public final class PaletteWindow {
         gtk_widget_get_visible(windowWidget) != 0
     }
 
-    /// Sizes the panel to fit `documents`, clamped to the output. The
-    /// arithmetic is `PaletteMetrics`', over each document's tile rather than a
+    /// Sizes the panel to fit rows leading with `tiles`, clamped to the output.
+    /// The arithmetic is `PaletteMetrics`', over each row's tile rather than a
     /// `ClipSummary`'s.
     ///
-    /// - Parameter documents: The rows on screen.
-    public func resize(for documents: [ClipDocument]) {
-        sizedDocuments = documents
+    /// - Parameter tiles: The tiles of the rows on screen, in order.
+    func resize(for tiles: [PickerTile]) {
+        sizedTiles = tiles
         let metrics = metrics
-        wantedHeight = metrics.wantedHeight(
-            rowHeights: documents.map { metrics.rowHeight(for: $0) })
+        wantedHeight = metrics.wantedHeight(rowHeights: tiles.map { metrics.rowHeight(for: $0) })
         if let overlay {
             // The overlay covers the output whatever the panel's size, so only
             // the panel's place in it is laid out again — the layer surface
@@ -159,7 +157,7 @@ public final class PaletteWindow {
         guard metrics != self.metrics else { return }
         self.metrics = metrics
         panel.apply(metrics)
-        resize(for: sizedDocuments)
+        resize(for: sizedTiles)
     }
 
     /// Dismisses the picker as Escape would, unless its row menu is open — the

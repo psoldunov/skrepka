@@ -18,15 +18,19 @@ enum PickerRowView {
         let transfer: PickerTransferSlot
     }
 
+    /// What a row leads with, and those of its pictures that have arrived.
+    typealias Leading = (tile: PickerTile, textures: [OpaquePointer])
+
     /// Builds the row for one entry.
     ///
     /// - Parameters:
     ///   - document: The entry.
     ///   - text: Its title and subtitle.
     ///   - index: Its place in the list, for the Alt+N badge.
-    ///   - textures: The decoded pictures that have arrived, front first. An
-    ///     image row shows a stand-in of the right height meanwhile, so the
-    ///     list does not jump when a picture lands.
+    ///   - visual: Its tile, settled against the pictures' answers so far, and
+    ///     the decoded pictures that have arrived, front first. An image row
+    ///     shows a stand-in of the right height meanwhile, so the list does not
+    ///     jump when a picture lands.
     ///   - metrics: the row height, the kind tile and the image preview, at the
     ///     interface size in force — the macOS row's 30pt tile and 84×48
     ///     preview at the design size.
@@ -35,17 +39,17 @@ enum PickerRowView {
         _ document: ClipDocument,
         text: PickerRowText,
         index: Int,
-        textures: [OpaquePointer],
+        leading visual: Leading,
         metrics: PaletteMetrics
     ) -> Built? {
         guard let row = gtk_list_box_row_new(),
             let rowCast = skrepka_as_list_box_row(row),
             let body = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 11, "skrepka-rowbody"),
-            let tile = tile(document, textures: textures, metrics: metrics),
+            let tile = tile(document, visual, metrics: metrics),
             let column = textColumn(text)
         else { return nil }
 
-        gtk_widget_set_size_request(body, -1, metrics.rowHeight(for: document))
+        gtk_widget_set_size_request(body, -1, metrics.rowHeight(for: visual.tile))
         gtk_widget_set_valign(tile, GTK_ALIGN_CENTER)
         Build.append(body, tile)
         Build.append(body, column.widget)
@@ -92,34 +96,34 @@ enum PickerRowView {
     ///
     /// - Parameters:
     ///   - document: The entry.
-    ///   - textures: Its decoded pictures, front first.
+    ///   - visual: Its tile and decoded pictures, front first.
     ///   - metrics: The sizes in force.
     /// - Returns: The tile, or nil when GTK refuses a widget.
     private static func tile(
         _ document: ClipDocument,
-        textures: [OpaquePointer],
+        _ visual: Leading,
         metrics: PaletteMetrics
     ) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let leading = leading(document, textures: textures, metrics: metrics) else { return nil }
+        guard let leading = leading(document, visual, metrics: metrics) else { return nil }
         guard let count = PickerTile.badgeCount(document) else { return leading }
         return counted(leading, count: count)
     }
 
-    /// The tile ``PickerTile`` chooses, or its stand-in while no picture has
-    /// arrived.
+    /// The tile `visual` names, or its stand-in while no picture has arrived.
     ///
     /// - Parameters:
     ///   - document: The entry.
-    ///   - textures: Its decoded pictures, front first.
+    ///   - visual: Its tile and decoded pictures, front first.
     ///   - metrics: The sizes in force.
     /// - Returns: The tile, or nil when GTK refuses a widget.
     private static func leading(
         _ document: ClipDocument,
-        textures: [OpaquePointer],
+        _ visual: Leading,
         metrics: PaletteMetrics
     ) -> UnsafeMutablePointer<GtkWidget>? {
         let names = PickerIconName.names(kind: document.kind, isConcealed: document.isConcealed)
-        switch PickerTile(document) {
+        let textures = visual.textures
+        switch visual.tile {
         case .preview:
             guard let texture = textures.first else { return placeholder(names, size: metrics.previewSize) }
             return picture(
