@@ -99,8 +99,11 @@ extension Daemon {
         await preview(selector, layer: nil, maxBytes: maxBytes)
     }
 
-    /// Returns the picture at a zero-based index in the selection identified by
-    /// `selector`, or an unavailable document. `maxBytes` uses the ordinary preview cap.
+    /// Returns a picture layer for the entry identified by `selector` or an
+    /// unavailable document. The zero-based `index` follows the copied selection
+    /// for local entries and the held bundle for foreign entries. Bundle positions
+    /// can differ because folders and unreadable files are omitted.
+    /// `maxBytes` uses the ordinary preview cap.
     public func previewLayer(
         _ selector: ClipSelector,
         index: UInt32,
@@ -142,7 +145,7 @@ extension Daemon {
 
     /// Looks up `index` in the `entry`'s held `contents` and returns a picture
     /// within `limit` bytes. Local layers use their stored paths, and remote
-    /// layers use only the held bundle.
+    /// layers index the held bundle, which omits folders and unreadable files.
     private func previewLayer(
         _ entry: SQLiteHistoryStore.ClipListing,
         contents: ClipContents,

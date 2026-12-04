@@ -190,11 +190,13 @@ public enum SkrepkaInterface {
         public static let preview = "Preview"
 
         /// `(s selector, u index, u maxBytes) -> s`. The picture of one file in
-        /// a copied selection — the `index`-th, counting from 0 in the order
-        /// the selection was copied — for a client to draw the stack a
-        /// multi-file row shows. ``PreviewDocument`` as JSON, capped and
+        /// a copied selection, for a client to draw the stack a multi-file row
+        /// shows. The zero-based `index` follows the copied selection for local
+        /// entries and the held file bundle for entries from a peer. Bundles
+        /// omit folders and unreadable files, so positions can differ from the
+        /// original selection. ``PreviewDocument`` as JSON, capped and
         /// clamped like ``preview``. A file that is not a picture, an index
-        /// past the selection or past ``FileSelection/maximumStackedIcons``,
+        /// past the selection, bundle or ``FileSelection/maximumStackedIcons``,
         /// a concealed entry, or a file this device does not hold answers a
         /// document with no data and a sentence saying why. Since version 7.
         public static let previewLayer = "PreviewLayer"
