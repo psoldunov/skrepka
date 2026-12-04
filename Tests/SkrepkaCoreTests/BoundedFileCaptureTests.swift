@@ -99,6 +99,30 @@ struct BoundedFileCaptureTests {
         #expect(copies == ["second", "third"])
     }
 
+    @Test("Delayed file offers use the clipboard count the watcher observed")
+    func fileDecisionCarriesItsObservedCount() async throws {
+        let source = FakeClipboardSource(pushes: true)
+        let watcher = ClipboardWatcher(source: source)
+        let stream = await watcher.start()
+        await source.put(
+            .contents(
+                PasteboardSnapshot(
+                    representations: [PasteboardType.fileURL: Data("file:///a".utf8)],
+                    declaredTypes: [PasteboardType.fileURL]
+                )
+            ))
+        await watcher.checkForChange()
+        var iterator = stream.makeAsyncIterator()
+        let decision = await iterator.next()
+        let file = try #require(decision?.item)
+        #expect(await watcher.observedChangeCount(forFile: file.id) == 1)
+
+        await source.put(text: "later copy")
+        await watcher.checkForChange()
+        #expect(await watcher.observedChangeCount(forFile: file.id) == nil)
+        await watcher.stop()
+    }
+
     @Test("File URL metadata counts toward the capture limit")
     func boundsFileURLMetadata() throws {
         let first = try #require(URL(string: "file:///a"))

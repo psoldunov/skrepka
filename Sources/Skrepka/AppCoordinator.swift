@@ -163,9 +163,8 @@ final class AppCoordinator {
             for await decision in stream {
                 guard !Task.isCancelled, let self else { return }
                 reportCapture(decision)
-                let fileChangeCount =
-                    decision.item?.kind.isFileSystemEntry == true
-                    ? NSPasteboard.general.changeCount : nil
+                let isFile = decision.item?.kind.isFileSystemEntry == true
+                let fileChangeCount = await currentFileChangeCount(for: decision.item)
                 if fileChangeCount != nil { sync.noteUnrecordedCopy(decision.item?.contentHash) }
                 await fileCapture.process(
                     decision,
@@ -173,16 +172,28 @@ final class AppCoordinator {
                     capture: { await store.capture($0) },
                     offer: { [weak self] item in
                         guard let self,
-                            fileChangeCount == nil || NSPasteboard.general.changeCount == fileChangeCount
+                            !item.kind.isFileSystemEntry
+                                || NSPasteboard.general.changeCount == fileChangeCount
                         else { return }
                         guard store.mayOfferLivePush(forContentHash: item.contentHash) else {
                             return sync.noteUnrecordedCopy(item.contentHash)
                         }
                         sync.offerLivePush(item)
                     },
-                    unrecorded: { [weak self] in self?.sync.noteUnrecordedCopy($0) })
+                    unrecorded: { [weak self] hash in
+                        if !isFile { self?.sync.noteUnrecordedCopy(hash) }
+                    })
             }
         }
+    }
+
+    /// Returns the watcher's observed count when the file copy still owns the clipboard.
+    private func currentFileChangeCount(for item: ClipItem?) async -> Int? {
+        guard let item, item.kind.isFileSystemEntry,
+            let count = await watcher.observedChangeCount(forFile: item.id),
+            NSPasteboard.general.changeCount == count
+        else { return nil }
+        return count
     }
 
     // MARK: - Picker

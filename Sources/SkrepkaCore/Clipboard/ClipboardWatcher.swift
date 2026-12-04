@@ -34,6 +34,7 @@ public actor ClipboardWatcher {
     /// when Skrepka launched.
     private var lastChangeCount: Int?
     private var lastFrontmostBundleID: String?
+    private var latestFileCapture: (id: UUID, changeCount: Int)?
     /// Whichever of the two loops ``start()`` chose. One property, because only
     /// one of them ever runs.
     private var watchTask: Task<Void, Never>?
@@ -112,6 +113,7 @@ public actor ClipboardWatcher {
         watchTask = nil
         continuation?.finish()
         continuation = nil
+        latestFileCapture = nil
     }
 
     /// Suspends capture while Skrepka itself owns the clipboard, so pasting an
@@ -133,6 +135,12 @@ public actor ClipboardWatcher {
 
     public func updateRules(_ rules: CaptureRules) {
         self.rules = rules
+    }
+
+    /// Returns the observed clipboard count if this file is still the newest capture decision.
+    public func observedChangeCount(forFile itemID: UUID) -> Int? {
+        guard let latestFileCapture, latestFileCapture.id == itemID else { return nil }
+        return latestFileCapture.changeCount
     }
 
     /// One look at the clipboard — a notification's worth in push mode, a timer
@@ -161,6 +169,7 @@ public actor ClipboardWatcher {
         lastFrontmostBundleID = bundleID
 
         guard current != last else { return }
+        latestFileCapture = nil
         let excluded = [bundleID, previousBundleID].compactMap { $0 }
             .first(where: rules.excludedBundleIDs.contains)
         if let excluded {
@@ -172,7 +181,7 @@ public actor ClipboardWatcher {
 
         switch read {
         case .contents(let snapshot):
-            emit(rules.decide(snapshot))
+            emit(rules.decide(snapshot), observedChangeCount: current)
         case .unreadable:
             // Emitted rather than dropped. This is what a denied pasteboard
             // looks like, and swallowing it here is what made an unusable
@@ -182,7 +191,10 @@ public actor ClipboardWatcher {
     }
 
     /// Delivers a decision and reports when it displaces one waiting in the stream.
-    private func emit(_ decision: CaptureDecision) {
+    private func emit(_ decision: CaptureDecision, observedChangeCount: Int? = nil) {
+        if let observedChangeCount, let item = decision.item, item.kind.isFileSystemEntry {
+            latestFileCapture = (item.id, observedChangeCount)
+        }
         if case .dropped = continuation?.yield(decision) {
             SkrepkaLog.clipboard.notice("Skipped a clipboard decision because capture was busy.")
         }
