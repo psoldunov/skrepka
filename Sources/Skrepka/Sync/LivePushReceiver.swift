@@ -79,6 +79,17 @@ struct LivePushReceiver {
     /// here and pasted as local files, or its names are pasted when none came —
     /// see ``ForeignFilePasteboard``.
     ///
+    /// Nothing written names a path the peer chose: a file copy's local files,
+    /// when it brought any, are in the file items, and the plain contents drop
+    /// every file reference.
+    ///
+    /// The picker is asked about again after materialising, since it may have
+    /// opened meanwhile. The write stays on this Mac: Universal Clipboard would
+    /// relay it to the user's other Macs, and one running Skrepka would capture
+    /// it as its own copy and push it back out. It keeps the peer's source
+    /// bundle identifier so another clipboard manager attributes it to that
+    /// app; a Linux peer has none.
+    ///
     /// **`claim` is asked after that work, immediately before the write.**
     /// Materialising and transcoding take a moment; a copy the user makes
     /// meanwhile, or sync being switched off, must win over a peer's push. A
@@ -87,6 +98,11 @@ struct LivePushReceiver {
     /// claim and the write is the hop to pause the watcher. Claiming before
     /// that hop rather than after it means a copy landing inside it is still
     /// recorded, where after it the pause would discard it.
+    ///
+    /// - Parameters:
+    ///   - meta: the pushed row's metadata.
+    ///   - payloads: the bytes pushed with it.
+    ///   - claim: whether this push may still be written.
     func write(
         _ meta: SyncClipMeta,
         payloads: [RepresentationKey: Data],
@@ -101,40 +117,26 @@ struct LivePushReceiver {
                 representations: representations,
                 preview: meta.preview,
                 contentHash: meta.contentHash,
-                // Pushed by a peer, so recorded there: its paths are not ours.
                 isForeign: true
             ),
             cache: fileCache
         )
-        // Asked again: materialising and transcoding take a moment, and the
-        // user may have opened the picker meanwhile.
         guard !isPickerVisible() else { return refuse(.pickerOpen) }
         guard claim() else { return refuse(.superseded) }
 
-        // Skrepka is about to own the pasteboard; do not re-record our own write.
         await watcher.pause()
         _ = await pasteService.deliver(
             PasteService.Request(
-                // No file URLs: the paths the other machine copied from are not
-                // paths this one has. A file copy's local files, when it brought
-                // any, are in `fileItems`.
                 contents: ClipContents(
                     payload: ClipPayload(representations: representations),
                     fileURLs: []
-                ),
+                ).fromAnotherDevice(preview: meta.preview),
                 fileItems: fileItems,
                 plainText: meta.preview,
                 style: .rich,
-                // The peer's, so another clipboard manager on this Mac
-                // attributes the content to the app it was copied from rather
-                // than to Skrepka. Absent for a Linux peer, which has no bundle
-                // identifiers.
                 sourceBundleID: meta.sourceBundleID,
                 target: nil,
                 shouldPaste: false,
-                // Universal Clipboard would relay this to the user's other
-                // Macs, and one running Skrepka would capture it as its own
-                // copy and push it back out — see `PasteService.Request`.
                 staysOnThisMac: true
             )
         )

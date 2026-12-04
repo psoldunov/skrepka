@@ -218,14 +218,16 @@ extension Daemon {
             }
             return
         }
+        let deferredCopy =
+            accepted.kind.isFileSystemEntry ? livePushGate.noteDeferredCopy(accepted.contentHash) : nil
         let item = await prepared(accepted)
         guard await store.capture(item) else {
-            livePushGate.noteUnrecordedCopy(item.contentHash)
+            if deferredCopy == nil { livePushGate.noteUnrecordedCopy(item.contentHash) }
             return
         }
         lastCapturedAt = Date()
         notifyHistoryChanged()
-        await offerLivePush(item)
+        await offerLivePush(item, deferredCopy: deferredCopy)
     }
 
     /// What an accepted copy becomes before it is stored and offered: its
@@ -240,23 +242,6 @@ extension Daemon {
         let bundled = await FileBundleReader.attachingBundle(
             to: accepted, limit: settings.fileSync.maximumBytes)
         return await ImageFileProbe.refining(bundled)
-    }
-
-    /// Hands what was just copied to every peer live push is on for.
-    ///
-    /// The gate hears about every capture before any other guard — see
-    /// ``LivePushGate/admitCopy(_:isConcealed:at:)`` for why.
-    func offerLivePush(_ item: ClipItem) async {
-        let admitted = livePushGate.admitCopy(
-            item.contentHash, isConcealed: item.isConcealed, at: Date())
-        guard admitted, let runtime, !links.isEmpty else { return }
-        guard let meta = meta(for: item, originDeviceID: runtime.deviceID) else { return }
-
-        let payloads = Self.wirePayloads(item)
-        guard !payloads.isEmpty else { return }
-        for (deviceID, link) in links where await isLivePushOn(for: deviceID) {
-            await link.push(meta, payloads: payloads)
-        }
     }
 
     func notifyHistoryChanged() {

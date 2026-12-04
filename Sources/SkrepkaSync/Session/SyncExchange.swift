@@ -65,18 +65,9 @@ public struct SyncExchange: Sendable {
         // Read after the offer arrives rather than before it: the exchange takes
         // real time, and anything captured locally during it belongs in the
         // merge's picture of what this device holds.
-        let receivedAt = Date()
-        let localItems = try await runtime.store.syncIndex(since: nil)
-        let plan = MergeEngine.plan(
-            MergeInput(
-                localItems: localItems,
-                localTombstones: try await runtime.store.tombstones(since: nil),
-                remoteItems: offer.items,
-                remoteTombstones: offer.tombstones,
-                now: receivedAt
-            )
+        let (localItems, plan) = try await runtime.store.mergeRemote(
+            items: offer.items, tombstones: offer.tombstones, receivedAt: Date()
         )
-        try await runtime.store.applyRemote(plan)
         try await fetchPayloads(offered: offer.items, holding: localItems, after: plan)
         return plan.count { action in
             if case .insert = action { return true }
@@ -115,8 +106,8 @@ public struct SyncExchange: Sendable {
         holding localItems: [SyncClipMeta],
         after plan: [MergeAction]
     ) async throws {
-        let servable = Self.servableRepresentations(localItems)
-        let held = Self.contentHeld(afterApplying: plan, to: Set(servable.keys))
+        let localByHash = Dictionary(localItems.map { ($0.contentHash, $0) }) { first, _ in first }
+        let held = Self.contentHeld(afterApplying: plan, to: Set(localByHash.keys))
         let fileLimit = await runtime.fileSync.maximumBytes
         var budget = self.budget
 
@@ -126,9 +117,14 @@ public struct SyncExchange: Sendable {
         // its bytes goes ahead of all of them.
         for meta in fetchOrder(offered) {
             guard budget > 0 else { return }
-            guard held.contains(meta.contentHash) else { continue }
+            let local = localByHash[meta.contentHash]
+            guard held.contains(meta.contentHash), (local?.createdAt ?? meta.createdAt) <= meta.createdAt
+            else {
+                continue
+            }
+            let available = Set(local?.representations.map(\.key) ?? [])
             let missing = meta.representations.filter {
-                !(servable[meta.contentHash] ?? []).contains($0.key)
+                !available.contains($0.key)
                     && FileSyncLimit.admits($0, under: fileLimit)
             }
             guard !missing.isEmpty else { continue }
@@ -159,7 +155,7 @@ public struct SyncExchange: Sendable {
             try await runtime.store.discardRelay(meta, by: runtime.deviceID, at: Date())
             return
         }
-        try await runtime.store.capture(meta, payloads: fetched)
+        guard try await runtime.store.capture(meta, payloads: fetched) else { return }
         await onFetched(meta, fetched)
     }
 
@@ -228,18 +224,6 @@ public struct SyncExchange: Sendable {
         return planned
     }
 
-    /// What each locally held item can already serve, so nothing is fetched
-    /// twice.
-    private static func servableRepresentations(
-        _ items: [SyncClipMeta]
-    ) -> [String: Set<RepresentationKey>] {
-        var servable: [String: Set<RepresentationKey>] = [:]
-        for item in items {
-            servable[item.contentHash] = Set(item.representations.map(\.key))
-        }
-        return servable
-    }
-
     /// The content this device holds once `plan` has been applied.
     ///
     /// **What the store will accept, not what the plan asked for**, which is the
@@ -252,16 +236,8 @@ public struct SyncExchange: Sendable {
     /// offers concealed content, because `syncIndex` filters it; a paired peer is
     /// authenticated rather than trusted to be well-behaved.
     ///
-    /// **Stale by the time it is used, and knowingly so.** It is computed from
-    /// one plan and then consulted across a fetch that can run for minutes, while
-    /// neither engine's `capture` consults the tombstone table. So a clip deleted
-    /// locally — in the picker, or by another peer's tombstone — while its bytes
-    /// are in flight is written back by `capture` and sits beside its own
-    /// tombstone until the next merge removes it again, within
-    /// ``PeerLink/resyncInterval``. Left as it is: closing it means `capture`
-    /// reading tombstones on every insert, which is the hot path for ordinary
-    /// local copies as well, and the cost of the race is one row visible for one
-    /// round.
+    /// The plan projects what a fetch could need. The store rechecks for a
+    /// covering deletion when the bytes arrive.
     private static func contentHeld(
         afterApplying plan: [MergeAction],
         to local: Set<String>

@@ -75,6 +75,23 @@ extension HistoryStoringTests {
         #expect(try await store.payload(for: meta.contentHash, key: EngineFixtures.richTextKey) == rich)
     }
 
+    /// A newer push advances the persisted version even when its bytes are already held.
+    @Test(
+        "An accepted peer push advances the version used to refuse stale bytes",
+        arguments: HistoryStoreEngine.all)
+    func acceptedPushAdvancesTheStoredVersion(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let old = EngineFixtures.meta("repeated push", at: EngineFixtures.at(1))
+        let newest = EngineFixtures.meta("repeated push", at: EngineFixtures.at(3))
+        let delayed = EngineFixtures.meta("repeated push", at: EngineFixtures.at(2))
+        let bytes = [EngineFixtures.plainTextKey: Data("repeated push".utf8)]
+
+        try #require(try await store.capture(old, payloads: bytes))
+        try #require(try await store.capture(newest, payloads: bytes))
+        #expect(try await store.syncIndex(since: nil).first?.createdAt == newest.createdAt)
+        #expect(try await store.capture(delayed, payloads: bytes) == false)
+    }
+
     /// Identity is `contentHash`, so a peer can name content this machine
     /// captured itself. Filling in absent bytes must not become a way to replace
     /// bytes that are there.

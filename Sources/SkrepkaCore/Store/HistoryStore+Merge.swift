@@ -43,31 +43,28 @@
     }
 
     extension HistoryStore {
-        /// Applies a merge plan. One pair of lookups and one save per chunk, and
-        /// the list is edited by the plan's own delta rather than rebuilt.
-        ///
-        /// Main-actor, deliberately, and measured rather than assumed. A 500-action
-        /// plan, Apple silicon, debug and release alike — the cost is SQLite round
-        /// trips, not anything the optimiser touches:
-        ///
-        /// | store | a fetch per action | batched lookups, list rebuilt | batched lookups, list projected |
-        /// |---|---|---|---|
-        /// | 500 items | — | 70 ms, of which 10 rebuilding | 51 ms |
-        /// | 5,000 items | 304 ms | 168 ms, of which 93 rebuilding | 55 ms |
-        ///
-        /// The merge work itself is ~50 ms in every column and does not grow with
-        /// the store, because the lookups are batched per chunk. What grew was the
-        /// rebuild — a `FetchDescriptor` over every row, four fifths of it the
-        /// round trip — and it is gone: the plan already names what it changed, so
-        /// ``HistoryStore/project(upserts:removals:)`` writes that and nothing
-        /// else. What is left barely moves between a 500-item store and a 5,000-item
-        /// one, which is the property that was missing.
-        ///
-        /// **That is why this stays on the main actor.** A background
-        /// `ModelContext`, or moving the whole store off the main actor, would
-        /// relocate the merge work and leave the publishing where it is: the
-        /// picker reads ``items`` here whichever context did the writing. Revisit
-        /// if a plan ever carries payload bytes.
+        /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
+        /// Returns the pre-merge index and the actions for payload fetch planning.
+        @discardableResult
+        public func mergeRemote(
+            items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
+        ) throws -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
+            let localItems = try syncIndex(since: nil)
+            let plan = MergeEngine.plan(
+                MergeInput(
+                    localItems: localItems,
+                    localTombstones: try self.tombstones(since: nil),
+                    remoteItems: items,
+                    remoteTombstones: tombstones,
+                    now: receivedAt
+                )
+            )
+            try applyRemote(plan)
+            return (localItems, plan)
+        }
+
+        /// Applies the actions with one pair of lookups and one save per chunk,
+        /// then updates the list projection with the applied delta.
         public func applyRemote(_ actions: [MergeAction]) throws {
             guard !actions.isEmpty else { return }
 
@@ -142,21 +139,7 @@
 
         // MARK: - Actions
 
-        /// Stores content learned from a peer.
-        ///
-        /// **The concealed check is load-bearing, not defence in depth.**
-        /// `MergeEngine.plan` merges what it is given and will emit `.insert` for
-        /// metadata a hostile or buggy peer marked concealed — it has no store to
-        /// consult and no policy to apply. D-7 says concealed content does not
-        /// cross the wire in v1, and this is the only place that can enforce the
-        /// receiving half of that. Dropping is the whole action: storing the row
-        /// and hiding it would put a peer's password on this disk, which is the
-        /// exact outcome the rule exists to prevent, and the sender is the party
-        /// that broke the protocol.
-        ///
-        /// The other four actions are not filtered. They name content by hash and
-        /// carry none, so the worst a peer can do with one is re-pin or delete
-        /// something this machine already holds.
+        /// Inserts visible peer metadata unless the hash is already held or covered by a live deletion.
         private func insert(
             _ meta: SyncClipMeta,
             into lookups: inout MergeLookups,
@@ -167,9 +150,11 @@
                 rejectedConcealed += 1
                 return
             }
-            // Identity is contentHash, never id. Also what makes a replayed plan a
-            // no-op the second time.
             guard lookups.clips[meta.contentHash] == nil else { return }
+            let deletedAt = lookups.tombstones[meta.contentHash]?.deletedAt
+            guard !TombstoneExpiry.covers(createdAt: meta.createdAt, deletedAt: deletedAt, at: Date()) else {
+                return
+            }
             let record = try SyncMetaMapping.makeRecord(from: meta)
             context.insert(record)
             lookups.clips[meta.contentHash] = record
@@ -204,6 +189,12 @@
             delta: inout MergeDelta
         ) {
             guard let record = lookups.clips[contentHash] else { return }
+            if record.pinnedAt != nil {
+                let held = SyncMetaMapping.pinRegister(
+                    from: record, localDeviceID: localDeviceID ?? register.deviceID
+                )
+                guard held.merged(with: register) == register else { return }
+            }
             record.isPinned = register.value
             record.pinnedAt = register.timestamp
             record.pinnedBy = register.deviceID.hex
@@ -220,25 +211,26 @@
             in lookups: inout MergeLookups,
             delta: inout MergeDelta
         ) {
-            guard let record = lookups.clips.removeValue(forKey: contentHash) else { return }
-            // Read before the delete: a deleted record is no longer a row to ask.
+            guard let record = lookups.clips[contentHash] else { return }
+            if let deletedAt = lookups.tombstones[contentHash]?.deletedAt {
+                guard TombstoneExpiry.covers(createdAt: record.createdAt, deletedAt: deletedAt, at: Date())
+                else { return }
+            }
+            lookups.clips.removeValue(forKey: contentHash)
             let id = record.id
             context.delete(record)
             delta.remove(id)
         }
 
-        /// Removes a tombstone whose retention window has passed.
-        ///
-        /// `MergeEngine` decided that against ``MergeInput/now``, so this applies
-        /// the verdict rather than recomputing it: a second expiry expression here
-        /// is exactly the drift ``TombstoneExpiry`` exists to foreclose. Touches no
-        /// clip and so no ``MergeDelta`` — dropping the record neither restores the
-        /// content it named nor changes anything the picker is reading.
+        /// Removes the currently held tombstone for the hash if its retention window has passed.
         private func dropTombstone(
             contentHash: String,
             from held: inout [String: TombstoneRecord]
         ) {
-            guard let record = held.removeValue(forKey: contentHash) else { return }
+            guard let record = held[contentHash],
+                TombstoneExpiry.isExpired(deletedAt: record.deletedAt, at: Date())
+            else { return }
+            held.removeValue(forKey: contentHash)
             context.delete(record)
         }
 
@@ -262,9 +254,12 @@
                 switch action {
                 case .insert(let meta):
                     clipHashes.append(meta.contentHash)
-                case .bumpCreatedAt(let contentHash, _), .applyPin(let contentHash, _),
-                    .deleteLocally(let contentHash):
+                    tombstoneHashes.append(meta.contentHash)
+                case .bumpCreatedAt(let contentHash, _), .applyPin(let contentHash, _):
                     clipHashes.append(contentHash)
+                case .deleteLocally(let contentHash):
+                    clipHashes.append(contentHash)
+                    tombstoneHashes.append(contentHash)
                 case .recordTombstone(let tombstone):
                     tombstoneHashes.append(tombstone.contentHash)
                 case .dropTombstone(let contentHash):

@@ -168,15 +168,17 @@ final class AppCoordinator {
                 }
                 // Once per copy, read off the main actor, and the same result
                 // to the store and to peers: a file copy reaches them as files.
+                let deferredCopy =
+                    copied.kind.isFileSystemEntry ? self?.sync.observeDeferredCopy(copied.contentHash) : nil
                 let limit = self?.preferences.maximumFileSyncBytes ?? FileSyncLimit.defaultBytes
                 let item = await FileBundleReader.attachingBundle(to: copied, limit: limit)
                 // The same stream, not a second watcher. Offered once stored, so
                 // a peer never learns of a clipping this machine failed to keep.
                 guard await store.capture(item) else {
-                    self?.sync.noteUnrecordedCopy(item.contentHash)
+                    if deferredCopy == nil { self?.sync.noteUnrecordedCopy(item.contentHash) }
                     continue
                 }
-                self?.sync.offerLivePush(item)
+                self?.sync.offerLivePush(item, deferredCopy: deferredCopy)
             }
         }
     }
@@ -215,6 +217,17 @@ final class AppCoordinator {
         return frontmost
     }
 
+    /// Puts the picked row on the pasteboard, pasting it when the user asked.
+    ///
+    /// A synced file row writes its files before the watcher pauses, and the
+    /// watcher is paused around the write so it is not recorded again. The
+    /// write is the user's own pick, so it may reach their other devices. After
+    /// the Accessibility prompt, which already offers Settings, no second
+    /// notice is shown.
+    ///
+    /// - Parameters:
+    ///   - item: the row picked.
+    ///   - style: rich or plain text.
     private func choose(_ item: ClipSummary, style: PasteStyle) {
         panelController.dismiss()
 
@@ -225,25 +238,21 @@ final class AppCoordinator {
 
         let target = pasteTarget
         let shouldPaste = preferences.pasteAutomatically
-        // The system prompt already offers to open Settings, so Skrepka's own
-        // notice would just stack a second dialog on top of it.
         let didPrompt = shouldPaste && requestAccessibilityIfNeeded()
         let foreignRow = foreignFileRow(for: item, contents: contents, style: style)
+        let pasteable = pasteableContents(for: item, contents: contents)
         Task { [pasteService, watcher, fileCache] in
-            // Before the pause: a synced file row writes its files first.
             let fileItems = await Self.fileItems(for: foreignRow, cache: fileCache)
-            // Skrepka is about to own the pasteboard; do not re-record our own write.
             await watcher.pause()
             let outcome = await pasteService.deliver(
                 PasteService.Request(
-                    contents: contents,
+                    contents: pasteable,
                     fileItems: fileItems,
                     plainText: item.text,
                     style: style,
                     sourceBundleID: item.sourceBundleID,
                     target: target,
                     shouldPaste: shouldPaste,
-                    // The user's own pick: it reaches their other devices.
                     staysOnThisMac: false
                 )
             )

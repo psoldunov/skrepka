@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
 
@@ -10,6 +11,30 @@ import SkrepkaSync
 /// pushing, one for showing — is how a switch ends up drawn on for a peer that
 /// is not receiving anything.
 extension Daemon {
+    /// Hands what was just copied to every peer live push is on for.
+    ///
+    /// The gate hears about every capture before any other guard — see
+    /// ``LivePushGate/admitCopy(_:isConcealed:at:)`` for why. Each peer offer
+    /// requires the stored row to be visible even when the new capture is plain.
+    func offerLivePush(_ item: ClipItem, deferredCopy: UUID? = nil) async {
+        let now = Date()
+        let admitted =
+            if let deferredCopy {
+                livePushGate.admitDeferredCopy(
+                    item.contentHash, ticket: deferredCopy, isConcealed: item.isConcealed, at: now)
+            } else {
+                livePushGate.admitCopy(item.contentHash, isConcealed: item.isConcealed, at: now)
+            }
+        guard admitted, let runtime, !links.isEmpty else { return }
+        let payloads = Self.wirePayloads(item)
+        guard !payloads.isEmpty else { return }
+        for (deviceID, link) in links where await isLivePushOn(for: deviceID) {
+            guard let createdAt = await store.livePushCreatedAt(for: item) else { return }
+            let meta = meta(for: item, createdAt: createdAt, originDeviceID: runtime.deviceID)
+            await link.push(meta, payloads: payloads)
+        }
+    }
+
     /// Whether live push is on for one peer, after the user's override has been
     /// resolved against design §3's platform default.
     func isLivePushOn(for deviceID: SyncDeviceID) async -> Bool {

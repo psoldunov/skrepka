@@ -58,6 +58,31 @@ struct LivePushGateFetchTests {
         #expect(!answer7)
     }
 
+    /// Completes an old file's preparation after a newer peer offer arrives.
+    @Test("A delayed copy cannot cancel a newer inbound offer")
+    func delayedCopyPreservesTheNewerInboundOffer() {
+        var gate = LivePushGate()
+        let ticket = gate.noteDeferredCopy(Self.other)
+        gate.noteAwaitingBytes(Self.pushed)
+
+        let admitted = gate.admitDeferredCopy(Self.other, ticket: ticket, isConcealed: false, at: Self.now)
+        let claimed = gate.claimFetched(Self.pushed, at: Self.now)
+        #expect(!admitted)
+        #expect(claimed)
+    }
+
+    /// The current delayed copy remains eligible and can be offered once.
+    @Test("A delayed copy without an intervening event can be offered once")
+    func currentDelayedCopyIsAdmittedOnce() {
+        var gate = LivePushGate()
+        let ticket = gate.noteDeferredCopy(Self.other)
+
+        let admitted = gate.admitDeferredCopy(Self.other, ticket: ticket, isConcealed: false, at: Self.now)
+        let repeated = gate.admitDeferredCopy(Self.other, ticket: ticket, isConcealed: false, at: Self.now)
+        #expect(admitted)
+        #expect(!repeated)
+    }
+
     @Test("Only the newest push waiting for bytes may be written")
     func onlyTheNewestWaits() {
         var gate = LivePushGate()

@@ -15,6 +15,12 @@ import NIOCore
 struct FrameDecoder: ByteToMessageDecoder {
     typealias InboundOut = Frame
 
+    /// Determines the frame limit and whether a decode failure ends the connection.
+    let policy: PinPolicy
+
+    /// A pairing frame holds a handshake, a small certificate and a device name.
+    private static let maximumPairingBodyBytes = 64 * 1024
+
     /// Called with the type byte of a frame this build does not recognise.
     ///
     /// Not optional and with no default, because the alternative shapes are a
@@ -23,6 +29,7 @@ struct FrameDecoder: ByteToMessageDecoder {
     /// apart.
     let onUnknownFrame: @Sendable (UInt8) -> Void
 
+    /// Reads one frame from the inbound buffer, checking pairing bodies before delivery.
     mutating func decode(context: ChannelHandlerContext, buffer: inout ByteBuffer) throws -> DecodingState {
         guard
             let declared = buffer.getInteger(
@@ -38,7 +45,9 @@ struct FrameDecoder: ByteToMessageDecoder {
 
         // `&+` for the reason `FrameCodec.decode` gives: the clamp pins at
         // `UInt32.max`, and `+ 1` on a pinned maximum traps.
-        let ceiling = UInt32(clamping: SyncLimits.maximumFrameBodyBytes) &+ 1
+        let maximumBodyBytes =
+            policy == .pairing ? Self.maximumPairingBodyBytes : SyncLimits.maximumFrameBodyBytes
+        let ceiling = UInt32(clamping: maximumBodyBytes) &+ 1
         guard declared <= ceiling else {
             throw FrameError.bodyTooLarge(declaredBytes: Int(clamping: declared) - 1)
         }
@@ -55,6 +64,7 @@ struct FrameDecoder: ByteToMessageDecoder {
             guard let frame = try FrameCodec.decode(from: &frameData) else {
                 throw FrameError.truncated
             }
+            if policy == .pairing { _ = try FrameCodec.message(from: frame) }
             context.fireChannelRead(wrapInboundOut(frame))
         } catch FrameError.unknownMessageType(let rawValue) {
             // The frame was consumed above, so the stream is still on a

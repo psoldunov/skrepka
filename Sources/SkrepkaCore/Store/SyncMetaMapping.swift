@@ -50,7 +50,7 @@
         /// never `id`; a `UUID` from a peer would be a second identity for the
         /// same content.
         static func makeRecord(from meta: SyncClipMeta) throws -> ClipRecord {
-            ClipRecord(
+            let record = ClipRecord(
                 id: UUID(),
                 kindRaw: meta.kind,
                 text: meta.preview,
@@ -72,6 +72,8 @@
                 originDeviceID: meta.originDeviceID.hex,
                 representationIndex: try RepresentationIndex.encode(index(from: meta.representations))
             )
+            record.heldRepresentationIndex = Data()
+            return record
         }
 
         /// The pin as a last-writer-wins register.

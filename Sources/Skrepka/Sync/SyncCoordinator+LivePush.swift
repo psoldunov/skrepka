@@ -15,22 +15,36 @@ extension SyncCoordinator {
     ///
     /// The rules that stop a push looping or leaking are in ``LivePushGate``,
     /// which is where they can be tested; what is decided here is only which
-    /// peers a pushable clipping goes to.
+    /// peers a pushable clipping goes to. The store can also keep a repeat of
+    /// the item concealed even if the latest capture has no concealment marker.
     ///
     /// The gate hears about every capture, before `isEnabled` is asked — see
     /// ``LivePushGate/admitCopy(_:isConcealed:at:)`` for why.
-    func offerLivePush(_ item: ClipItem) {
-        let admitted = livePushGate.admitCopy(
-            item.contentHash, isConcealed: item.isConcealed, at: Date())
+    func offerLivePush(_ item: ClipItem, deferredCopy: UUID? = nil) {
+        let now = Date()
+        let admitted =
+            if let deferredCopy {
+                livePushGate.admitDeferredCopy(
+                    item.contentHash, ticket: deferredCopy, isConcealed: item.isConcealed, at: now)
+            } else {
+                livePushGate.admitCopy(item.contentHash, isConcealed: item.isConcealed, at: now)
+            }
         guard isEnabled, admitted else { return }
         let targets = paired.keys.filter { livePushSetting(for: $0).isOn }
-        guard !targets.isEmpty, let meta = meta(for: item) else { return }
+        guard !targets.isEmpty, let createdAt = store.livePushCreatedAt(for: item),
+            let meta = meta(for: item, createdAt: createdAt)
+        else { return }
 
         let payloads = Self.wirePayloads(item.payload)
         for deviceID in targets {
             guard let link = links[deviceID] else { continue }
             Task { await link.push(meta, payloads: payloads) }
         }
+    }
+
+    /// Records a file copy before preparation and gives its offer a ticket.
+    func observeDeferredCopy(_ contentHash: String) -> UUID {
+        livePushGate.noteDeferredCopy(contentHash)
     }
 
     /// Tells the gate about a copy that was not recorded — refused by the
@@ -49,7 +63,7 @@ extension SyncCoordinator {
     /// which the store refuses to build an index at all: `SyncClipMeta` names
     /// the device that recorded the content, and `SyncDeviceID` is derived from
     /// a certificate rather than invented.
-    private func meta(for item: ClipItem) -> SyncClipMeta? {
+    private func meta(for item: ClipItem, createdAt: Date) -> SyncClipMeta? {
         guard let localDeviceID else { return nil }
         let representations = item.payload.representations.compactMap { type, data in
             RepresentationKeyMap.key(forUTI: type)
@@ -59,10 +73,10 @@ extension SyncCoordinator {
             contentHash: item.contentHash,
             kind: item.kind.rawValue,
             preview: item.text,
-            createdAt: item.createdAt,
+            createdAt: createdAt,
             isPinned: LWWRegister(
                 value: item.isPinned,
-                timestamp: item.createdAt,
+                timestamp: createdAt,
                 deviceID: localDeviceID
             ),
             isConcealed: item.isConcealed,

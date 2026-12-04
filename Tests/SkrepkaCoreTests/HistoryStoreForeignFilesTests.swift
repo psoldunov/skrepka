@@ -89,6 +89,45 @@
             #expect(store.entryID(forContentHash: String(repeating: "0", count: 64)) == nil)
         }
 
+        @Test("A stored peer row claiming this Mac as its origin is still foreign")
+        func spoofedOriginStaysForeign() async throws {
+            let store = try SyncFixtures.makeStore()
+            let meta = Self.fileMeta(offering: [RepresentationDescriptor(key: FileBundle.key, byteCount: 10)])
+            try await store.capture(meta, payloads: [:])
+            let id = try #require(store.items.first?.id)
+
+            store.localDeviceID = meta.originDeviceID
+
+            #expect(store.origin(for: id)?.isForeign == true)
+        }
+
+        @Test("A peer cannot attach a file reference to a row this Mac copied")
+        func peerCannotFillAFileReference() async throws {
+            let store = try SyncFixtures.makeStore()
+            let item = ClipItem(
+                kind: .text,
+                text: "hi",
+                payload: ClipPayload(representations: [PasteboardType.string: Data("hi".utf8)]))
+            #expect(await store.capture(item))
+            let id = try #require(store.items.first?.id)
+            let key = RepresentationKey(canonical: "text/uri-list", origin: PasteboardType.fileURL)
+            let date = Date()
+
+            try await store.capture(
+                SyncClipMeta(
+                    contentHash: try #require(store.origin(for: id)?.contentHash),
+                    kind: ClipKind.text.rawValue,
+                    preview: "hi",
+                    createdAt: date,
+                    isPinned: LWWRegister(value: false, timestamp: date, deviceID: SyncFixtures.peerDevice),
+                    originDeviceID: SyncFixtures.peerDevice,
+                    representations: [RepresentationDescriptor(key: key, byteCount: 18)]
+                ),
+                payloads: [key: Data("file:///etc/passwd".utf8)])
+
+            #expect(store.contents(for: id)?.payload.representations[PasteboardType.fileURL] == nil)
+        }
+
         @Test("Before sync loads this Mac's identity, a local copy is still local")
         func unknownIdentityFallsBackToFileList() async throws {
             let store = try SyncFixtures.makeStore()

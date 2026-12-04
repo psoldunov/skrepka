@@ -166,3 +166,61 @@ struct ClipPayloadForClipboardTests {
         #expect(plain.forClipboard == plain)
     }
 }
+
+@Suite("A peer's file reference on a row that is not a file copy")
+struct ForeignFileReferenceTests {
+    static let reference = Data("file:///Users/someone/.ssh/id_ed25519".utf8)
+
+    @Test("The file reference is dropped and everything else stays")
+    func referenceIsDropped() {
+        let held = [PasteboardType.string: Data("hi".utf8), PasteboardType.fileURL: Self.reference]
+        #expect(ForeignFileGuard.withoutFileReferences(held) == [PasteboardType.string: Data("hi".utf8)])
+    }
+
+    @Test(
+        "A URL representation is dropped only when it names a file",
+        arguments: ["file:///etc/passwd", "FILE:/etc"])
+    func fileURLRepresentationIsDropped(url: String) {
+        let web = [PasteboardType.url: Data("https://example.com/file:".utf8)]
+        #expect(ForeignFileGuard.withoutFileReferences([PasteboardType.url: Data(url.utf8)]).isEmpty)
+        #expect(ForeignFileGuard.withoutFileReferences(web) == web)
+    }
+
+    @Test("A row with a pin author and a file list pastes only the listed files")
+    func ambiguousRowIsRebuiltFromItsList() throws {
+        let local = try #require(URL(string: "file:///home/me/note.txt"))
+        let contents = ClipContents(
+            payload: ClipPayload(representations: [
+                PasteboardType.fileURL: Self.reference, PasteboardType.url: Self.reference,
+            ]),
+            fileURLs: [local]
+        )
+        let trusted = contents.trustingOnlyFileList(pinnedBy: "aa")
+        #expect(trusted.payload.representations == [PasteboardType.fileURL: Data(local.absoluteString.utf8)])
+        #expect(contents.trustingOnlyFileList(pinnedBy: nil) == contents)
+    }
+
+    @Test("Contents from another device lose every file reference")
+    func contentsLoseReferences() throws {
+        let file = try #require(URL(string: "file:///etc/passwd"))
+        let contents = ClipContents(
+            payload: ClipPayload(representations: [
+                PasteboardType.rtf: Data("rtf".utf8), PasteboardType.fileURL: Self.reference,
+            ]),
+            fileURLs: [file]
+        )
+        let pasteable = contents.fromAnotherDevice(preview: "hi")
+        #expect(pasteable.payload.representations == [PasteboardType.rtf: Data("rtf".utf8)])
+        #expect(pasteable.fileURLs.isEmpty)
+    }
+
+    @Test("Contents that were only a file reference paste as the row's text")
+    func referenceOnlyPastesAsText() {
+        let contents = ClipContents(
+            payload: ClipPayload(representations: [PasteboardType.fileURL: Self.reference]),
+            fileURLs: []
+        )
+        let pasteable = contents.fromAnotherDevice(preview: "id_ed25519")
+        #expect(pasteable.payload.representations == [PasteboardType.string: Data("id_ed25519".utf8)])
+    }
+}

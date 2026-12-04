@@ -124,14 +124,13 @@ public actor ProbeStore: HistoryStoring {
         return entry.payloads[key.canonical]
     }
 
-    /// Records an item learned from a peer.
-    ///
-    /// **Refuses concealed content**, the receiving half of D-7. Identity is
-    /// `contentHash`, so a second offer of content already held adds no second
-    /// entry — it fills in bytes that were missing, and leaves bytes that were
-    /// not alone, so a peer cannot overwrite what this store captured itself.
-    public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws {
-        guard !meta.isConcealed else { return }
+    /// Stores visible peer content and fills missing representations, returning whether the offer was accepted.
+    @discardableResult
+    public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
+        guard !meta.isConcealed else { return false }
+        if let deletion = contents.tombstones[meta.contentHash], deletion.deletedAt >= meta.createdAt {
+            guard deletion.isExpired(at: Date()) else { return false }
+        }
         var entry =
             contents.items[meta.contentHash]
             ?? Entry(meta: meta, payloads: [:])
@@ -141,6 +140,27 @@ public actor ProbeStore: HistoryStoring {
         }
         contents.items[meta.contentHash] = entry
         try save()
+        return true
+    }
+
+    /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
+    /// Returns the pre-merge index and the actions for payload fetch planning.
+    @discardableResult
+    public func mergeRemote(
+        items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
+    ) throws -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
+        let localItems = syncIndex(since: nil)
+        let plan = MergeEngine.plan(
+            MergeInput(
+                localItems: localItems,
+                localTombstones: self.tombstones(since: nil),
+                remoteItems: items,
+                remoteTombstones: tombstones,
+                now: receivedAt
+            )
+        )
+        try applyRemote(plan)
+        return (localItems, plan)
     }
 
     public func applyRemote(_ actions: [MergeAction]) throws {

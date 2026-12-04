@@ -30,7 +30,6 @@
         /// **Only representations this device holds bytes for are described**, per
         /// `SyncClipMeta`: a list is a claim about what its owner can serve, so a
         /// row learned from a peer and never fetched is offered promising nothing.
-        /// See ``RepresentationIndex/servable(_:holding:)``.
         ///
         /// - Parameter cursor: return only items created strictly after this
         ///   instant. `nil` offers everything. Ordered ascending, so the last
@@ -74,29 +73,17 @@
             return #Predicate { !$0.isConcealed && $0.createdAt > cursor }
         }
 
-        /// What the row can serve, and the backfill of a row written before the
-        /// index column existed — backfill rather than omission, because the stored
-        /// index is what tells a fetch what there is to ask for and a row with none
-        /// syncs as a ghost.
-        ///
-        /// An empty payload short-circuits before any read — a row learned from a
-        /// peer and never fetched, which is the case this filter exists for. A row
-        /// that does hold bytes costs the decode ``RepresentationIndex`` was written
-        /// to avoid; ``RepresentationIndex/servable(_:holding:)`` weighs that. A
-        /// payload that will not decode yields an empty index, which for that row is
-        /// the truth: there is nothing there to serve.
+        /// Reads the held index, backfilling legacy rows from their payload once.
         private func servableIndex(of record: ClipRecord, backfilled: inout Int) -> [String: Int] {
-            guard !record.payloadData.isEmpty else { return [:] }
             do {
-                let payload = try ClipRecordMapping.decodePayload(record.payloadData)
-                guard let stored = record.representationIndex else {
-                    let index = RepresentationIndex.make(from: payload)
-                    record.representationIndex = try RepresentationIndex.encode(index)
-                    backfilled += 1
-                    return index
-                }
-                let claimed = try RepresentationIndex.decode(stored)
-                return RepresentationIndex.servable(claimed, holding: payload)
+                if let held = record.heldRepresentationIndex { return try RepresentationIndex.decode(held) }
+                let index = RepresentationIndex.make(
+                    from: try ClipRecordMapping.decodePayload(record.payloadData))
+                let encoded = try RepresentationIndex.encode(index)
+                record.heldRepresentationIndex = encoded
+                if record.representationIndex == nil { record.representationIndex = encoded }
+                backfilled += 1
+                return index
             } catch {
                 SkrepkaLog.store.error(
                     "Failed to read the representation index of an entry: \(error.localizedDescription)"
@@ -177,34 +164,26 @@
         /// takes rows rather than bare hashes: a hash cannot be filtered, because
         /// nothing about it says whose it is.
         ///
-        /// Silent when the store has no ``HistoryStore/localDeviceID``: a device
-        /// with no sync identity has no peers to tell, and `SyncDeviceID` is derived
-        /// from a certificate rather than invented, so there is no placeholder to
-        /// write instead. The consequence is worth knowing — deletions made before
-        /// pairing leave no tombstone, so a peer that still holds that content
-        /// re-offers it on the first sync.
+        /// The caller takes the deletion values from the rows before removing them
+        /// and saves both changes together. Without a local identity there is no
+        /// tombstone to write. Batch lookups keep clearing many rows efficient.
         ///
-        /// Does not save. The caller is already inside a transaction that removed
-        /// the rows, and the removal and its tombstones have to land together.
-        ///
-        /// Batched because `clear(keepingPinned:)` can hand this every unpinned row
-        /// in the store, and a lookup per hash is what made a 500-action merge take
-        /// a third of a second.
-        ///
-        /// - Parameter deletions: read off the rows *before* they were removed.
-        ///   Values rather than `ClipRecord`s so nothing here reads a property of a
-        ///   model the caller has already deleted.
-        func recordDeletions(of deletions: [(contentHash: String, isConcealed: Bool)]) throws {
+        /// The row version is the timestamp floor so the deletion covers fast peer clocks.
+        func recordDeletions(
+            of deletions: [(contentHash: String, isConcealed: Bool, createdAt: Date)]
+        ) throws {
             guard let localDeviceID else { return }
-            let hashes = deletions.filter { !$0.isConcealed }.map { $0.contentHash }
-            guard !hashes.isEmpty else { return }
+            let visible = deletions.filter { !$0.isConcealed }
             let now = Date()
-            for start in stride(from: 0, to: hashes.count, by: Self.syncBatchSize) {
-                let chunk = hashes[start..<min(start + Self.syncBatchSize, hashes.count)]
-                var held = try tombstoneRecords(matching: Array(chunk))
-                for contentHash in chunk {
+            for start in stride(from: 0, to: visible.count, by: Self.syncBatchSize) {
+                let chunk = visible[start..<min(start + Self.syncBatchSize, visible.count)]
+                var held = try tombstoneRecords(matching: chunk.map { $0.contentHash })
+                for deletion in chunk {
+                    let deletedAt = max(now, deletion.createdAt)
                     upsertTombstone(
-                        Tombstone(contentHash: contentHash, deletedAt: now, deviceID: localDeviceID),
+                        Tombstone(
+                            contentHash: deletion.contentHash, deletedAt: deletedAt, deviceID: localDeviceID
+                        ),
                         into: &held
                     )
                 }

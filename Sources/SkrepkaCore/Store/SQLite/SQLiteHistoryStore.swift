@@ -158,7 +158,7 @@
                         from: try representationRows(clipID: id)
                     ),
                     fileURLs: SQLiteClipMapping.fileURLs(from: row)
-                )
+                ).trustingOnlyFileList(pinnedBy: row.pinnedBy)
             } catch {
                 SkrepkaLog.store.error("Failed to load payload: \(error.localizedDescription)")
                 return nil

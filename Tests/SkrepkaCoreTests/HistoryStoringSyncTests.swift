@@ -30,6 +30,33 @@ extension HistoryStoringTests {
         #expect(try await store.syncIndex(since: nil).map(\.preview) == ["visible"])
     }
 
+    /// Repeating a concealed clipping as plain text cannot offer it through live push.
+    @Test("Live push refuses a plain repeat of a concealed row", arguments: HistoryStoreEngine.all)
+    func livePushRefusesAPlainRepeatOfConcealedContent(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let concealed = EngineFixtures.item("concealed", concealed: true, at: EngineFixtures.at(1))
+        let plainRepeat = EngineFixtures.item("concealed", at: EngineFixtures.at(2))
+        let visible = EngineFixtures.item("visible", at: EngineFixtures.at(3))
+
+        try #require(await store.capture(concealed))
+        try #require(await store.capture(plainRepeat))
+        try #require(await store.capture(visible))
+
+        #expect(await store.livePushCreatedAt(for: plainRepeat) == nil)
+        #expect(await store.livePushCreatedAt(for: visible) != nil)
+    }
+
+    /// Live push names the same stored version that an index offer would name.
+    @Test("A live push uses the persisted copy time", arguments: HistoryStoreEngine.all)
+    func livePushUsesThePersistedCopyTime(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let copied = EngineFixtures.item("re-copy", at: EngineFixtures.at(1))
+        let persisted = EngineFixtures.item("re-copy", at: EngineFixtures.at(2))
+        try #require(await store.capture(persisted))
+
+        #expect(await store.livePushCreatedAt(for: copied) == persisted.createdAt)
+    }
+
     @Test("The index describes what a peer needs and nothing more", arguments: HistoryStoreEngine.all)
     func theIndexDescribesWhatAPeerNeeds(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(engine)
