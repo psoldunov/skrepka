@@ -30,19 +30,22 @@ struct ForeignFileWriteTests {
     static let hash = String(repeating: "a", count: 64)
     static let macPath = "file:///Users/philipp/Desktop/CleanShot%202026.png"
 
+    /// Builds a row from the optional bundle, kind, origin flag and content hash.
+    /// Throws if the bundle cannot be encoded for storage.
     static func source(
         bundle: FileBundle?,
         kind: ClipKind = .file,
-        isForeign: Bool = true
+        isForeign: Bool = true,
+        contentHash: String = hash
     ) throws -> WritableRow {
-        var representations = [PasteboardType.fileURL: Data(macPath.utf8)]
-        if let bundle { representations[FileBundle.storageType] = try bundle.encoded() }
+        let bundled = try bundle.map { [FileBundle.storageType: try $0.encoded()] } ?? [:]
+        let representations = bundled.merging([PasteboardType.fileURL: Data(macPath.utf8)]) { _, url in url }
         return WritableRow(
             kind: kind,
             representations: representations,
             fileURLs: [],
             preview: "CleanShot 2026.png",
-            contentHash: hash,
+            contentHash: contentHash,
             isForeign: isForeign
         )
     }
@@ -51,18 +54,22 @@ struct ForeignFileWriteTests {
         data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
 
+    /// Verifies rich and plain paste targets and the bytes written for a synced PNG.
     @Test("a picture file with its bundle pastes as a local file, in both list formats, and as the picture")
     func bundledPictureIsMaterialised() async throws {
         let (daemon, directory) = try Self.daemon()
         let bundle = FileBundle(files: [FileBundle.File(name: "CleanShot 2026.png", bytes: Self.png)])
 
-        let write = await daemon.clipboardWrite(for: try Self.source(bundle: bundle))
+        let write = await daemon.clipboardWrite(for: try Self.source(bundle: bundle, kind: .imageFile))
         let targets = write.targets
 
         let cacheRoot = directory.appending(path: "cache/files/\(Self.hash)").path
         let uriList = Self.text(targets["text/uri-list"])
         let gnome = Self.text(targets["x-special/gnome-copied-files"])
         #expect(uriList.hasPrefix("file://"))
+        #expect(uriList.hasSuffix("/CleanShot%202026.png"))
+        #expect(targets["text/plain;charset=utf-8"] == Data(uriList.utf8))
+        #expect(write.plainTargets == ["text/plain;charset=utf-8": Data("CleanShot 2026.png".utf8)])
         #expect(URL(string: uriList)?.path.hasPrefix(cacheRoot) == true)
         #expect(gnome.hasPrefix("copy\nfile://"))
         #expect(gnome.dropFirst("copy\n".count) == Substring(uriList))
@@ -73,6 +80,7 @@ struct ForeignFileWriteTests {
         #expect(write.replacesRow)
     }
 
+    /// Verifies all three URI formats preserve bundle order.
     @Test("every file of a multi-file bundle is offered")
     func everyFileIsOffered() async throws {
         let (daemon, _) = try Self.daemon()
@@ -83,11 +91,29 @@ struct ForeignFileWriteTests {
 
         let targets = await daemon.clipboardWrite(for: try Self.source(bundle: bundle)).targets
 
-        let lines = Self.text(targets["x-special/gnome-copied-files"]).split(separator: "\n")
-        #expect(lines.count == 3)
+        let uriList = Self.text(targets["text/uri-list"])
+        let lines = uriList.components(separatedBy: "\r\n")
+        #expect(lines.count == 2)
+        #expect(lines.first?.hasPrefix("file://") == true)
+        #expect(lines.first?.hasSuffix("/a.txt") == true)
+        #expect(lines.last?.hasPrefix("file://") == true)
         #expect(lines.last?.hasSuffix("/b.txt") == true)
-        #expect(Self.text(targets["text/uri-list"]).components(separatedBy: "\r\n").count == 2)
+        let uriText = lines.joined(separator: "\n")
+        #expect(targets["text/plain;charset=utf-8"] == Data(uriText.utf8))
+        #expect(targets["x-special/gnome-copied-files"] == Data("copy\n\(uriText)".utf8))
         #expect(targets["image/png"] == nil)
+    }
+
+    /// Forces the materializer to reject the cache key and checks the fallback targets.
+    @Test("a file bundle that cannot be materialised offers only its names")
+    func failedMaterialisationPastesNames() async throws {
+        let (daemon, _) = try Self.daemon()
+        let bundle = FileBundle(files: [FileBundle.File(name: "CleanShot 2026.png", bytes: Self.png)])
+
+        let write = await daemon.clipboardWrite(for: try Self.source(bundle: bundle, contentHash: "invalid"))
+
+        #expect(write.targets == ["text/plain;charset=utf-8": Data("CleanShot 2026.png".utf8)])
+        #expect(write.plainTargets == write.targets)
     }
 
     @Test("a foreign file row with no bundle pastes as its names, never as the sender's path")
@@ -142,6 +168,7 @@ struct ForeignFileWriteTests {
         #expect(targets["text/uri-list"] == nil)
     }
 
+    /// Verifies local file lists are offered without adding a plain-text target.
     @Test("a local multi-file row offers every file it names in both formats")
     func localRowOffersEveryFile() async throws {
         let (daemon, _) = try Self.daemon()
@@ -161,6 +188,7 @@ struct ForeignFileWriteTests {
         #expect(gnome == "copy\nfile:///home/deck/a.txt\nfile:///home/deck/b.txt")
         let uriList = Self.text(write.targets["text/uri-list"])
         #expect(uriList == "file:///home/deck/a.txt\r\nfile:///home/deck/b.txt")
+        #expect(write.targets["text/plain;charset=utf-8"] == nil)
         #expect(write.replacesRow == false)
     }
 

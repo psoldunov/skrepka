@@ -36,9 +36,18 @@ struct ClipboardWrite: Sendable, Hashable {
 
     /// Every target this write offers: the bytes the map can name, and the
     /// file list in both Linux spellings in place of the payload's single URL.
+    ///
+    /// A replacement write with local file URLs is a materialised foreign
+    /// bundle. In rich paste, text-first Linux apps receive its local URIs as
+    /// text. Explicit plain paste uses the original names via `plainTargets`.
     var targets: [String: Data] {
-        Daemon.writableTargets(from: representations)
-            .merging(LinuxRepresentationMap.fileListTargets(fileURLs)) { _, files in files }
+        let files = LinuxRepresentationMap.fileListTargets(fileURLs)
+        let mapped = Daemon.writableTargets(from: representations).merging(files) { _, file in file }
+        guard replacesRow, let bytes = files["text/uri-list"],
+            let uriList = String(data: bytes, encoding: .utf8)
+        else { return mapped }
+        let uriText = uriList.replacingOccurrences(of: "\r\n", with: "\n")
+        return mapped.merging(["text/plain;charset=utf-8": Data(uriText.utf8)]) { _, text in text }
     }
 
     /// The text target alone, for a paste that must not carry markup, images
