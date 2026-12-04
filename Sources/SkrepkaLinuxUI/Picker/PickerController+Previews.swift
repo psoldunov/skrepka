@@ -3,13 +3,16 @@ import SkrepkaIPC
 extension PickerController {
     /// Caches a picture and redraws an open picker.
     ///
+    /// A stack layer answered without a picture redraws too: it releases the
+    /// layers held back behind it.
+    ///
     /// - Parameters:
     ///   - document: The daemon's answer.
     ///   - target: The picture it answers for.
     func store(preview document: PreviewDocument, for target: PreviewTarget) {
         let texture = document.bytes.flatMap { thumbnails.store(hash: target.key, data: $0) }
         previewRequests = previewRequests.answered(target.key, .init(document, decoded: texture != nil))
-        if texture != nil, isVisible { render(rebuild: true) }
+        if texture != nil || target.layer != nil, isVisible { render(rebuild: true) }
     }
 
     /// Asks for the pictures of the first rows that have any and are not

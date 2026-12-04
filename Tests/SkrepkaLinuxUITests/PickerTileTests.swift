@@ -32,17 +32,20 @@ struct PickerTileTests {
     }
 
     @Test(
-        "a stack draws only the unbroken run of loaded layers from the front",
+        "a stack waits at the first pending layer and closes the gap left by a failed one",
         arguments: [
-            ([nil, nil, nil], []),
-            ([nil, 1, 2], []),
-            ([0, nil, 2], [0]),
-            ([0, 1, nil], [0, 1]),
-            ([0, 1, 2], [0, 1, 2]),
+            ([.pending, .pending, .pending], []),
+            ([.pending, .loaded(1), .loaded(2)], []),
+            ([.failed, .loaded(1), .loaded(2)], [1, 2]),
+            ([.loaded(0), .pending, .loaded(2)], [0]),
+            ([.loaded(0), .failed, .loaded(2)], [0, 2]),
+            ([.failed, .pending, .loaded(2)], []),
+            ([.loaded(0), .loaded(1), .loaded(2)], [0, 1, 2]),
+            ([.failed, .failed, .failed], []),
             ([], []),
-        ] as [([Int?], [Int])])
-    func frontRun(loaded: [Int?], drawn: [Int]) {
-        #expect(PickerTile.frontRun(loaded) == drawn)
+        ] as [([PickerTile.Layer<Int>], [Int])])
+    func frontRun(layers: [PickerTile.Layer<Int>], drawn: [Int]) {
+        #expect(PickerTile.frontRun(layers) == drawn)
     }
 
     @Test("a copy of several image files asks for one layer per file, up to the stack's depth")
@@ -93,11 +96,15 @@ struct PickerTileTests {
         let cache = ThumbnailCache()
         cache.store(hash: targets[2].key, data: ThumbnailCacheTests.rotatedJPEG)
         let stacked = Self.clip(.imageFile, files: 3, hasPreview: true)
-        #expect(cache.textures(for: stacked).isEmpty)
+        let asked = PreviewRequests().asking(targets[1].key)
+        #expect(cache.textures(for: stacked, requests: asked).isEmpty)
+        let failed = asked.answered(targets[1].key, .noPicture)
+        #expect(cache.textures(for: stacked, requests: failed) == [cache.texture(for: targets[2].key)])
+        #expect(cache.textures(for: stacked, requests: failed.reopened()).isEmpty)
         cache.store(hash: targets[1].key, data: ThumbnailCacheTests.rotatedJPEG)
         let front = [targets[1], targets[2]].compactMap { cache.texture(for: $0.key) }
         #expect(front.count == 2)
-        #expect(cache.textures(for: stacked) == front)
+        #expect(cache.textures(for: stacked, requests: failed) == front)
     }
 
     @Test("a stack fans out inside its tile: smaller and higher behind, tilted to alternate sides")
