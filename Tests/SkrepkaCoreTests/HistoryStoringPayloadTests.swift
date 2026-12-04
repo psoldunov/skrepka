@@ -97,7 +97,7 @@ extension HistoryStoringTests {
 
     /// A newer push advances the persisted version even when its bytes are already held.
     @Test(
-        "An accepted peer push advances the version used to refuse stale bytes",
+        "Peer pushes advance the copy time only when newer",
         arguments: HistoryStoreEngine.all)
     func acceptedPushAdvancesTheStoredVersion(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(engine)
@@ -109,21 +109,38 @@ extension HistoryStoringTests {
         try #require(try await store.capture(old, payloads: bytes))
         try #require(try await store.capture(newest, payloads: bytes))
         #expect(try await store.syncIndex(since: nil).first?.createdAt == newest.createdAt)
-        #expect(try await store.capture(delayed, payloads: bytes) == false)
+        #expect(try await store.capture(delayed, payloads: bytes))
+        #expect(try await store.syncIndex(since: nil).first?.createdAt == newest.createdAt)
     }
 
-    /// Bytes for a superseded version cannot fill the currently held clip.
-    @Test("Delayed peer bytes cannot fill a newer copy", arguments: HistoryStoreEngine.all)
-    func delayedPeerBytesCannotFillANewerCopy(engine: HistoryStoreEngine) async throws {
+    /// An older offer supplies the bytes still missing after a local re-copy.
+    @Test("Delayed peer bytes fill a row re-copied locally", arguments: HistoryStoreEngine.all)
+    func delayedPeerBytesFillALocalRecopy(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(engine)
         let older = EngineFixtures.meta("repeated", at: EngineFixtures.at(1))
-        let newer = EngineFixtures.meta("repeated", at: EngineFixtures.at(2))
-        try await store.applyRemote([.insert(newer)])
+        let recopy = EngineFixtures.item("repeated", at: EngineFixtures.at(2))
+        try await store.applyRemote([.insert(older)])
+        try #require(await store.capture(recopy))
+        try #require(try await store.payload(for: older.contentHash, key: EngineFixtures.plainTextKey) == nil)
 
-        let accepted = try await store.capture(
-            older, payloads: [EngineFixtures.plainTextKey: Data("repeated".utf8)])
-        #expect(!accepted)
-        #expect(try await store.payload(for: newer.contentHash, key: EngineFixtures.plainTextKey) == nil)
+        let bytes = Data("repeated".utf8)
+        #expect(try await store.capture(older, payloads: [EngineFixtures.plainTextKey: bytes]))
+        #expect(try await store.payload(for: older.contentHash, key: EngineFixtures.plainTextKey) == bytes)
+        #expect(try await store.syncIndex(since: nil).first?.createdAt == recopy.createdAt)
+    }
+
+    /// A peer cannot fill the missing bytes of a row marked concealed by a local re-copy.
+    @Test("An older offer cannot fill a concealed row", arguments: HistoryStoreEngine.all)
+    func delayedPeerBytesCannotFillAConcealedRow(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let offered = EngineFixtures.meta("concealed", at: EngineFixtures.at(1))
+        let recopy = EngineFixtures.item("concealed", concealed: true, at: EngineFixtures.at(2))
+        try await store.applyRemote([.insert(offered)])
+        try #require(await store.capture(recopy))
+
+        let bytes = Data("concealed".utf8)
+        #expect(try await !store.capture(offered, payloads: [EngineFixtures.plainTextKey: bytes]))
+        #expect(try await store.syncIndex(since: nil).isEmpty)
     }
 
     /// Applies a plan derived before another capture replaced the row's version.

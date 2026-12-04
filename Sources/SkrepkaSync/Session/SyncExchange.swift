@@ -88,11 +88,8 @@ public struct SyncExchange: Sendable {
     /// ``HistoryStoring/capture(_:payloads:)`` would then write the row straight
     /// back, and "deleted, re-synced, still deleted" would be false.
     ///
-    /// One `capture` per item with every missing representation at once, never
-    /// one per representation: a store fills a learned row's payload while it is
-    /// empty and leaves a non-empty one alone — it has to, or a peer could
-    /// overwrite bytes this device captured itself — so a second call for the
-    /// same row would be dropped.
+    /// Fetches missing representations even if the offer's copy time is older.
+    /// The content hash identifies the row, and capture only fills missing bytes.
     ///
     /// Bytes that show the item to be a Universal Clipboard relay are not
     /// stored: the row the merge just learned is discarded and tombstoned
@@ -101,6 +98,11 @@ public struct SyncExchange: Sendable {
     /// A bundle over this device's file-size limit is never fetched — see
     /// ``FileSyncLimit``. The row still arrives, and pastes as the files'
     /// names, which is what the limit promises.
+    ///
+    /// - Parameters:
+    ///   - offered: the peer's index entries.
+    ///   - localItems: this device's index before applying the merge.
+    ///   - plan: the actions applied by the merge.
     private func fetchPayloads(
         offered: [SyncClipMeta],
         holding localItems: [SyncClipMeta],
@@ -118,10 +120,7 @@ public struct SyncExchange: Sendable {
         for meta in fetchOrder(offered) {
             guard budget > 0 else { return }
             let local = localByHash[meta.contentHash]
-            guard held.contains(meta.contentHash), (local?.createdAt ?? meta.createdAt) <= meta.createdAt
-            else {
-                continue
-            }
+            guard held.contains(meta.contentHash) else { continue }
             let available = Set(local?.representations.map(\.key) ?? [])
             let missing = meta.representations.filter {
                 !available.contains($0.key)
