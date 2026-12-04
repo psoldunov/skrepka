@@ -79,7 +79,9 @@ public enum SkrepkaInterface {
     ///   bytes are arriving from a peer.
     /// - 6: ``Member/setShellExtensionActive`` — the GNOME Shell extension's
     ///   heartbeat and explicit disable notification.
-    public static let version: UInt32 = 6
+    /// - 7: ``Member/previewLayer`` — one picture per file of a copied
+    ///   selection, for the stack a multi-file row draws.
+    public static let version: UInt32 = 7
 
     /// Every member this build exports, spelled once.
     public enum Member {
@@ -186,6 +188,16 @@ public enum SkrepkaInterface {
         /// picture answers a document with no data and a sentence saying why.
         /// Since version 3.
         public static let preview = "Preview"
+
+        /// `(s selector, u index, u maxBytes) -> s`. The picture of one file in
+        /// a copied selection — the `index`-th, counting from 0 in the order
+        /// the selection was copied — for a client to draw the stack a
+        /// multi-file row shows. ``PreviewDocument`` as JSON, capped and
+        /// clamped like ``preview``. A file that is not a picture, an index
+        /// past the selection or past ``FileSelection/maximumStackedIcons``,
+        /// a concealed entry, or a file this device does not hold answers a
+        /// document with no data and a sentence saying why. Since version 7.
+        public static let previewLayer = "PreviewLayer"
 
         /// `() -> s`. ``SettingsDocument`` as JSON: retention, the sync switch,
         /// the history's figures and the markers that are always protected.

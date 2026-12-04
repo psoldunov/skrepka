@@ -27,6 +27,29 @@ extension DaemonProxy {
         )
     }
 
+    /// Asks the daemon for the picture of one file in a copied selection.
+    ///
+    /// - Parameters:
+    ///   - selector: The entry whose selection to look in.
+    ///   - index: Which file, counting from 0 in copy order.
+    ///   - maxBytes: The largest picture to accept; 0 uses
+    ///     ``PreviewDocument/defaultByteLimit``.
+    /// - Returns: The picture, or a document with no data saying why not.
+    /// - Throws: An ``IPCError`` when the call fails or the reply does not decode.
+    public func previewLayer(
+        _ selector: ClipSelector,
+        index: UInt32,
+        maxBytes: UInt32 = 0
+    ) async throws -> PreviewDocument {
+        try await document(
+            PreviewDocument.self,
+            SkrepkaInterface.Member.previewLayer,
+            .string(selector.wireValue),
+            .uint32(index),
+            .uint32(maxBytes)
+        )
+    }
+
     // MARK: - Acting
 
     public func copy(_ selector: ClipSelector, style: CopyStyle) async throws -> ActionDocument {
