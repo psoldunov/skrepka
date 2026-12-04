@@ -22,8 +22,7 @@ extension Daemon {
         let payloads = Self.wirePayloads(item)
         guard !payloads.isEmpty else { return }
         for (deviceID, link) in links where await isLivePushOn(for: deviceID) {
-            guard let createdAt = await store.livePushCreatedAt(for: item) else { return }
-            let meta = meta(for: item, createdAt: createdAt, originDeviceID: runtime.deviceID)
+            guard let meta = await meta(for: item, originDeviceID: runtime.deviceID) else { return }
             await link.push(meta, payloads: payloads)
         }
     }

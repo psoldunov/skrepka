@@ -51,6 +51,7 @@
                 )
             }
             #expect(try Self.columns(of: "clip", in: old).contains("content_byte_count"))
+            #expect(try Self.columns(of: "clip", in: old).contains("file_count"))
             #expect(try Self.columns(of: "paired_device", in: old).contains("live_push_choice"))
         }
 

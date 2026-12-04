@@ -91,12 +91,12 @@ final class PickerListView {
     /// - Parameters:
     ///   - documents: The rows to show, in order.
     ///   - text: The words of a row.
-    ///   - texture: The picture of a row, if cached.
+    ///   - textures: The cached pictures of a row, front first.
     /// - Returns: Whether the rows already built were kept.
     func setRows(
         _ documents: [ClipDocument],
         text: (ClipDocument) -> PickerRowText,
-        texture: (ClipDocument) -> OpaquePointer?
+        textures: (ClipDocument) -> [OpaquePointer]
     ) -> Bool {
         let start = PickerPaging.appendStart(built: built, next: documents)
         if start == nil {
@@ -109,7 +109,11 @@ final class PickerListView {
         for (index, document) in documents.enumerated().dropFirst(start ?? 0) {
             guard
                 let row = PickerRowView.make(
-                    document, text: text(document), index: index, texture: texture(document), metrics: metrics
+                    document,
+                    text: text(document),
+                    index: index,
+                    textures: textures(document),
+                    metrics: metrics
                 )
             else { continue }
             let hash = document.contentHash

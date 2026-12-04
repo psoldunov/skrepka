@@ -73,7 +73,8 @@ public struct CapabilityFilter: Sendable, Hashable {
             imageHeight: meta.imageHeight,
             sourceBundleID: meta.sourceBundleID,
             originDeviceID: meta.originDeviceID,
-            representations: meta.representations.filter { !isWithheld($0) }
+            representations: meta.representations.filter { !isWithheld($0) },
+            fileCount: meta.fileCount
         )
     }
 

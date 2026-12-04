@@ -193,9 +193,11 @@
             for meta: SyncClipMeta,
             from representations: [String: Data]
         ) async throws -> ThumbnailMaker.Preview? {
-            guard !representations.isEmpty,
-                ClipKind(rawValue: meta.kind)?.canPreview == true,
-                try recordMatching(contentHash: meta.contentHash)?.thumbnailData == nil
+            guard !representations.isEmpty, ClipKind(rawValue: meta.kind)?.canPreview == true,
+                (meta.fileCount ?? 0) <= 1
+            else { return nil }
+            let held = try recordMatching(contentHash: meta.contentHash)
+            guard held?.thumbnailData == nil, (held?.fileURLStrings?.count ?? held?.fileCount ?? 0) <= 1
             else { return nil }
             return await thumbnailRenderer.preview(
                 fromImageBytesIn: ClipPayload(representations: representations)
@@ -258,17 +260,13 @@
             record.payloadData = encodedPayload
             record.heldRepresentationIndex = encodedHeldIndex
             record.representationIndex = encodedOfferedIndex
-            backfillPreview(preview, into: record)
-            Self.promoteToImageFile(record, provenBy: preview)
+            if (record.fileURLStrings?.count ?? record.fileCount ?? 0) <= 1 {
+                backfillPreview(preview, into: record)
+                Self.promoteToImageFile(record, provenBy: preview)
+            }
             return true
         }
 
-        /// Pasteboard types that can serve `key`, best first.
-        ///
-        /// `origin` first because it is the sender's own name for the
-        /// representation and is exact when the sender was a Mac. It is a MIME
-        /// target when the sender was not, which no macOS payload is keyed by, so
-        /// the canonical mapping is the fallback that answers either way.
         /// A file row whose bytes rendered as a picture is an image file — the
         /// rule ``ThumbnailRenderer`` applies to a local copy, applied to one a
         /// peer sent, whose kind was decided on a machine that may not tell the
@@ -277,10 +275,18 @@
             _ record: ClipRecord,
             provenBy preview: ThumbnailMaker.Preview?
         ) {
-            guard preview != nil, record.kindRaw == ClipKind.file.rawValue else { return }
+            guard preview != nil, (record.fileURLStrings?.count ?? record.fileCount ?? 0) <= 1,
+                record.kindRaw == ClipKind.file.rawValue
+            else { return }
             record.kindRaw = ClipKind.imageFile.rawValue
         }
 
+        /// Pasteboard types that can serve `key`, best first.
+        ///
+        /// `origin` first because it is the sender's own name for the
+        /// representation and is exact when the sender was a Mac. It is a MIME
+        /// target when the sender was not, which no macOS payload is keyed by, so
+        /// the canonical mapping is the fallback that answers either way.
         private static func localTypes(for key: RepresentationKey) -> [String] {
             [key.origin, RepresentationKeyMap.uti(forCanonical: key.canonical)].compactMap { $0 }
         }

@@ -73,10 +73,6 @@ struct CopiedFile: Sendable, Hashable {
     /// nothing should start: the number means different things on the two
     /// platforms.
     let fileSize: Int?
-    // Absent on Linux, where there is no `UniformTypeIdentifiers` to ask and
-    // `URLResourceValues` therefore has no `contentType`. It would only ever be
-    // false there, and nothing there reads it: a Linux row reads "File", which
-    // is what every row read before pictures were told apart.
     #if canImport(UniformTypeIdentifiers)
         /// Whether the file *declares* itself a picture.
         ///
@@ -94,10 +90,11 @@ struct CopiedFile: Sendable, Hashable {
         /// once a picture has actually been decoded out of the file, which is the
         /// only evidence stronger than the declared type.
         let isImage: Bool
+    #else
+        /// Whether a bounded read of the regular file found a supported picture signature.
+        let isImage: Bool
     #endif
 
-    // AppKit-only with ``FileURLKind`` and the tests that build one of these by
-    // hand, which are fenced the same way.
     #if canImport(AppKit)
         /// A description assembled by the caller rather than read off a disk.
         ///
@@ -116,18 +113,13 @@ struct CopiedFile: Sendable, Hashable {
         }
     #endif
 
-    /// Asks the file system about `url`, once.
+    /// Describes `url` with one resource lookup and, on Linux, a bounded signature read.
     ///
     /// Nil when it would not answer at all — deleted since the copy, on an
     /// unmounted volume, behind a sandbox. That is a different fact from any
     /// ``Shape``, and it is the one both readers turn into "nothing to say
     /// about this row".
     init?(at url: URL) {
-        // `.contentTypeKey` and the `contentType` that reads it are
-        // UniformTypeIdentifiers, which Darwin has and swift-corelibs-foundation
-        // does not. Asking for a key the platform does not know would fail the
-        // whole lookup, so the key set is built alongside the answer rather than
-        // the answer being fished out of a fixed one.
         #if canImport(UniformTypeIdentifiers)
             let keys: Set<URLResourceKey> = [
                 .isDirectoryKey, .isPackageKey, .fileSizeKey, .contentTypeKey,
@@ -147,6 +139,11 @@ struct CopiedFile: Sendable, Hashable {
         fileSize = values.fileSize
         #if canImport(UniformTypeIdentifiers)
             isImage = values.contentType?.conforms(to: .image) == true
+        #else
+            isImage =
+                shape == .file
+                && OpenedFile.head(url.resolvingSymlinksInPath(), length: PictureFormat.sniffedLength)
+                    .flatMap(PictureFormat.init(sniffing:)) != nil
         #endif
     }
 }

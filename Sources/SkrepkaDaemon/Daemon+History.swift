@@ -96,6 +96,24 @@ extension Daemon {
     /// one file of its bundle, which is the copy as it was. Only a picture file
     /// copied on this device with neither is read off disk, now.
     public func preview(_ selector: ClipSelector, maxBytes: UInt32) async -> PreviewDocument {
+        await preview(selector, layer: nil, maxBytes: maxBytes)
+    }
+
+    /// Returns a picture layer for the entry identified by `selector` or an
+    /// unavailable document. The zero-based `index` follows the copied selection
+    /// for local entries and the held bundle for foreign entries. Bundle positions
+    /// can differ because folders and unreadable files are omitted.
+    /// `maxBytes` uses the ordinary preview cap.
+    public func previewLayer(
+        _ selector: ClipSelector,
+        index: UInt32,
+        maxBytes: UInt32
+    ) async -> PreviewDocument {
+        await preview(selector, layer: Int(index), maxBytes: maxBytes)
+    }
+
+    /// Resolves `selector` and applies `maxBytes` to an entry preview or its requested `layer`.
+    private func preview(_ selector: ClipSelector, layer: Int?, maxBytes: UInt32) async -> PreviewDocument {
         guard let listing = await readHistoryListing() else {
             return .unavailable("could not read the history", contentHash: selector.wireValue)
         }
@@ -106,6 +124,9 @@ extension Daemon {
         guard !entry.summary.isConcealed else {
             return .unavailable("that entry is concealed", contentHash: entry.contentHash)
         }
+        if let layer, !(0..<FileSelection.maximumStackedIcons).contains(layer) {
+            return .unavailable("that file is outside the preview stack", contentHash: entry.contentHash)
+        }
         guard let contents = await store.contents(for: entry.summary.id) else {
             return .unavailable("that entry has no bytes on this device yet", contentHash: entry.contentHash)
         }
@@ -113,14 +134,52 @@ extension Daemon {
             min(
                 maxBytes == 0 ? UInt32(PreviewDocument.defaultByteLimit) : maxBytes,
                 UInt32(PreviewDocument.defaultByteLimit)))
+        if let layer {
+            return await previewLayer(entry, contents: contents, index: layer, limit: limit)
+        }
         guard let picture = Self.heldPicture(in: contents.payload.representations) else {
             return await previewFromDisk(entry, fileURLs: contents.fileURLs, limit: limit)
         }
+        return Self.previewDocument(picture, hash: entry.contentHash, limit: limit)
+    }
+
+    /// Looks up `index` in the `entry`'s held `contents` and returns a picture
+    /// within `limit` bytes. Local layers use their stored paths, and remote
+    /// layers index the held bundle, which omits folders and unreadable files.
+    private func previewLayer(
+        _ entry: SQLiteHistoryStore.ClipListing,
+        contents: ClipContents,
+        index: Int,
+        limit: Int
+    ) async -> PreviewDocument {
+        let hash = entry.contentHash
+        guard entry.summary.kind.isFileSystemEntry else {
+            return .unavailable("that entry has no files to preview", contentHash: hash)
+        }
+        let local = await localDeviceHex(ifAnyOf: [entry])
+        if Self.isForeign(entry, local: local) {
+            guard
+                let picture = ImageFileProbe.bundledPicture(
+                    at: index, in: contents.payload.representations)
+            else { return .unavailable("that file has no picture to preview", contentHash: hash) }
+            return Self.previewDocument(
+                (picture.header.format.mediaType, picture.bytes), hash: hash, limit: limit)
+        }
+        guard contents.fileURLs.indices.contains(index) else {
+            return .unavailable("that file is unavailable on this device", contentHash: hash)
+        }
+        return await Self.previewFile(at: contents.fileURLs[index], hash: hash, limit: limit)
+    }
+
+    /// Returns `picture` for `hash`, reporting its size if it exceeds `limit`.
+    private static func previewDocument(
+        _ picture: (mediaType: String, bytes: Data), hash: String, limit: Int
+    ) -> PreviewDocument {
         guard picture.bytes.count <= limit else {
             return .unavailable(
-                "too large to preview", contentHash: entry.contentHash, byteCount: picture.bytes.count)
+                "too large to preview", contentHash: hash, byteCount: picture.bytes.count)
         }
-        return .picture(picture.bytes, mediaType: picture.mediaType, contentHash: entry.contentHash)
+        return .picture(picture.bytes, mediaType: picture.mediaType, contentHash: hash)
     }
 
     /// The picture file a row copied here names, read when the row is drawn —
@@ -139,6 +198,11 @@ extension Daemon {
         guard entry.summary.kind == .imageFile, fileURLs.count == 1, let url = fileURLs.first,
             !Self.isForeign(entry, local: local)
         else { return .unavailable("that entry has no picture to preview", contentHash: hash) }
+        return await Self.previewFile(at: url, hash: hash, limit: limit)
+    }
+
+    /// Reads the local `url` up to `limit` bytes and returns a preview for `hash`.
+    private static func previewFile(at url: URL, hash: String, limit: Int) async -> PreviewDocument {
         switch await ImageFileProbe.picture(atFileURL: url, limit: limit) {
         case .picture(let format, let bytes):
             return .picture(bytes, mediaType: format.mediaType, contentHash: hash)

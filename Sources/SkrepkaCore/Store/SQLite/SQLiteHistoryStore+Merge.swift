@@ -95,7 +95,8 @@
             }
             return try database.transaction {
                 guard try !isCoveredByDeletion(meta) else { return false }
-                if let held = try clipRow(contentHash: meta.contentHash) {
+                let held = try clipRow(contentHash: meta.contentHash)
+                if let held {
                     guard !held.isConcealed else { return false }
                     try fillPayload(of: held, from: meta, payloads: payloads)
                     if meta.createdAt > held.createdAt {
@@ -104,7 +105,7 @@
                 } else {
                     try insertLearned(meta, payloads: payloads)
                 }
-                try recordBundledPicture(of: meta, payloads: payloads)
+                try recordBundledPicture(of: meta, held: held, payloads: payloads)
                 return true
             }
         }

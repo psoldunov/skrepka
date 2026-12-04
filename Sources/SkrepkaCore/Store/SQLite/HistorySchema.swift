@@ -28,6 +28,7 @@
         /// - 4: `clip.file_urls` and `clip.stack_icons`, following
         ///   `ClipRecord.fileURLStrings` and `ClipRecord.stackIcons` onto this
         ///   engine.
+        /// - 5: `clip.file_count`, following `ClipRecord.fileCount`.
         ///
         /// The Linux store still has no installed base
         /// ([D-8](../../../docs/linux-sync/open-questions.md)), so the current
@@ -36,7 +37,7 @@
         /// because a developer's own store from last week is exactly the database
         /// `CREATE TABLE IF NOT EXISTS` would silently leave a column short, and
         /// every insert against it would then fail on a column name.
-        static let version = 4
+        static let version = 5
 
         /// Applied to the connection before anything else touches it.
         ///
@@ -93,6 +94,7 @@
                 thumbnail BLOB,
                 stack_icons BLOB,
                 file_urls BLOB,
+                file_count INTEGER,
                 pinned_at REAL,
                 pinned_by TEXT,
                 origin_device_id TEXT
@@ -184,6 +186,7 @@
             ALTER TABLE clip ADD COLUMN stack_icons BLOB;
             ALTER TABLE clip ADD COLUMN file_urls BLOB;
             """,
+            5: "ALTER TABLE clip ADD COLUMN file_count INTEGER",
         ]
 
         /// Opens the schema on a fresh or existing connection.

@@ -78,6 +78,7 @@ enum SyncModelCoding {
 
     // MARK: - SyncClipMeta
 
+    /// Encodes the clip metadata as a CBOR map.
     static func value(_ meta: SyncClipMeta) -> CBORValue {
         .map(fields: [
             "contentHash": .text(meta.contentHash),
@@ -91,6 +92,7 @@ enum SyncModelCoding {
             "sourceBundleID": .optional(meta.sourceBundleID.map(CBORValue.text)),
             "originDeviceID": value(meta.originDeviceID),
             "representations": .array(meta.representations.map(value)),
+            "fileCount": .optional(meta.fileCount.map { .integer(Int64($0)) }),
         ])
     }
 
@@ -104,6 +106,9 @@ enum SyncModelCoding {
         return hash
     }
 
+    /// Decodes a CBOR metadata map, using the context to identify invalid fields.
+    ///
+    /// - Throws: A CBOR shape error if any metadata field is invalid.
     static func clipMeta(_ value: CBORValue, context: String) throws -> SyncClipMeta {
         let fields = try CBORFields(value, context: context)
         let representations = try fields.array("representations").enumerated()
@@ -125,8 +130,24 @@ enum SyncModelCoding {
                 try fields.string("originDeviceID"),
                 context: "\(context).originDeviceID"
             ),
-            representations: representations
+            representations: representations,
+            fileCount: try fileCount(fields, context: context)
         )
+    }
+
+    /// Reads the optional selection count in `fields`, using `context` in shape errors.
+    /// Values outside the supported range become nil here or in `SyncClipMeta`.
+    ///
+    /// - Throws: A CBOR shape error if the field is present and neither null nor an integer.
+    private static func fileCount(_ fields: CBORFields, context: String) throws -> Int? {
+        switch fields.value("fileCount") {
+        case nil, .negative:
+            return nil
+        case .unsigned(let count):
+            return Int(exactly: count)
+        default:
+            throw CBORError.unexpectedShape("\(context).fileCount is not an integer")
+        }
     }
 
     // MARK: - Tombstone

@@ -1,7 +1,8 @@
 import CGtk4
 import Foundation
+import SkrepkaIPC
 
-/// Decoded thumbnails, one `GdkTexture` per content hash, kept small.
+/// Decoded thumbnails, one `GdkTexture` per ``PreviewTarget``, kept small.
 ///
 /// A history of thousands of entries must not pin thousands of pictures, so the
 /// textures live in an ``LRUCache`` that drops the coldest when it fills. The
@@ -49,6 +50,20 @@ final class ThumbnailCache {
     /// The cached texture for `hash`, marked most-recently-used, or nil.
     func texture(for hash: String) -> OpaquePointer? {
         store.take(hash)
+    }
+
+    /// The pictures `document`'s tile can draw now, front first.
+    ///
+    /// - Parameters:
+    ///   - document: The row's entry.
+    ///   - requests: What has been answered without a picture.
+    /// - Returns: The cached textures ``PickerTile/frontRun(_:)`` lets through.
+    func textures(for document: ClipDocument, requests: PreviewRequests) -> [OpaquePointer] {
+        PickerTile.frontRun(
+            PickerTile(document).targets(hash: document.contentHash).map { target in
+                if let texture = texture(for: target.key) { return .loaded(texture) }
+                return requests.hasFailed(target.key) ? .failed : .pending
+            })
     }
 
     func contains(_ hash: String) -> Bool {

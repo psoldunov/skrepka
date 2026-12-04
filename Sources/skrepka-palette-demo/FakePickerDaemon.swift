@@ -11,9 +11,37 @@ final class FakePickerDaemon: PickerDaemon, Sendable {
     /// The bytes the image row previews with, shared by every request for it.
     private let previewPNG: Data?
 
-    init(rows: [ClipDocument], previewPNG: Data?) {
+    /// The pictures of a multi-file image row, front first.
+    private let layerPNGs: [Data]
+
+    /// Serves canned rows.
+    ///
+    /// - Parameters:
+    ///   - rows: The history.
+    ///   - previewPNG: The image row's picture.
+    ///   - layerPNGs: The stacked row's pictures.
+    init(rows: [ClipDocument], previewPNG: Data?, layerPNGs: [Data]) {
         self.rows = rows
         self.previewPNG = previewPNG
+        self.layerPNGs = layerPNGs
+    }
+
+    /// One picture of the stacked row.
+    ///
+    /// - Parameters:
+    ///   - selector: The entry.
+    ///   - index: Which file.
+    ///   - maxBytes: The limit; ignored.
+    /// - Returns: The picture, or a document saying there is none.
+    func previewLayer(
+        _ selector: ClipSelector,
+        index: UInt32,
+        maxBytes: UInt32
+    ) async throws -> PreviewDocument {
+        guard layerPNGs.indices.contains(Int(index)) else {
+            return .unavailable("No preview", contentHash: selector.wireValue)
+        }
+        return .picture(layerPNGs[Int(index)], mediaType: "image/png", contentHash: selector.wireValue)
     }
 
     func history(limit: UInt32) async throws -> HistoryDocument {
@@ -56,11 +84,11 @@ final class FakePickerDaemon: PickerDaemon, Sendable {
         AsyncStream { _ in }
     }
 
-    /// The file row caught part-way through arriving, so a screenshot shows the
+    /// The single-file row caught part-way through arriving, so a screenshot shows the
     /// progress bar that stands in for a row's subtitle while its bytes come
     /// from a peer.
     func transfers() async throws -> TransfersDocument {
-        guard let file = rows.first(where: { $0.kind == "file" }) else {
+        guard let file = rows.first(where: { $0.kind == "file" && $0.fileCount == 1 }) else {
             return TransfersDocument(transfers: [])
         }
         return TransfersDocument(transfers: [

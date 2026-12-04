@@ -21,7 +21,7 @@ import Foundation
 /// The files themselves are never capped. A row that pasted fewer files than it
 /// says it holds is the defect all of this exists to fix, so what gets bounded
 /// is the work, never the list.
-enum FileSelection {
+public enum FileSelection {
     /// How long one whole pass over the selection may take.
     ///
     /// Matched to ``DirectorySize/deadline``, which bounds the comparable walk
@@ -52,18 +52,16 @@ enum FileSelection {
     /// stays exact however many names went unlisted.
     static let maximumNamedFiles = 100
 
-    // AppKit-only with ``FileIconStack``, its one reader: Linux draws no stacks
-    // yet (D-9).
-    #if canImport(AppKit)
-        /// How many of a selection's files the row draws in its stack.
-        ///
-        /// Three, because that is what a pile reads as: two says "a pair", four
-        /// crowds a 48-point tile into mush, and past three the layers behind are
-        /// hidden by the ones in front anyway. The exact number of files is on the
-        /// badge and in the subtitle, so the stack has only to say "several".
-        ///
-        /// Each one is an icon read off disk and a picture stored on the row, so
-        /// this bounds real work as well as the drawing.
-        static let maximumStackedIcons = 3
-    #endif
+    /// How many of a selection's files the row draws in its stack.
+    ///
+    /// Three, because that is what a pile reads as: two says "a pair", four
+    /// crowds a 48-point tile into mush, and past three the layers behind are
+    /// hidden by the ones in front anyway. The exact number of files is on the
+    /// badge and in the subtitle, so the stack has only to say "several".
+    ///
+    /// Each one is a picture read off disk or out of a synced bundle, so this
+    /// bounds real work as well as the drawing — on the Mac in
+    /// ``FileIconStack``, on Linux in the daemon's answer to
+    /// `SkrepkaInterface.Member.previewLayer`.
+    public static let maximumStackedIcons = 3
 }
