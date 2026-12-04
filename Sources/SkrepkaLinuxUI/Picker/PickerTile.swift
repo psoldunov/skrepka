@@ -43,10 +43,8 @@ enum PickerTile: Equatable {
     ///   - requests: The answers the daemon has given so far.
     init(_ document: ClipDocument, requests: PreviewRequests) {
         self.init(document)
-        let layers = targets(hash: document.contentHash)
-        if case .stack = self, layers.allSatisfy({ requests.hasFailed($0.key) }) {
-            self = .symbol
-        }
+        guard case .stack = self else { return }
+        if targets(hash: document.contentHash).allSatisfy({ requests.hasFailed($0.key) }) { self = .symbol }
     }
 
     /// Where one layer's picture stands.

@@ -19,7 +19,7 @@ enum PickerRowView {
     }
 
     /// What a row leads with, and those of its pictures that have arrived.
-    typealias Leading = (tile: PickerTile, textures: [OpaquePointer])
+    typealias Visual = (tile: PickerTile, textures: [OpaquePointer])
 
     /// Builds the row for one entry.
     ///
@@ -39,7 +39,7 @@ enum PickerRowView {
         _ document: ClipDocument,
         text: PickerRowText,
         index: Int,
-        leading visual: Leading,
+        visual: Visual,
         metrics: PaletteMetrics
     ) -> Built? {
         guard let row = gtk_list_box_row_new(),
@@ -101,7 +101,7 @@ enum PickerRowView {
     /// - Returns: The tile, or nil when GTK refuses a widget.
     private static func tile(
         _ document: ClipDocument,
-        _ visual: Leading,
+        _ visual: Visual,
         metrics: PaletteMetrics
     ) -> UnsafeMutablePointer<GtkWidget>? {
         guard let leading = leading(document, visual, metrics: metrics) else { return nil }
@@ -118,7 +118,7 @@ enum PickerRowView {
     /// - Returns: The tile, or nil when GTK refuses a widget.
     private static func leading(
         _ document: ClipDocument,
-        _ visual: Leading,
+        _ visual: Visual,
         metrics: PaletteMetrics
     ) -> UnsafeMutablePointer<GtkWidget>? {
         let names = PickerIconName.names(kind: document.kind, isConcealed: document.isConcealed)

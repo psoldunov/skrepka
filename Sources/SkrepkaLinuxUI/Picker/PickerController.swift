@@ -283,7 +283,7 @@ extension PickerController {
                 appended = window.panel.list.setRows(
                     rows,
                     text: { PickerRowTextBuilder.make($0, now: now) },
-                    leading: { [thumbnails, previewRequests] in
+                    visual: { [thumbnails, previewRequests] in
                         (
                             PickerTile($0, requests: previewRequests),
                             thumbnails.textures(for: $0, requests: previewRequests)
