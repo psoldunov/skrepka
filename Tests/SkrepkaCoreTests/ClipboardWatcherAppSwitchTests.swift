@@ -15,30 +15,45 @@ struct ClipboardWatcherAppSwitchTests {
 
     /// The frontmost app, as the test says it is.
     private actor Frontmost {
-        private(set) var bundleID: String?
+        private var bundleID: String?
+        private var activated: Set<String> = []
 
         /// Brings `bundleID` to the front.
         func activate(_ bundleID: String) {
             self.bundleID = bundleID
+            activated = activated.union([bundleID])
+        }
+
+        /// Returns the frontmost app and drains the interval's activations.
+        func observe() -> ClipboardWatcher.SourceObservation {
+            let observation = (bundleID, activated)
+            activated = []
+            return observation
         }
     }
 
-    /// The decision for a copy that lands after a look saw `before` in front
-    /// and is found with `after` in front.
+    /// Returns the decision for a copy found with `after` in front after observing `before`.
+    ///
+    /// Skip `settleBeforeCopy` to copy before the first tick. Pass `activatingBeforeCopy`
+    /// to briefly bring a different app forward immediately before writing the copy.
     private func decision(
-        copiedFrom before: String, foundIn after: String, settleBeforeCopy: Bool = true
+        copiedFrom before: String,
+        foundIn after: String,
+        settleBeforeCopy: Bool = true,
+        activatingBeforeCopy: String? = nil
     ) async -> CaptureDecision? {
         let source = FakeClipboardSource(pushes: true)
         let frontmost = Frontmost()
         let watcher = ClipboardWatcher(
             source: source,
             rules: CaptureRules(excludedBundleIDs: [Self.vault]),
-            sourceProvider: { await frontmost.bundleID }
+            sourceProvider: { await frontmost.observe() }
         )
         await frontmost.activate(before)
         let stream = await watcher.start()
         if settleBeforeCopy { await watcher.checkForChange() }
 
+        if let activatingBeforeCopy { await frontmost.activate(activatingBeforeCopy) }
         await source.put(text: "hunter2")
         await frontmost.activate(after)
         await watcher.checkForChange()
@@ -66,6 +81,43 @@ struct ClipboardWatcherAppSwitchTests {
         #expect(
             await decision(copiedFrom: Self.editor, foundIn: Self.vault)
                 == .rejectedExcludedApp(bundleID: Self.vault))
+    }
+
+    @Test("An excluded app that activates and leaves between observations has its copy rejected")
+    func excludedActivationBetweenObservationsRejects() async {
+        let result = await decision(
+            copiedFrom: Self.editor, foundIn: Self.editor, activatingBeforeCopy: Self.vault)
+        #expect(result == .rejectedExcludedApp(bundleID: Self.vault))
+    }
+
+    @Test("An overwrite after app sampling is checked in the next interval")
+    func overwriteAfterSamplingIsCheckedInTheNextInterval() async {
+        let source = FakeClipboardSource(pushes: true)
+        let frontmost = Frontmost()
+        await frontmost.activate(Self.editor)
+        let watcher = ClipboardWatcher(
+            source: source,
+            rules: CaptureRules(excludedBundleIDs: [Self.vault]),
+            sourceProvider: {
+                let observation = await frontmost.observe()
+                if await source.changeCount() == 1 {
+                    await frontmost.activate(Self.vault)
+                    await source.put(text: "vault copy")
+                    await frontmost.activate(Self.editor)
+                }
+                return observation
+            }
+        )
+        let stream = await watcher.start()
+
+        await source.put(text: "editor copy")
+        await watcher.checkForChange()
+        await watcher.checkForChange()
+        await watcher.stop()
+
+        var decisions = stream.makeAsyncIterator()
+        #expect(await decisions.next() == .rejectedExcludedApp(bundleID: Self.vault))
+        #expect(await decisions.next() == nil)
     }
 
     @Test("A switch between apps nobody excluded credits the app in front")

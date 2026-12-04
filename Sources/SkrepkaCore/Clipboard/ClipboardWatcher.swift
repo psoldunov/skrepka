@@ -22,7 +22,10 @@ import Foundation
 /// declarations inside an actor are exempt from the app target's default
 /// isolation, so this stays off the main actor without annotation.
 public actor ClipboardWatcher {
-    public typealias SourceProvider = @Sendable () async -> String?
+    /// Samples the current app and takes the activations since the previous sample.
+    public typealias SourceProvider = @Sendable () async -> SourceObservation
+    /// The app in front and the distinct apps activated during the interval.
+    public typealias SourceObservation = (frontmost: String?, activated: Set<String>)
 
     private let source: any ClipboardSource
     private let pollInterval: Duration
@@ -42,18 +45,22 @@ public actor ClipboardWatcher {
     private var rules: CaptureRules
     private var isPaused = false
 
+    /// Creates a watcher for the supplied clipboard, privacy rules, and app observations.
+    ///
     /// - Parameters:
     ///   - source: Where clippings come from. No default: the previous one
     ///     built an `NSPasteboard` reader in the argument list, which reached
     ///     for the live system clipboard from inside a test.
+    ///   - rules: The current capture rules.
     ///   - pollInterval: How often to look. Applies only when `source` has to
     ///     be polled — a source that delivers notifications is never on a
     ///     timer, and this is ignored entirely.
+    ///   - sourceProvider: Supplies and drains foreground app observations.
     public init(
         source: any ClipboardSource,
         rules: CaptureRules = CaptureRules(),
         pollInterval: Duration = .milliseconds(200),
-        sourceProvider: @escaping SourceProvider = { nil }
+        sourceProvider: @escaping SourceProvider = { (nil, []) }
     ) {
         self.source = source
         self.rules = rules
@@ -71,7 +78,7 @@ public actor ClipboardWatcher {
     /// newest decisions while the consumer is busy. Nil keeps every decision.
     public func start(maximumPendingDecisions: Int? = nil) async -> AsyncStream<CaptureDecision> {
         stop()
-        lastFrontmostBundleID = await sourceProvider()
+        lastFrontmostBundleID = await sourceProvider().frontmost
         lastChangeCount = await source.changeCount()
         let (stream, continuation) = AsyncStream<CaptureDecision>.makeStream(
             bufferingPolicy: maximumPendingDecisions.map { .bufferingNewest(max(0, $0)) } ?? .unbounded
@@ -153,8 +160,10 @@ public actor ClipboardWatcher {
     /// Records a change before sampling the foreground app so overlapping
     /// checks cannot act on it twice.
     ///
-    /// Samples the foreground app even on steady ticks. If either endpoint
-    /// of the interval is excluded, the new selection may have come from it.
+    /// Samples apps even on steady ticks. A selection may have come from an
+    /// excluded app seen at either endpoint or activated during the interval.
+    /// When the sample includes an exclusion, checks the count again to
+    /// reject any selection that landed during app sampling.
     func checkForChange() async {
         let current = await source.changeCount()
         guard let last = lastChangeCount else {
@@ -164,21 +173,24 @@ public actor ClipboardWatcher {
         guard !isPaused else { return }
         lastChangeCount = current
 
-        let bundleID = await sourceProvider()
+        let (bundleID, activated) = await sourceProvider()
         guard isStillCurrent(current) else { return }
         let previousBundleID = lastFrontmostBundleID
         lastFrontmostBundleID = bundleID
 
-        guard current != last else { return }
-        latestFileCapture = nil
-        let excluded = [bundleID, previousBundleID].compactMap { $0 }
+        let excluded =
+            [bundleID, previousBundleID].compactMap { $0 }
             .first(where: rules.excludedBundleIDs.contains)
+            ?? rules.excludedBundleIDs.first(where: activated.contains)
         if let excluded {
-            emit(.rejectedExcludedApp(bundleID: excluded))
+            await rejectExcludedInterval(bundleID: excluded, sampledCount: current, previousCount: last)
             return
         }
+
+        guard current != last else { return }
+        latestFileCapture = nil
         let read = await source.read(sourceBundleID: bundleID)
-        guard isStillCurrent(current) else { return }
+        guard await canEmitRead(at: current) else { return }
 
         switch read {
         case .contents(let snapshot):
@@ -189,6 +201,29 @@ public actor ClipboardWatcher {
             // install indistinguishable from an idle one.
             emit(.rejectedUnreadable)
         }
+    }
+
+    /// Checks that a read belongs to the clipboard count whose app activity was sampled.
+    ///
+    /// An overwrite after sampling can have come from an activation still
+    /// waiting for the next poll. When exclusions are configured, only emit
+    /// the read when the source still reports `changeCount`.
+    private func canEmitRead(at changeCount: Int) async -> Bool {
+        let confirmed = rules.excludedBundleIDs.isEmpty ? changeCount : await source.changeCount()
+        return confirmed == changeCount && isStillCurrent(changeCount)
+    }
+
+    /// Rejects a changed selection after sampling an excluded bundle ID.
+    ///
+    /// Rechecks the count after the app sample to include copies that landed
+    /// after `sampledCount`, provided no other check or pause took over.
+    /// A count equal to `previousCount` means the clipboard stayed steady.
+    private func rejectExcludedInterval(bundleID: String, sampledCount: Int, previousCount: Int) async {
+        let confirmed = await source.changeCount()
+        guard isStillCurrent(sampledCount), confirmed != previousCount else { return }
+        lastChangeCount = confirmed
+        latestFileCapture = nil
+        emit(.rejectedExcludedApp(bundleID: bundleID))
     }
 
     /// Delivers a decision and reports when it displaces one waiting in the stream.

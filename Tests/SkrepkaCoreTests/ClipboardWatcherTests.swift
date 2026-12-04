@@ -28,7 +28,7 @@ struct ClipboardWatcherTests {
             source: source,
             rules: rules,
             pollInterval: Self.neverAgain,
-            sourceProvider: { sourceBundleID }
+            sourceProvider: { (sourceBundleID, []) }
         )
     }
 
@@ -137,9 +137,9 @@ struct ClipboardWatcherTests {
             source: source,
             pollInterval: Self.neverAgain,
             sourceProvider: {
-                guard await source.changeCount() != 0 else { return nil }
+                guard await source.changeCount() != 0 else { return (nil, []) }
                 await gate.enter()
-                return nil
+                return (nil, [])
             }
         )
         _ = await watcher.start()
@@ -170,9 +170,9 @@ struct ClipboardWatcherTests {
             source: source,
             pollInterval: Self.neverAgain,
             sourceProvider: {
-                guard await source.changeCount() != 0 else { return nil }
+                guard await source.changeCount() != 0 else { return (nil, []) }
                 await gate.enter()
-                return "com.example.editor"
+                return ("com.example.editor", [])
             }
         )
         let stream = await watcher.start()
