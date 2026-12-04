@@ -225,25 +225,25 @@ public actor SyncInitiator {
         try await connection.send(.indexRequest(since: cursor))
         var items: [SyncClipMeta] = []
         var tombstones: [Tombstone] = []
-        while true {
+        for _ in 0..<SyncLimits.maximumIndexPages {
             let reply = try await expect(.indexOffer)
             guard case .indexOffer(let page, let deletions, let isFinal) = reply else {
                 throw SyncProtocolError.unexpectedMessage(expected: .indexOffer, got: reply.type)
             }
             let receivedAt = now()
-            items += InboundClock.plausible(page, receivedAt: receivedAt)
+            items += InboundClock.plausible(page, receivedAt: receivedAt).map {
+                $0.attributingInboundOrigin(
+                    local: session.localIdentity.deviceID, sender: connection.peerDeviceID)
+            }
             tombstones += InboundClock.plausible(deletions, receivedAt: receivedAt)
             if isFinal { return (items, tombstones) }
         }
+        await connection.close()
+        throw SyncProtocolError.indexOfferTooLarge
     }
 
     /// Fetches one representation, one ``SyncLimits/payloadChunkBytes`` slice
     /// at a time.
-    ///
-    /// Asks the peer that offered the representation rather than assuming the
-    /// local descriptor list is complete: ``SyncClipMeta/combining(_:)``
-    /// deliberately does not union representation lists, because a list is a
-    /// claim about what its owner can serve.
     ///
     /// `atMost` caps what the peer may send, whatever it offered; the payload
     /// ceiling is the default and the hard upper bound.

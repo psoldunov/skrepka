@@ -163,17 +163,18 @@
         /// Opens no transaction. The caller is already inside one that removed the
         /// rows, and the removal and its tombstones have to land together.
         ///
-        /// - Parameter rows: read out of the table *before* the `DELETE`, which is
-        ///   what every caller already does — the hashes were never readable
-        ///   afterwards either.
+        /// Uses the row version as a timestamp floor to cover fast peer clocks.
+        /// - Parameter rows: read out of the table before the deletion.
         func recordDeletions(of rows: [SQLiteClipRow]) throws {
             guard let localDeviceID else { return }
-            let hashes = rows.filter { !$0.isConcealed }.map(\.contentHash)
-            guard !hashes.isEmpty else { return }
             let now = Date()
-            for contentHash in hashes {
+            for row in rows where !row.isConcealed {
                 try upsertTombstone(
-                    Tombstone(contentHash: contentHash, deletedAt: now, deviceID: localDeviceID)
+                    Tombstone(
+                        contentHash: row.contentHash,
+                        deletedAt: max(now, row.createdAt),
+                        deviceID: localDeviceID
+                    )
                 )
             }
         }
@@ -270,7 +271,7 @@
         /// A row whose device identifier will not parse cannot take part in the
         /// tie-break, so it reads as absent and the incoming record replaces it
         /// outright — the same resolution `HistoryStore.upsertTombstone` reaches.
-        private func heldTombstone(contentHash: String) throws -> Tombstone? {
+        func heldTombstone(contentHash: String) throws -> Tombstone? {
             var held: Tombstone?
             try database.query(
                 "SELECT content_hash, deleted_at, device_id FROM tombstone WHERE content_hash = ?",

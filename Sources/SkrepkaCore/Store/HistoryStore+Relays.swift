@@ -62,7 +62,7 @@
                 )
                 guard !relays.isEmpty else { return 0 }
                 // Read before the rows go, as `clear(keepingPinned:)` does.
-                let deletions = relays.map { (contentHash: $0.contentHash, isConcealed: $0.isConcealed) }
+                let deletions = relays.map { ($0.contentHash, $0.isConcealed, $0.createdAt) }
                 let ids = Set(relays.map(\.id))
                 for record in relays {
                     context.delete(record)

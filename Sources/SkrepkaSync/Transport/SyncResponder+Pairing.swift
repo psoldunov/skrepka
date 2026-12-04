@@ -26,9 +26,6 @@ extension SyncResponder {
         )
         self.proposal = proposal
         let accepted = await confirmPairing(proposal)
-        if accepted {
-            try await trust.savePairedPeer(proposal.peer)
-        }
         return session.pairConfirm(proposal, accepted: accepted)
     }
 

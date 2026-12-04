@@ -60,9 +60,36 @@ actor FakeHistoryStore: HistoryStoring {
     /// captured itself, so an offer that overwrote would let it substitute its
     /// own bytes under a hash that still matches the original — see
     /// ``HistoryStoring/capture(_:payloads:)``.
-    func capture(_ meta: SyncClipMeta, payloads newPayloads: [RepresentationKey: Data]) {
+    /// Returns whether the fake accepted the peer version and its bytes.
+    @discardableResult
+    func capture(_ meta: SyncClipMeta, payloads newPayloads: [RepresentationKey: Data]) -> Bool {
+        guard !meta.isConcealed else { return false }
+        if let deletion = deletions[meta.contentHash], deletion.deletedAt >= meta.createdAt {
+            guard deletion.isExpired(at: Date()) else { return false }
+        }
         items[meta.contentHash] = items[meta.contentHash]?.combining(meta) ?? meta
         payloads[meta.contentHash, default: [:]].merge(newPayloads) { held, _ in held }
+        return true
+    }
+
+    /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
+    /// Returns the pre-merge index and the actions for payload fetch planning.
+    @discardableResult
+    func mergeRemote(
+        items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
+    ) -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
+        let localItems = syncIndex(since: nil)
+        let plan = MergeEngine.plan(
+            MergeInput(
+                localItems: localItems,
+                localTombstones: self.tombstones(since: nil),
+                remoteItems: items,
+                remoteTombstones: tombstones,
+                now: receivedAt
+            )
+        )
+        applyRemote(plan)
+        return (localItems, plan)
     }
 
     func applyRemote(_ actions: [MergeAction]) {

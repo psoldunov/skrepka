@@ -68,8 +68,29 @@ extension Daemon {
         return origin != local
     }
 
+    /// Whether a listed row must be treated as another device's: its origin
+    /// says so, or it names an origin and may have been learned from a peer
+    /// that claimed this device.
+    ///
+    /// - Parameters:
+    ///   - listing: the stored row.
+    ///   - local: this device's identity as hex, nil when unknown.
+    /// - Returns: true when the row's file references must not be trusted.
+    static func isForeign(_ listing: SQLiteHistoryStore.ClipListing, local: String?) -> Bool {
+        isForeign(origin: listing.originDeviceID, local: local)
+            || (listing.originDeviceID != nil && listing.mayBeLearned)
+    }
+
     /// What one row puts on the clipboard. Materialises a foreign row's files
-    /// first, off this actor.
+    /// first, off this actor, and drops a file reference another device put on
+    /// any other kind of row.
+    ///
+    /// No Linux target carries a `public.url`, so a link goes on the clipboard
+    /// as its text alone and is written as a handoff: captured back it would be
+    /// a `.text` row beside the link.
+    ///
+    /// - Parameter source: the row to write.
+    /// - Returns: what the clipboard should be given.
     func clipboardWrite(for source: WritableRow) async -> ClipboardWrite {
         let decision = ForeignFileGuard.decide(
             kind: source.kind,
@@ -80,15 +101,16 @@ extension Daemon {
         switch decision {
         case .passThrough:
             let files = source.kind.isFileSystemEntry && !source.isForeign ? source.fileURLs : []
+            let held =
+                source.isForeign
+                ? ForeignFileGuard.pasteable(source.representations, preview: source.preview)
+                : source.representations
             let representations = LinkPlainText.completing(
-                source.representations,
+                held,
                 kind: source.kind,
                 preview: source.preview,
                 contentHash: source.contentHash
             )
-            // No Linux target carries a `public.url`, so a link goes on the
-            // clipboard as its text alone, and captured back that is a `.text`
-            // row beside the link rather than the link hoisted.
             return ClipboardWrite(
                 representations: representations,
                 fileURLs: files,

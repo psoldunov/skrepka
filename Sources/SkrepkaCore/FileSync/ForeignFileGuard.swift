@@ -87,6 +87,58 @@ public enum ForeignFileGuard {
         bundle(in: representations)?.singleImage
     }
 
+    /// Drops what points at a file on the machine that recorded a row: the
+    /// file URL, and a `public.url` whose scheme is `file`.
+    ///
+    /// ``decide(kind:representations:preview:isForeign:)`` rewrites file rows,
+    /// but a peer can attach a file URL to a row of any kind.
+    ///
+    /// - Parameter representations: bytes another device sent, keyed by local type.
+    /// - Returns: the same representations without file references.
+    public static func withoutFileReferences(_ representations: [String: Data]) -> [String: Data] {
+        representations.filter { type, bytes in
+            type != PasteboardType.fileURL && !(type == PasteboardType.url && namesFile(bytes))
+        }
+    }
+
+    /// What another device's row may put on a clipboard.
+    ///
+    /// - Parameters:
+    ///   - representations: bytes held for the row, keyed by local type.
+    ///   - preview: the row's text, written when only file references were held.
+    /// - Returns: the representations without file references, or the preview
+    ///   as text when that leaves nothing of a row that held something.
+    public static func pasteable(_ representations: [String: Data], preview: String) -> [String: Data] {
+        let kept = withoutFileReferences(representations)
+        guard kept.isEmpty, !representations.isEmpty else { return kept }
+        return clipboard(forNames: preview).payload.representations
+    }
+
+    /// Whether a stored row may have come from a peer whatever origin it names.
+    ///
+    /// A row made from a peer's offer always records who set its pin and never a
+    /// file list. A local capture records no pin author until it is pinned, so a
+    /// pinned local row without a file list also matches: the safe side.
+    ///
+    /// - Parameters:
+    ///   - pinnedBy: the stored author of the row's pin.
+    ///   - fileURLStrings: the stored file list.
+    /// - Returns: true when the row's file references must not be trusted.
+    public static func mayBeLearned(pinnedBy: String?, fileURLStrings: [String]?) -> Bool {
+        pinnedBy != nil && fileURLStrings == nil
+    }
+
+    /// Whether a URL representation points into a filesystem.
+    ///
+    /// - Parameter bytes: the representation's UTF-8 URL.
+    /// - Returns: true for the `file` scheme in any case.
+    private static func namesFile(_ bytes: Data) -> Bool {
+        String(bytes: bytes, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .hasPrefix("file:") == true
+    }
+
     /// The row's bundle, or nil when it has none or it will not decode — which
     /// is the same answer: a peer is authenticated, not trusted, and its bytes
     /// are its claim.

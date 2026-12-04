@@ -120,6 +120,41 @@ struct LivePushTests {
         _ = try? await served
     }
 
+    /// A push refused by the receiver's store must never reach the clipboard sink.
+    @Test("A delayed push of deleted content never reaches the sink")
+    func deletedContentIsNotHandedOff() async throws {
+        let harness = try await LoopbackHarness()
+        defer { harness.shutdown() }
+        let pair = try await harness.connectedPair(
+            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
+            clientPolicy: .pinned([harness.serverIdentity.deviceID])
+        )
+        let received = ReceivedPushes()
+        let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
+        let initiator = try harness.initiator(
+            for: pair.client, expecting: harness.serverIdentity.deviceID
+        )
+        let bytes = Data("already deleted".utf8)
+        let meta = Self.meta(bytes: bytes, deviceID: harness.clientIdentity.deviceID, at: harness.now)
+        await harness.serverStore.recordTombstone(
+            Tombstone(
+                contentHash: meta.contentHash,
+                deletedAt: harness.now,
+                deviceID: harness.serverIdentity.deviceID
+            )
+        )
+
+        async let served: Void = try responder.serve()
+        try await initiator.push(meta, payloads: [Self.key: bytes])
+        try await pair.client.send(.ping(nonce: 1))
+        #expect(try await pair.client.receive() == .ping(nonce: 1))
+        #expect(await received.isEmpty())
+        #expect(await harness.serverStore.payload(for: meta.contentHash, key: Self.key) == nil)
+
+        await pair.close()
+        _ = try? await served
+    }
+
     private static func meta(bytes: Data, deviceID: SyncDeviceID, at now: Date) -> SyncClipMeta {
         SyncClipMeta(
             contentHash: String(repeating: "b", count: 64),

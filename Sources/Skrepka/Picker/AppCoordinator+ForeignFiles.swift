@@ -28,6 +28,18 @@ extension AppCoordinator {
         )
     }
 
+    /// What a paste may write for `item`: another device's row without its
+    /// file references, any other row as stored.
+    ///
+    /// - Parameters:
+    ///   - item: the row being pasted.
+    ///   - contents: what the store holds for it.
+    /// - Returns: the contents to hand the paste service.
+    func pasteableContents(for item: ClipSummary, contents: ClipContents) -> ClipContents {
+        if store.origin(for: item.id)?.isForeign == false { return contents }
+        return contents.fromAnotherDevice(preview: item.text)
+    }
+
     /// The pasteboard items for `row`, or nil for none.
     nonisolated static func fileItems(
         for row: ForeignFilePasteboard.Row?,

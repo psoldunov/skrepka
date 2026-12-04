@@ -8,6 +8,26 @@
     import SkrepkaSync
 
     extension SQLiteHistoryStore {
+        /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
+        /// Returns the pre-merge index and the actions for payload fetch planning.
+        @discardableResult
+        public func mergeRemote(
+            items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
+        ) throws -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
+            let localItems = try syncIndex(since: nil)
+            let plan = MergeEngine.plan(
+                MergeInput(
+                    localItems: localItems,
+                    localTombstones: try self.tombstones(since: nil),
+                    remoteItems: items,
+                    remoteTombstones: tombstones,
+                    now: receivedAt
+                )
+            )
+            try applyRemote(plan)
+            return (localItems, plan)
+        }
+
         /// Applies a merge plan. **One transaction for the whole plan.**
         ///
         /// The SwiftData store commits per chunk of 100 because that is what bounds
@@ -64,20 +84,29 @@
         /// writes them, so returning early would make the lazy half of §7
         /// unimplementable — the row would sit in the picker forever with a
         /// preview and nothing to paste.
-        public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws {
+        /// Returns true if the offer was accepted, including when its bytes were already held.
+        @discardableResult
+        public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
             guard !meta.isConcealed else {
                 SkrepkaLog.store.error(
                     "Refused a concealed item offered by a peer; concealed content does not sync."
                 )
-                return
+                return false
             }
-            try database.transaction {
+            return try database.transaction {
+                guard try !isCoveredByDeletion(meta) else { return false }
                 if let held = try clipRow(contentHash: meta.contentHash) {
-                    try fillPayload(of: held.id, from: meta, payloads: payloads)
+                    guard !held.isConcealed, WireTimestamp(held.createdAt) <= WireTimestamp(meta.createdAt)
+                    else { return false }
+                    try fillPayload(of: held, from: meta, payloads: payloads)
+                    if meta.createdAt > held.createdAt {
+                        try bumpCreatedAt(contentHash: meta.contentHash, to: meta.createdAt)
+                    }
                 } else {
                     try insertLearned(meta, payloads: payloads)
                 }
                 try recordBundledPicture(of: meta, payloads: payloads)
+                return true
             }
         }
 
@@ -87,21 +116,30 @@
         /// this machine captured itself: a representation already holding bytes is
         /// never overwritten, so a peer cannot replace local content by offering
         /// the same `contentHash`. Caller owns the transaction.
+        ///
+        /// An upsert rather than an update: a representation the row was learned
+        /// without, such as a bundle withheld under a file-size limit, has no row
+        /// to update. Held bytes are never replaced, so a peer cannot overwrite
+        /// what this device captured, and a row of this device's own takes no
+        /// file reference at all.
+        ///
+        /// - Parameters:
+        ///   - held: the row to fill.
+        ///   - meta: the offer that names the representations.
+        ///   - payloads: the bytes that arrived.
         private func fillPayload(
-            of clipID: UUID,
+            of held: SQLiteClipRow,
             from meta: SyncClipMeta,
             payloads: [RepresentationKey: Data]
         ) throws {
+            // shortcut: a file reference refused here is fetched again each round; record refusals if that shows up.
+            let isOwn = isOwnRow(held)
             let arrived = SQLiteRepresentationMapping.rows(from: meta, payloads: payloads)
-                .filter { $0.bytes != nil }
+                .filter { row in
+                    guard let bytes = row.bytes else { return false }
+                    return !isOwn || !ForeignFileGuard.withoutFileReferences([row.type: bytes]).isEmpty
+                }
             guard !arrived.isEmpty else { return }
-            // An upsert rather than an update: a representation the row was
-            // learned without — a bundle a peer withheld under its file-size
-            // limit and offers now that the limit is higher — has no row to
-            // update, and dropping its bytes would have it fetched again every
-            // round. Held bytes are never replaced, as before, so a peer still
-            // cannot overwrite what this device captured itself; the Mac's store
-            // fills missing representations the same way.
             let statement = try database.prepare(
                 """
                 INSERT INTO clip_representation (clip_id, "type", byte_count, bytes) VALUES (?, ?, ?, ?)
@@ -110,7 +148,7 @@
                 """
             )
             for row in arrived {
-                try statement.bind(row.bindings(clipID: clipID))
+                try statement.bind(row.bindings(clipID: held.id))
                 try statement.run()
             }
         }
@@ -134,28 +172,15 @@
             }
         }
 
-        /// Stores content learned from a peer.
-        ///
-        /// **The concealed check is load-bearing, not defence in depth.**
-        /// `MergeEngine.plan` merges what it is given and will emit `.insert` for
-        /// metadata a hostile or buggy peer marked concealed — it has no store to
-        /// consult and no policy to apply. D-7 says concealed content does not
-        /// cross the wire in v1, and this is the only place that can enforce the
-        /// receiving half of that. Dropping is the whole action: storing the row
-        /// and hiding it would put a peer's password on this disk, which is the
-        /// exact outcome the rule exists to prevent.
-        ///
-        /// The other four actions are not filtered. They name content by hash and
-        /// carry none, so the worst a peer can do with one is re-pin or delete
-        /// something this machine already holds.
+        /// Inserts visible peer metadata unless the hash is already held or covered by a live deletion.
         private func insert(_ meta: SyncClipMeta, rejectedConcealed: inout Int) throws {
             guard !meta.isConcealed else {
                 rejectedConcealed += 1
                 return
             }
-            // Identity is contentHash, never id. Also what makes a replayed plan a
-            // no-op the second time.
-            guard try clipRow(contentHash: meta.contentHash) == nil else { return }
+            guard try clipRow(contentHash: meta.contentHash) == nil,
+                try !isCoveredByDeletion(meta)
+            else { return }
             try insertLearned(meta, payloads: [:])
         }
 
@@ -177,6 +202,13 @@
         /// old time and device, so the next merge would compute the same action
         /// again and the pin would never converge.
         private func applyPin(contentHash: String, register: LWWRegister<Bool>) throws {
+            guard let row = try clipRow(contentHash: contentHash) else { return }
+            if row.pinnedAt != nil {
+                let held = SQLiteClipMapping.pinRegister(
+                    from: row, localDeviceID: localDeviceID ?? register.deviceID
+                )
+                guard held.merged(with: register) == register else { return }
+            }
             try database.run(
                 """
                 UPDATE clip SET is_pinned = ?, pinned_at = ?, pinned_by = ? WHERE content_hash = ?
@@ -197,21 +229,38 @@
         /// separately when one is needed, and writing a second one here would
         /// restamp somebody else's deletion with this device's clock and identity.
         private func deleteLocally(contentHash: String) throws {
+            guard let row = try clipRow(contentHash: contentHash) else { return }
+            if let deletedAt = try heldTombstone(contentHash: contentHash)?.deletedAt {
+                guard TombstoneExpiry.covers(createdAt: row.createdAt, deletedAt: deletedAt, at: Date())
+                else { return }
+            }
             try database.run("DELETE FROM clip WHERE content_hash = ?", [.value(contentHash)])
         }
 
-        /// Removes a tombstone whose retention window has passed.
-        ///
-        /// `MergeEngine` decided that against ``MergeInput/now``, so this applies
-        /// the verdict rather than recomputing it: a `WHERE deleted_at <= ?` here
-        /// would be a second expiry rule written in SQL, the exact drift
-        /// ``TombstoneExpiry`` exists to foreclose.
-        ///
-        /// Opens no transaction — ``applyRemote(_:)`` already holds one for the
-        /// whole plan, and a tombstone dropped outside it could survive a plan that
-        /// then rolled back.
+        /// Removes the currently held tombstone for the hash if its retention window has passed.
         private func dropTombstone(contentHash: String) throws {
+            guard let deletion = try heldTombstone(contentHash: contentHash), deletion.isExpired(at: Date())
+            else { return }
             try database.run("DELETE FROM tombstone WHERE content_hash = ?", [.value(contentHash)])
+        }
+
+        /// Whether this device recorded `row`, so a peer may attach no file to it.
+        ///
+        /// - Parameter row: the stored row.
+        /// - Returns: false for a row another device recorded, or one that may
+        ///   have been learned from a peer claiming this device.
+        private func isOwnRow(_ row: SQLiteClipRow) -> Bool {
+            guard let origin = row.originDeviceID else { return true }
+            guard let localDeviceID else { return row.fileURLStrings != nil }
+            return origin == localDeviceID.hex
+                && !ForeignFileGuard.mayBeLearned(pinnedBy: row.pinnedBy, fileURLStrings: row.fileURLStrings)
+        }
+
+        /// Whether a live tombstone suppresses the offered clip version.
+        private func isCoveredByDeletion(_ meta: SyncClipMeta) throws -> Bool {
+            guard let deletion = try heldTombstone(contentHash: meta.contentHash) else { return false }
+            return TombstoneExpiry.covers(
+                createdAt: meta.createdAt, deletedAt: deletion.deletedAt, at: Date())
         }
 
         /// Writes the clip row and its representation index for content this store

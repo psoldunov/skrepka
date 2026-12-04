@@ -29,6 +29,13 @@ enum TombstoneExpiry {
             .isExpired(at: now)
     }
 
+    /// Whether a live deletion at `deletedAt` covers the clip version at `createdAt` when checked at `now`.
+    static func covers(createdAt: Date, deletedAt: Date?, at now: Date) -> Bool {
+        guard let deletedAt else { return false }
+        return WireTimestamp(createdAt) <= WireTimestamp(deletedAt)
+            && !isExpired(deletedAt: deletedAt, at: now)
+    }
+
     /// The instant a prune may stop looking, for narrowing a query.
     ///
     /// **A hint, never the decision.** `Date` arithmetic is `Double`

@@ -102,6 +102,46 @@ struct ForeignFileWriteTests {
         #expect(write.plainTargets == write.targets)
     }
 
+    @Test("a text row from another device never offers the file it points at", arguments: [true, false])
+    func textRowKeepsOnlyLocalFileReference(isForeign: Bool) async throws {
+        let (daemon, _) = try Self.daemon()
+        let source = WritableRow(
+            kind: .text,
+            representations: [
+                PasteboardType.string: Data("hi".utf8),
+                PasteboardType.fileURL: Data(Self.macPath.utf8),
+            ],
+            fileURLs: [],
+            preview: "hi",
+            contentHash: Self.hash,
+            isForeign: isForeign
+        )
+
+        let targets = await daemon.clipboardWrite(for: source).targets
+
+        #expect(targets["text/plain;charset=utf-8"] == Data("hi".utf8))
+        #expect((targets["text/uri-list"] == nil) == isForeign)
+        #expect(targets["x-special/gnome-copied-files"] == nil)
+    }
+
+    @Test("a foreign text row holding only a file reference pastes as its preview")
+    func soleReferencePastesAsPreview() async throws {
+        let (daemon, _) = try Self.daemon()
+        let source = WritableRow(
+            kind: .text,
+            representations: [PasteboardType.fileURL: Data(Self.macPath.utf8)],
+            fileURLs: [],
+            preview: "CleanShot 2026.png",
+            contentHash: Self.hash,
+            isForeign: true
+        )
+
+        let targets = await daemon.clipboardWrite(for: source).targets
+
+        #expect(targets["text/plain;charset=utf-8"] == Data("CleanShot 2026.png".utf8))
+        #expect(targets["text/uri-list"] == nil)
+    }
+
     @Test("a local multi-file row offers every file it names in both formats")
     func localRowOffersEveryFile() async throws {
         let (daemon, _) = try Self.daemon()

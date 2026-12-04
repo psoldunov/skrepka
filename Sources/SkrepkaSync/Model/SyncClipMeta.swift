@@ -85,6 +85,25 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
         return kept
     }
 
+    /// Credits a received offer to its authenticated sender when it claims
+    /// the receiving device as its origin.
+    func attributingInboundOrigin(local: SyncDeviceID, sender: SyncDeviceID) -> SyncClipMeta {
+        guard originDeviceID == local else { return self }
+        return SyncClipMeta(
+            contentHash: contentHash,
+            kind: kind,
+            preview: preview,
+            createdAt: createdAt,
+            isPinned: isPinned,
+            isConcealed: isConcealed,
+            imageWidth: imageWidth,
+            imageHeight: imageHeight,
+            sourceBundleID: sourceBundleID,
+            originDeviceID: sender,
+            representations: representations
+        )
+    }
+
     /// Folds a second description of the same content into this one.
     ///
     /// Only ``createdAt`` and ``isPinned`` merge, because they are the only

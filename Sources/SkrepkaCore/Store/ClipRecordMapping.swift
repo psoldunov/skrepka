@@ -36,7 +36,7 @@
             // The pixel size comes from decoding the image, which only the preview
             // step does — the capture rules never touch AppKit imaging.
             let imageSize = details.preview?.pixelSize ?? item.imageSize
-            return ClipRecord(
+            let record = ClipRecord(
                 id: item.id,
                 // The capture rules call every file URL a `.file`; only the detail
                 // pass can say it is a folder, and only when the disk answered.
@@ -65,6 +65,8 @@
                     RepresentationIndex.make(from: item.payload)
                 )
             )
+            record.heldRepresentationIndex = record.representationIndex
+            return record
         }
 
         static func summary(from record: ClipRecord) -> ClipSummary {

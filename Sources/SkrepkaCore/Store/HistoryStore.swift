@@ -131,6 +131,9 @@
         /// Loads everything an entry needs to be pasted. Only called when
         /// something is pasted.
         ///
+        /// - Parameter id: the row.
+        /// - Returns: its contents, or nil when it is gone or cannot be read.
+        ///
         /// The payload and the file list together, because a copy of several
         /// files pastes as several items and the payload carries only the first
         /// — see ``ClipContents``.
@@ -140,7 +143,7 @@
                 return ClipContents(
                     payload: try ClipRecordMapping.decodePayload(record.payloadData),
                     fileURLs: ClipRecordMapping.fileURLs(from: record)
-                )
+                ).trustingOnlyFileList(pinnedBy: record.pinnedBy)
             } catch {
                 SkrepkaLog.store.error("Failed to load payload: \(error.localizedDescription)")
                 return nil
@@ -163,13 +166,14 @@
             }
         }
 
+        /// Removes the row identified by `id` and records its deletion for peers.
         public func delete(_ id: UUID) {
             do {
                 guard let record = try record(withID: id) else { return }
                 // Read before the row goes, and `isConcealed` with the hash: a
                 // concealed row gets no tombstone, and the only place that is
                 // knowable is here.
-                let deletion = (contentHash: record.contentHash, isConcealed: record.isConcealed)
+                let deletion = (record.contentHash, record.isConcealed, record.createdAt)
                 context.delete(record)
                 // A deletion is a fact peers have to learn, or the next sync brings
                 // it straight back. Eviction is not — see applyRetention().
@@ -205,7 +209,7 @@
                 // by id.
                 let doomed = try context.fetch(FetchDescriptor<ClipRecord>(predicate: predicate))
                 let deletions = doomed.map { record in
-                    (contentHash: record.contentHash, isConcealed: record.isConcealed)
+                    (record.contentHash, record.isConcealed, record.createdAt)
                 }
                 let ids = Set(doomed.map(\.id))
                 try context.delete(model: ClipRecord.self, where: predicate)
@@ -246,17 +250,6 @@
             var descriptor = FetchDescriptor<ClipRecord>(predicate: #Predicate { $0.id == id })
             descriptor.fetchLimit = 1
             return try context.fetch(descriptor).first
-        }
-
-        /// Whether the exact stored row for this hash may be offered to peers.
-        public func mayOfferLivePush(forContentHash contentHash: String) -> Bool {
-            do {
-                return try recordMatching(contentHash: contentHash)?.isConcealed == false
-            } catch {
-                SkrepkaLog.store.error(
-                    "Failed to verify clipboard entry for live push: \(error.localizedDescription)")
-                return false
-            }
         }
 
         /// The lookup identity across machines. `applyRemote(_:)` runs it for every

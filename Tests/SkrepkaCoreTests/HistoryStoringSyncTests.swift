@@ -30,6 +30,22 @@ extension HistoryStoringTests {
         #expect(try await store.syncIndex(since: nil).map(\.preview) == ["visible"])
     }
 
+    /// Repeating a concealed clipping as plain text cannot offer it through live push.
+    @Test("Live push refuses a plain repeat of a concealed row", arguments: HistoryStoreEngine.all)
+    func livePushRefusesAPlainRepeatOfConcealedContent(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let concealed = EngineFixtures.item("concealed", concealed: true, at: EngineFixtures.at(1))
+        let plainRepeat = EngineFixtures.item("concealed", at: EngineFixtures.at(2))
+        let visible = EngineFixtures.item("visible", at: EngineFixtures.at(3))
+
+        try #require(await store.capture(concealed))
+        try #require(await store.capture(plainRepeat))
+        try #require(await store.capture(visible))
+
+        #expect(await store.livePushCreatedAt(for: plainRepeat) == nil)
+        #expect(await store.livePushCreatedAt(for: visible) != nil)
+    }
+
     /// The hash ignores concealment, so a secret copied plainly once and later
     /// from a password manager lands on the plain row — which has to turn
     /// concealed, and must never turn back.

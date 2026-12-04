@@ -71,13 +71,23 @@
 
         /// Whether another device recorded `record`.
         ///
-        /// Compared against this device's identity once sync has loaded it.
-        /// Before that — sync off since launch — a row learned from a peer is
+        /// Compared against this device's identity once sync has loaded it. A
+        /// row naming this device is still foreign when it may have been learned
+        /// from a peer that claimed it — see
+        /// ``ForeignFileGuard/mayBeLearned(pinnedBy:fileURLStrings:)``.
+        /// Before the identity loads — sync off since launch — a row learned from a peer is
         /// told apart by the file list: a local capture stores its own paths,
         /// and a row made from a peer's offer never has any.
-        private func isForeign(_ record: ClipRecord) -> Bool {
+        ///
+        /// - Parameter record: the stored row.
+        /// - Returns: true when its file references must not be trusted.
+        func isForeign(_ record: ClipRecord) -> Bool {
             guard let origin = record.originDeviceID else { return false }
-            if let localDeviceID { return origin != localDeviceID.hex }
+            if let localDeviceID {
+                return origin != localDeviceID.hex
+                    || ForeignFileGuard.mayBeLearned(
+                        pinnedBy: record.pinnedBy, fileURLStrings: record.fileURLStrings)
+            }
             return record.fileURLStrings == nil
         }
     }

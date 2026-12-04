@@ -164,24 +164,22 @@ final class AppCoordinator {
                 guard !Task.isCancelled, let self else { return }
                 reportCapture(decision)
                 let isFile = decision.item?.kind.isFileSystemEntry == true
-                let fileChangeCount = await currentFileChangeCount(for: decision.item)
-                if fileChangeCount != nil { sync.noteUnrecordedCopy(decision.item?.contentHash) }
+                let fileChangeCount = isFile ? await currentFileChangeCount(for: decision.item) : nil
+                let observedItem = isFile && fileChangeCount == nil ? nil : decision.item
+                let deferredCopy = observedItem.map { sync.observeDeferredCopy($0.contentHash) }
                 await fileCapture.process(
                     decision,
                     fileLimit: preferences.maximumFileSyncBytes,
                     capture: { await store.capture($0) },
                     offer: { [weak self] item in
-                        guard let self,
+                        guard let self, let deferredCopy,
                             !item.kind.isFileSystemEntry
                                 || NSPasteboard.general.changeCount == fileChangeCount
                         else { return }
-                        guard store.mayOfferLivePush(forContentHash: item.contentHash) else {
-                            return sync.noteUnrecordedCopy(item.contentHash)
-                        }
-                        sync.offerLivePush(item)
+                        sync.offerLivePush(item, deferredCopy: deferredCopy)
                     },
                     unrecorded: { [weak self] hash in
-                        if !isFile { self?.sync.noteUnrecordedCopy(hash) }
+                        if decision.isRefusedCopy { self?.sync.noteUnrecordedCopy(hash) }
                     })
             }
         }
@@ -232,18 +230,15 @@ final class AppCoordinator {
 
         let target = pasteTarget
         let shouldPaste = preferences.pasteAutomatically
-        // The system prompt already offers to open Settings, so Skrepka's own
-        // notice would just stack a second dialog on top of it.
         let didPrompt = shouldPaste && requestAccessibilityIfNeeded()
         let foreignRow = foreignFileRow(for: item, contents: contents, style: style)
+        let pasteable = pasteableContents(for: item, contents: contents)
         Task { [pasteService, watcher, fileCache] in
-            // Before the pause: a synced file row writes its files first.
             let fileItems = await Self.fileItems(for: foreignRow, cache: fileCache)
-            // Skrepka is about to own the pasteboard; do not re-record our own write.
             await watcher.pause()
             let outcome = await pasteService.deliver(
                 PasteService.Request(
-                    contents: contents,
+                    contents: pasteable,
                     fileItems: fileItems,
                     plainText: item.text,
                     style: style,

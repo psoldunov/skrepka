@@ -107,6 +107,39 @@ extension HistoryStoringTests {
         )
     }
 
+    /// Exercises Delete and Clear against an item learned from a fast peer.
+    @Test("Local deletions cover the peer version", arguments: HistoryStoreEngine.all, [false, true])
+    func deletionCoversFastPeerVersion(engine: HistoryStoreEngine, clear: Bool) async throws {
+        let store = try await Self.makeStore(engine)
+        let meta = EngineFixtures.meta("fast", at: Date().addingTimeInterval(120))
+        try await store.applyRemote([.insert(meta)])
+        let id = try #require(try await store.summaries().first?.id)
+
+        if clear {
+            await store.clear(keepingPinned: false)
+        } else {
+            await store.delete(id)
+        }
+
+        let tombstone = try #require(try await store.tombstones(since: nil).first)
+        #expect(tombstone.deletedAt >= meta.createdAt)
+    }
+
+    /// Simulates plans and fetches that started before the user deleted an item.
+    @Test("Delayed peer metadata and bytes cannot restore deleted content", arguments: HistoryStoreEngine.all)
+    func delayedPeerDataDoesNotRestoreDeletedItem(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let meta = EngineFixtures.meta("deleted", at: Date().addingTimeInterval(-1))
+        try await store.applyRemote([.insert(meta)])
+        let id = try #require(try await store.summaries().first?.id)
+        await store.delete(id)
+
+        try await store.applyRemote([.insert(meta)])
+        #expect(try await store.summaries().isEmpty)
+        #expect(try await !store.capture(meta, payloads: [EngineFixtures.plainTextKey: Data("deleted".utf8)]))
+        #expect(try await store.summaries().isEmpty)
+    }
+
     // MARK: - Pruning
 
     @Test("An expired tombstone is pruned and a live one is left", arguments: HistoryStoreEngine.all)

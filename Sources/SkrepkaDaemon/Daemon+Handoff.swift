@@ -95,8 +95,17 @@ extension Daemon {
     /// next local copy of the same content for nothing. Every check runs after
     /// the last suspension, so nothing can change between them and the write.
     ///
-    /// - Parameter requiringClipboard: false only in tests, which have no
-    ///   session and still want to see what would be written.
+    /// A push is always written as another device's row, whatever origin it
+    /// claims: the claim is the sender's, and believing it would write the
+    /// sender's file paths here.
+    ///
+    /// - Parameters:
+    ///   - meta: the pushed row's metadata.
+    ///   - payloads: the bytes pushed with it.
+    ///   - generation: the sync generation the push arrived under.
+    ///   - requiringClipboard: false only in tests, which have no session and
+    ///     still want to see what would be written.
+    /// - Returns: the targets, or nil when nothing should be written.
     func handoffTargets(
         _ meta: SyncClipMeta,
         payloads: [RepresentationKey: Data],
@@ -109,7 +118,7 @@ extension Daemon {
             fileURLs: [],
             preview: meta.preview,
             contentHash: meta.contentHash,
-            isForeign: runtime.map { meta.originDeviceID != $0.deviceID } ?? true
+            isForeign: true
         )
         let targets = await clipboardWrite(for: source).targets
         guard isSyncCurrent(generation), !targets.isEmpty,

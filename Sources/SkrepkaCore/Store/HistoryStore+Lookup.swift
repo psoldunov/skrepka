@@ -5,6 +5,21 @@
     import os
 
     extension HistoryStore {
+        /// The persisted version to announce, or nil if either copy is concealed or the row is gone.
+        public func livePushCreatedAt(for item: ClipItem) -> Date? {
+            guard !item.isConcealed else { return nil }
+            do {
+                guard let row = try recordMatching(contentHash: item.contentHash), !row.isConcealed else {
+                    return nil
+                }
+                return row.createdAt
+            } catch {
+                SkrepkaLog.store.error(
+                    "Failed to check whether a clip can be pushed: \(error.localizedDescription)")
+                return nil
+            }
+        }
+
         /// The entry a content hash names, or nil when there is none.
         ///
         /// For a transfer, which knows its item only by the hash it has on

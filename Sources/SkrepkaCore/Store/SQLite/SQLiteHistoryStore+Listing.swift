@@ -50,6 +50,9 @@
             /// what tells a bundle still to come from one over this device's
             /// file-size limit. Nil for a row with no bundle.
             public let fileBundleBytes: Int?
+            /// ``ForeignFileGuard/mayBeLearned(pinnedBy:fileURLStrings:)``
+            /// for the stored row.
+            public let mayBeLearned: Bool
 
             public init(
                 summary: ClipSummary,
@@ -57,7 +60,8 @@
                 representationTypes: [String],
                 localRepresentationTypes: [String],
                 originDeviceID: String? = nil,
-                fileBundleBytes: Int? = nil
+                fileBundleBytes: Int? = nil,
+                mayBeLearned: Bool = false
             ) {
                 self.summary = summary
                 self.contentHash = contentHash
@@ -65,6 +69,7 @@
                 self.localRepresentationTypes = localRepresentationTypes
                 self.originDeviceID = originDeviceID
                 self.fileBundleBytes = fileBundleBytes
+                self.mayBeLearned = mayBeLearned
             }
         }
 
@@ -89,6 +94,10 @@
             let origins = Dictionary(
                 rows.compactMap { row in row.originDeviceID.map { (row.id, $0) } }
             ) { first, _ in first }
+            let learned = Set(
+                rows.filter {
+                    ForeignFileGuard.mayBeLearned(pinnedBy: $0.pinnedBy, fileURLStrings: $0.fileURLStrings)
+                }.map(\.id))
             let ordered = ClipProjection(ordered: rows.map(SQLiteClipMapping.summary(from:))).items
             return ordered.map { summary in
                 ClipListing(
@@ -102,7 +111,8 @@
                     representationTypes: (indexes[summary.id]?.keys).map { $0.sorted() } ?? [],
                     localRepresentationTypes: localTypes[summary.id] ?? [],
                     originDeviceID: origins[summary.id],
-                    fileBundleBytes: indexes[summary.id]?[FileBundle.storageType]
+                    fileBundleBytes: indexes[summary.id]?[FileBundle.storageType],
+                    mayBeLearned: learned.contains(summary.id)
                 )
             }
         }

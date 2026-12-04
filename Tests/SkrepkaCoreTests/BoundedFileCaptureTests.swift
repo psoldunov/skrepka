@@ -148,14 +148,14 @@ struct BoundedFileCaptureTests {
                 payload: plain.payload,
                 isConcealed: true
             )
-            #expect(!store.mayOfferLivePush(forContentHash: plain.contentHash))
+            #expect(store.livePushCreatedAt(for: plain) == nil)
             #expect(await store.capture(concealed))
             #expect(await store.capture(plain))
-            #expect(!store.mayOfferLivePush(forContentHash: plain.contentHash))
+            #expect(store.livePushCreatedAt(for: plain) == nil)
 
             let ordinary = item(.text, "ordinary text")
             #expect(await store.capture(ordinary))
-            #expect(store.mayOfferLivePush(forContentHash: ordinary.contentHash))
+            #expect(store.livePushCreatedAt(for: ordinary) != nil)
         }
     #endif
 
