@@ -9,8 +9,19 @@ import CGtk4
 // would have given it. On GNOME Wayland those are no-ops and the window is a
 // best-effort plain toplevel.
 extension PaletteWindow {
+    /// Lays the panel out in the plain window and connects its signals.
+    ///
+    /// A window manager's close — Alt+F4 — hides it, as Escape does. GTK's
+    /// default handler would destroy the window and every widget in it while
+    /// the picker, which is opened again and again, still points at them.
+    /// `gtk_window_destroy` emits no close request, so teardown can still
+    /// destroy it.
     func buildPlainWindow() {
         gtk_window_set_child(window, panel.root)
+        GtkSignal.onCloseRequest(UnsafeMutableRawPointer(window)) { [weak self] in
+            self?.close()
+            return true
+        }
         GtkSignal.connect(UnsafeMutableRawPointer(windowWidget), "realize") { [weak self] in
             guard let surface = self?.surface() else { return }
             skrepka_x11_mark_utility(surface)
