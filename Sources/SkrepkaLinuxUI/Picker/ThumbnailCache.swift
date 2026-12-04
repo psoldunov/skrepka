@@ -52,12 +52,14 @@ final class ThumbnailCache {
         store.take(hash)
     }
 
-    /// The pictures `document`'s tile draws that have arrived, front first.
+    /// The pictures `document`'s tile can draw now, front first.
     ///
     /// - Parameter document: The row's entry.
-    /// - Returns: The cached textures, missing ones left out.
+    /// - Returns: The cached textures of the unbroken run from the front layer;
+    ///   see ``PickerTile/frontRun(_:)``.
     func textures(for document: ClipDocument) -> [OpaquePointer] {
-        PickerTile(document).targets(hash: document.contentHash).compactMap { texture(for: $0.key) }
+        PickerTile.frontRun(
+            PickerTile(document).targets(hash: document.contentHash).map { texture(for: $0.key) })
     }
 
     func contains(_ hash: String) -> Bool {
