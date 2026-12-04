@@ -58,9 +58,12 @@ package enum PrivacyMarkers {
         kdePasswordManagerHint,
     ]
 
+    /// The standard pasteboard type for content that should stay concealed.
+    package static let concealedType = "org.nspasteboard.ConcealedType"
+
     /// Content that may be stored but must be masked in the UI.
     static let concealed: Set<String> = [
-        "org.nspasteboard.ConcealedType",
+        concealedType,
         "com.agilebits.onepassword",
     ]
 

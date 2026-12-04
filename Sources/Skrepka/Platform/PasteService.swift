@@ -32,6 +32,8 @@ struct PasteService {
     /// - `fileItems` replaces `contents` for a file row another device
     ///   recorded: one dictionary per pasteboard item, from
     ///   ``ForeignFilePasteboard``. Nil writes `contents` as held.
+    /// - `isConcealed` marks the write as sensitive again and keeps it out of
+    ///   Universal Clipboard.
     struct Request {
         let contents: ClipContents
         let fileItems: [[String: Data]]?
@@ -41,10 +43,20 @@ struct PasteService {
         let target: NSRunningApplication?
         let shouldPaste: Bool
         let staysOnThisMac: Bool
+        var isConcealed = false
     }
 
+    /// Writes the request to the pasteboard and, when asked and still safe,
+    /// sends ⌘V to its target.
+    ///
+    /// A cancelled sleep is ignored: ``PasteTargetCheck`` runs after it either way.
+    ///
+    /// - Parameter request: what to write and where to paste it.
+    /// - Returns: whether it was pasted, or only copied and why.
     func deliver(_ request: Request) async -> Outcome {
-        write(request)
+        guard let writtenChangeCount = write(request) else {
+            return .copiedOnly(reason: "Could not put the entry on the clipboard.")
+        }
 
         guard request.shouldPaste else { return .copiedOnly(reason: nil) }
         guard AccessibilityPermission.isTrusted else {
@@ -57,46 +69,88 @@ struct PasteService {
         target.activate(from: .current, options: [])
         try? await Task.sleep(for: Self.activationDelay)
 
-        guard postCommandV() else {
+        guard let keystroke = makeCommandV() else {
             return .copiedOnly(reason: "Could not send the paste keystroke.")
         }
+        let currentChangeCount = NSPasteboard.general.changeCount
+        let skipReason = PasteTargetCheck.skipReason(
+            isTargetFrontmost: NSWorkspace.shared.frontmostApplication == target,
+            writtenChangeCount: writtenChangeCount,
+            currentChangeCount: currentChangeCount
+        )
+        if let skipReason { return .copiedOnly(reason: skipReason) }
+
+        // `.cgSessionEventTap` rather than the HID tap: session-level posts land
+        // in the active login session and are less likely to be reordered
+        // against the activation that just happened.
+        keystroke.down.post(tap: .cgSessionEventTap)
+        keystroke.up.post(tap: .cgSessionEventTap)
         return .pasted
     }
 
     // MARK: - Pasteboard
 
-    private func write(_ request: Request) {
+    /// Replaces the general pasteboard's contents with the request's.
+    ///
+    /// - Parameter request: the content and how to mark it.
+    /// - Returns: the change count of the contents written, or nil when the
+    ///   pasteboard refused them. The count is the one the clear returned:
+    ///   `writeObjects` keeps it, and reading it afterwards could pick up
+    ///   another app's write.
+    private func write(_ request: Request) -> Int? {
+        let changeCount: Int
+        let pasteboard = NSPasteboard.general
+        if request.staysOnThisMac || request.isConcealed {
+            // `NSPasteboardContentsCurrentHostOnly`: "the pasteboard contents
+            // should not be available to other devices" (`NSPasteboard.h`).
+            // Clears the pasteboard as `clearContents()` does.
+            changeCount = pasteboard.prepareForNewContents(with: .currentHostOnly)
+        } else {
+            changeCount = pasteboard.clearContents()
+        }
+
+        let items = Self.pasteboardItems(for: request)
+        if let head = items.first {
+            Self.markSource(of: head, as: request.sourceBundleID)
+            if request.isConcealed,
+                !head.setData(Data(), forType: NSPasteboard.PasteboardType(PrivacyMarkers.concealedType))
+            {
+                SkrepkaLog.paste.error("Could not mark the pasteboard entry as concealed.")
+                return nil
+            }
+        }
+        guard pasteboard.writeObjects(items) else {
+            SkrepkaLog.paste.error("The pasteboard refused the entry.")
+            return nil
+        }
+        return changeCount
+    }
+
+    /// The items one request writes, the one carrying the markers first.
+    ///
+    /// - Parameter request: the content and the paste style.
+    /// - Returns: the foreign file items, or the payload followed by one item
+    ///   per further file.
+    private static func pasteboardItems(for request: Request) -> [NSPasteboardItem] {
         let isPlainText = request.style == .plainText
+        // Pasting as plain text is a request for the names, not the files.
+        if !isPlainText, let fileItems = request.fileItems, !fileItems.isEmpty {
+            return fileItems.map(pasteboardItem)
+        }
         // `forClipboard`: a local file row also stores its files' contents, up
         // to 32 MB under a private type no app reads, for sync to send.
         let effective =
             isPlainText
             ? request.contents.payload.plainTextOnly(request.plainText)
             : request.contents.payload.forClipboard
-        let pasteboard = NSPasteboard.general
-        if request.staysOnThisMac {
-            // `NSPasteboardContentsCurrentHostOnly`: "the pasteboard contents
-            // should not be available to other devices" (`NSPasteboard.h`).
-            // Clears the pasteboard as `clearContents()` does.
-            pasteboard.prepareForNewContents(with: .currentHostOnly)
-        } else {
-            pasteboard.clearContents()
-        }
-
-        // Pasting as plain text is a request for the names, not the files.
-        if !isPlainText, let fileItems = request.fileItems, let first = fileItems.first {
-            let head = Self.pasteboardItem(first)
-            Self.markSource(of: head, as: request.sourceBundleID)
-            pasteboard.writeObjects([head] + fileItems.dropFirst().map(Self.pasteboardItem))
-            return
-        }
-
-        let item = Self.pasteboardItem(effective.representations)
-        Self.markSource(of: item, as: request.sourceBundleID)
         let others = isPlainText ? [] : request.contents.additionalFileURLs
-        pasteboard.writeObjects([item] + others.map(Self.pasteboardItem(forFileAt:)))
+        return [pasteboardItem(effective.representations)] + others.map(pasteboardItem(forFileAt:))
     }
 
+    /// One item holding every representation.
+    ///
+    /// - Parameter representations: data keyed by pasteboard type.
+    /// - Returns: the item.
     private static func pasteboardItem(_ representations: [String: Data]) -> NSPasteboardItem {
         let item = NSPasteboardItem()
         for (type, data) in representations {
@@ -130,13 +184,13 @@ struct PasteService {
 
     // MARK: - Synthetic keystroke
 
-    /// `.cgSessionEventTap` rather than the HID tap: session-level posts land in
-    /// the active login session and are less likely to be reordered against the
-    /// activation that just happened.
-    private func postCommandV() -> Bool {
+    /// Builds the ⌘V press and release without posting them.
+    ///
+    /// - Returns: the two events, or nil when they could not be created.
+    private func makeCommandV() -> (down: CGEvent, up: CGEvent)? {
         guard let source = CGEventSource(stateID: .combinedSessionState) else {
             SkrepkaLog.paste.error("Could not create a CGEventSource.")
-            return false
+            return nil
         }
         guard
             let keyDown = CGEvent(
@@ -151,13 +205,11 @@ struct PasteService {
             )
         else {
             SkrepkaLog.paste.error("Could not create the paste key events.")
-            return false
+            return nil
         }
 
         keyDown.flags = .maskCommand
         keyUp.flags = .maskCommand
-        keyDown.post(tap: .cgSessionEventTap)
-        keyUp.post(tap: .cgSessionEventTap)
-        return true
+        return (keyDown, keyUp)
     }
 }

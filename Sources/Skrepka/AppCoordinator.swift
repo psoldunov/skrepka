@@ -215,6 +215,7 @@ final class AppCoordinator {
         return frontmost
     }
 
+    /// Copies the picked entry and pastes it into ``pasteTarget`` in `style`.
     private func choose(_ item: ClipSummary, style: PasteStyle) {
         panelController.dismiss()
 
@@ -244,7 +245,8 @@ final class AppCoordinator {
                     target: target,
                     shouldPaste: shouldPaste,
                     // The user's own pick: it reaches their other devices.
-                    staysOnThisMac: false
+                    staysOnThisMac: false,
+                    isConcealed: item.isConcealed
                 )
             )
             await watcher.resume()
