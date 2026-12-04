@@ -250,7 +250,7 @@ extension XClipboardSession {
         abandonRead()
 
         let concealed = LinuxRepresentationMap.isConcealed(
-            hint: payloads[PrivacyMarkers.kdePasswordManagerHint]
+            offeredTargets: advertisedNames, payloads: payloads
         )
 
         publish(

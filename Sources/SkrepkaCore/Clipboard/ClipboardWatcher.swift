@@ -88,11 +88,12 @@ public actor ClipboardWatcher {
 
     /// Push mode: one look per notification, and nothing on a timer.
     private func notificationLoop(_ notifications: AsyncStream<Void>) -> Task<Void, Never> {
-        Task { [weak self] in
+        Task { [weak self, continuation] in
             for await _ in notifications {
                 guard !Task.isCancelled else { return }
                 await self?.checkForChange()
             }
+            continuation?.finish()
         }
     }
 

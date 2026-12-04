@@ -91,4 +91,8 @@ actor FakeClipboardSource: ClipboardSource {
         notifier?.yield()
     }
 
+    /// Ends the same notification stream a disconnected backend would close.
+    func finishNotifications() {
+        notifier?.finish()
+    }
 }

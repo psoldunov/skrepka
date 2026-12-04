@@ -7,45 +7,33 @@ import SkrepkaCore
 #endif
 
 extension XClipboardSession {
-    /// Connects, runs until told to stop, and tears everything down.
+    /// Runs the clipboard session and reports connection failures before ending notifications.
+    /// A protocol error such as a requestor window disappearing can be handled
+    /// by the selection state machines, so the global protocol handler returns.
+    ///
+    /// - Parameters:
+    ///   - commands: The source of pending selection and stop commands.
+    ///   - wakeup: The pipe signalled when a command arrives.
     func run(commands: CommandQueue<Command>, wakeup: WakePipe) {
-        // Xlib's default error handler calls `exit()`. A requestor window
-        // disappearing mid-transfer is ordinary rather than exceptional, and
-        // the default handler turns that into the death of the whole daemon.
-        //
-        // Process-global, like the SIGPIPE disposition the Wayland loop sets,
-        // and for the same reason: Xlib offers no per-connection alternative.
-        //
-        // Returning without recording anything is not swallowing the error: an
-        // X protocol error has no per-request return value, this handler *is*
-        // the error channel, and every failure it can report — a dead requestor,
-        // a refused property — is already a state the read and write machines
-        // handle by giving up on that one transfer. What is deliberately not
-        // done is ICCCM §2.5's `BadAlloc` confirmation after each
-        // `XChangeProperty`, which would need a mutable global to carry the
-        // flag back; `xclip` documents skipping it for the same reason.
         XSetErrorHandler { _, _ in 0 }
+        _ = Self.installIOErrorHandler
 
-        guard connect() else {
+        defer {
+            teardown()
             state.update {
                 $0.isRunning = false
-                $0.failure = failure
+                $0.failure = connectionLost ? "The X server disconnected." : failure
             }
-            teardown()
-            return
+            notify.finish()
         }
+
+        guard connect(), !connectionLost else { return }
         state.update {
             $0.isRunning = true
             $0.failure = nil
         }
 
         loop(commands: commands, wakeup: wakeup)
-
-        teardown()
-        state.update {
-            $0.isRunning = false
-            $0.failure = failure
-        }
     }
 
     /// Opens the display, claims a window, subscribes to selection changes and
@@ -57,16 +45,24 @@ extension XClipboardSession {
         guard let display = openDisplay(), selectXFixesExtension(on: display) else { return false }
         guard let atoms = makeSelectionWindow(on: display) else { return false }
         subscribeToSelectionChanges(on: display, atoms: atoms)
+        guard !connectionLost else { return false }
         readInitialSelection(on: display, atoms: atoms)
         return true
     }
 
+    /// Opens the configured display and records I/O errors on this session.
     private func openDisplay() -> OpaquePointer? {
         guard let display = XOpenDisplay(displayName) else {
             failure = "No X11 display could be opened."
             return nil
         }
         self.display = display
+        XSetIOErrorExitHandler(
+            display,
+            { _, context in
+                guard let context else { return }
+                Unmanaged<XClipboardSession>.fromOpaque(context).takeUnretainedValue().connectionLost = true
+            }, Unmanaged.passUnretained(self).toOpaque())
         return display
     }
 
@@ -84,8 +80,13 @@ extension XClipboardSession {
     /// An unmapped 1×1 window on the root. It is never drawn; it exists to own
     /// the selection, to carry the properties replies land on, and to be the
     /// window XFIXES reports changes to.
+    ///
+    /// Selects property changes before any transfer, so a fast INCR owner
+    /// cannot write its first chunk before this client starts listening.
+    /// Returns the selection atoms for this display, or nil on failure.
     private func makeSelectionWindow(on display: OpaquePointer) -> XAtoms? {
         let atoms = XAtoms(display: display)
+        guard !connectionLost else { return nil }
         self.atoms = atoms
 
         window = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0)
@@ -93,12 +94,12 @@ extension XClipboardSession {
             failure = "The X server refused Skrepka a window."
             return nil
         }
-        // Selected once, here, rather than when an INCR transfer starts: the
-        // owner may begin appending the moment we delete the INCR property, and
-        // selecting after that races the first chunk.
         XSelectInput(display, window, PropertyChangeMask)
 
-        seedServerTime()
+        guard seedServerTime() else {
+            failure = "The X server did not provide a clipboard timestamp."
+            return nil
+        }
         return atoms
     }
 
@@ -126,7 +127,7 @@ extension XClipboardSession {
         }
     }
 
-    /// Reads a valid server timestamp off a `PropertyNotify` we provoke.
+    /// Reads a server timestamp from a provoked event and reports whether it arrived.
     ///
     /// ICCCM forbids `CurrentTime` in `ConvertSelection` and wants a real one
     /// for `SetSelectionOwner`. A zero-length append to a property of our own
@@ -134,73 +135,80 @@ extension XClipboardSession {
     /// is the standard way to obtain one without waiting for the user to do
     /// something. Safe to block on here and nowhere else: it runs at connect,
     /// before any transfer exists whose `PropertyNotify` this could swallow.
-    private func seedServerTime() {
-        guard let display, let atoms else { return }
+    private func seedServerTime() -> Bool {
+        guard let display, let atoms else { return false }
         XChangeProperty(display, window, atoms.timeProperty, XA_STRING, 8, PropModeAppend, nil, 0)
         var event = XEvent()
-        XWindowEvent(display, window, PropertyChangeMask, &event)
+        XSync(display, 0)
+        guard !connectionLost, XCheckWindowEvent(display, window, PropertyChangeMask, &event) != 0 else {
+            return false
+        }
         note(time: event.xproperty.time)
         XDeleteProperty(display, window, atoms.timeProperty)
+        return !connectionLost
     }
 
-    /// The event loop.
+    /// Runs commands and drains queued X events before polling.
     ///
-    /// Never blocks in `XNextEvent`, because Xlib publishes no way to interrupt
-    /// one — the manual documents no wakeup call, and a thread parked there
-    /// could not be told to stop. Instead the queue is drained with
-    /// `XEventsQueued(QueuedAlready)`, which the manual guarantees "never
-    /// performs a system call", and only then does the thread block in `poll`
-    /// on the connection and the wakeup pipe.
+    /// `XNextEvent` can block, so call it only with an event already queued.
+    /// Both command processing and event dispatch can enqueue X requests,
+    /// so both flush before waiting on the display fd and the wakeup pipe.
     ///
-    /// Draining first is load-bearing rather than tidy: Xlib reads whole
-    /// buffers off the socket, so events routinely sit in the client-side queue
-    /// while the descriptor reports nothing to read. A loop that polled first
-    /// would sleep with a full queue.
+    /// - Parameters:
+    ///   - commands: The queue drained before each wait.
+    ///   - wakeup: The pipe that wakes a blocked wait when a command arrives.
     private func loop(commands: CommandQueue<Command>, wakeup: WakePipe) {
         guard let display else { return }
-        // `ConnectionNumber` is a function-like macro, which Swift does not
-        // import. `XConnectionNumber` is the function form of the same thing,
-        // and the Xlib manual defines it as the file descriptor of the
-        // connection on a POSIX-conformant system.
         let connection = XConnectionNumber(display)
 
-        while !shouldStop {
+        while !shouldStop, !connectionLost {
             process(commands: commands.drain())
-            guard !shouldStop else { break }
+            guard !shouldStop, !connectionLost else { break }
 
             XFlush(display)
-            while XEventsQueued(display, QueuedAlready) > 0 {
+            while !connectionLost, XEventsQueued(display, QueuedAlready) > 0 {
                 var event = XEvent()
                 XNextEvent(display, &event)
                 dispatch(event)
             }
-            // Draining may have produced requests of its own — a conversion,
-            // a reply, an INCR chunk — and none of them reaches the server
-            // until the connection is flushed.
+            guard !connectionLost else { break }
             XFlush(display)
-            guard !shouldStop else { break }
-
-            var descriptors = [
-                pollfd(fd: connection, events: Int16(POLLIN), revents: 0),
-                pollfd(fd: wakeup.readEnd, events: Int16(POLLIN), revents: 0),
-            ]
-            let timeout: Int32 =
-                (phase == .idle && incomingTransfers.isEmpty) ? -1 : 100
-            let ready = poll(&descriptors, nfds_t(descriptors.count), timeout)
-            if ready < 0 && errno != EINTR {
-                failure = "The X11 connection failed: \(String(cString: strerror(errno)))."
+            guard !connectionLost, waitForEvents(display, connection: connection, wakeup: wakeup) else {
                 break
-            }
-            if descriptors[1].revents & Int16(POLLIN) != 0 { wakeup.drain() }
-            if descriptors[0].revents & Int16(POLLIN) != 0 {
-                // Moves whatever arrived from the socket into the client-side
-                // queue; the drain at the top of the next pass dispatches it.
-                _ = XEventsQueued(display, QueuedAfterReading)
             }
 
             expireOverdueRead()
             expireOverdueSends()
         }
+    }
+
+    /// Waits on the server and command pipe, queuing events or recording a
+    /// connection failure. Returns false when the loop should end.
+    ///
+    /// - Parameters:
+    ///   - display: Display that receives any queued X events.
+    ///   - connection: The display's socket descriptor.
+    ///   - wakeup: The command pipe monitored alongside the socket.
+    private func waitForEvents(_ display: OpaquePointer, connection: Int32, wakeup: WakePipe) -> Bool {
+        var descriptors = [
+            pollfd(fd: connection, events: Int16(POLLIN), revents: 0),
+            pollfd(fd: wakeup.readEnd, events: Int16(POLLIN), revents: 0),
+        ]
+        let timeout: Int32 = (phase == .idle && incomingTransfers.isEmpty) ? -1 : 100
+        if poll(&descriptors, nfds_t(descriptors.count), timeout) < 0 {
+            if errno == EINTR { return true }
+            failure = "The X11 connection failed: \(String(cString: strerror(errno)))."
+            return false
+        }
+        if descriptors[0].revents & Int16(POLLHUP | POLLERR | POLLNVAL) != 0 {
+            connectionLost = true
+            return false
+        }
+        if descriptors[1].revents & Int16(POLLIN) != 0 { wakeup.drain() }
+        if descriptors[0].revents & Int16(POLLIN) != 0 {
+            _ = XEventsQueued(display, QueuedAfterReading)
+        }
+        return !connectionLost
     }
 
     private func dispatch(_ event: XEvent) {
@@ -258,8 +266,10 @@ extension XClipboardSession {
         beginRead(at: notification.timestamp)
     }
 
+    /// Runs queued commands until the display is lost or the batch is exhausted.
     private func process(commands: [Command]) {
         for command in commands {
+            guard !connectionLost else { break }
             switch command {
             case .stop: shouldStop = true
             case .setSelection(let payload, let write): takeSelection(payload, as: write)
@@ -267,17 +277,19 @@ extension XClipboardSession {
         }
     }
 
+    /// Releases the capture state and closes the display on its owning thread.
     private func teardown() {
         abandonRead()
-        cancelIncrementalSends()
         guard let display else { return }
-        if let atoms, ownedSince != 0 {
-            XSetSelectionOwner(display, atoms.clipboard, X11.none, lastServerTime)
+        if !connectionLost {
+            cancelIncrementalSends()
+            if let atoms, ownedSince != 0 {
+                XSetSelectionOwner(display, atoms.clipboard, X11.none, lastServerTime)
+            }
+            if window != 0 { XDestroyWindow(display, window) }
         }
-        if window != 0 { XDestroyWindow(display, window) }
         window = 0
         XCloseDisplay(display)
         self.display = nil
-        notify.finish()
     }
 }

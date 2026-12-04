@@ -134,15 +134,19 @@ public enum LinuxRepresentationMap {
         return declared
     }
 
-    /// Whether the KDE hint's bytes are the ones that mean "do not store".
+    /// Returns true if the selection must be concealed.
+    /// An offered KDE hint must be readable before the selection can be captured.
     ///
-    /// Compared against the literal payload rather than treated as a flag: a
-    /// hint of `public` is one Klipper stores normally, and rejecting on the
-    /// bare presence of the target would silently drop every clip a KDE
-    /// application labelled. Here rather than in either backend because both
-    /// need it and two spellings of one comparison is how they drift.
-    public static func isConcealed(hint: Data?) -> Bool {
-        guard let hint, let value = String(bytes: hint, encoding: .utf8) else { return false }
+    /// - Parameters:
+    ///   - offeredTargets: Targets advertised by the clipboard owner.
+    ///   - payloads: Complete transfers, keyed by target name.
+    static func isConcealed(offeredTargets: [String], payloads: [String: Data]) -> Bool {
+        let target = PrivacyMarkers.kdePasswordManagerHint
+        guard offeredTargets.contains(target) else { return false }
+        guard let hint = payloads[target], !hint.isEmpty, let value = String(bytes: hint, encoding: .utf8)
+        else {
+            return true
+        }
         return value.trimmingCharacters(in: .whitespacesAndNewlines)
             == PrivacyMarkers.kdePasswordManagerHintSecret
     }
