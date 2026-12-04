@@ -8,18 +8,21 @@ import AppKit
 /// can otherwise open behind whatever the user was doing.
 @MainActor
 enum UserAlert {
-    /// Explains why an entry was copied rather than pasted, and offers the one
-    /// action that fixes it.
+    /// Explains why an entry was not pasted, and offers Accessibility settings
+    /// only while that permission is missing.
+    ///
+    /// - Parameter reason: what went wrong, worded for the user.
     ///
     /// - Returns: true when the user asked to open Accessibility settings.
     static func confirmOpeningAccessibilitySettings(reason: String) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Copied, but not pasted"
+        alert.messageText = "Not pasted"
         alert.informativeText = reason
         alert.alertStyle = .informational
-        alert.addButton(withTitle: "Open Accessibility Settings")
+        let offersSettings = !AccessibilityPermission.isTrusted
+        if offersSettings { alert.addButton(withTitle: "Open Accessibility Settings") }
         alert.addButton(withTitle: "OK")
-        return run(alert)
+        return run(alert) && offersSettings
     }
 
     /// - Returns: true when the user confirmed the clear.

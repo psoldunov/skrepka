@@ -9,11 +9,9 @@
 /// `@Sendable async` closure and from the test at the same time, which is the
 /// shape of the race it exists to reproduce.
 ///
-/// Every entrant is tracked rather than only the first. ``ClipboardWatcher/start()``
-/// launches a polling loop that takes its own look, and whether that look reaches
-/// the gate before the test's does is a scheduling detail no assertion here should
-/// depend on — so ``open()`` releases all of them and ``enter()`` returns straight
-/// away for anything arriving afterwards.
+/// Tests using it build their source with `pushes: true`: a polled watcher looks
+/// at the frontmost app on every beat, and a look the test did not start would
+/// reach the gate in its place.
 actor CheckGate {
     private var entered = 0
     private var firstEntry: CheckedContinuation<Void, Never>?

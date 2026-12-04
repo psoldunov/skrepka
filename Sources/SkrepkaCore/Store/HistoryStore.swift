@@ -75,6 +75,9 @@
         /// `HistoryStore+Capture.swift`, and an extension in another file cannot
         /// see a private member.
         let thumbnailRenderer: ThumbnailRenderer
+        /// File inspection can stall on a mounted volume. Keep that work off
+        /// the renderer used by inline images and payloads received from peers.
+        let fileCaptureRenderer = ThumbnailRenderer()
         var context: ModelContext { container.mainContext }
 
         /// - Parameter location: where the SQLite store lives, or nil for memory
@@ -243,6 +246,17 @@
             var descriptor = FetchDescriptor<ClipRecord>(predicate: #Predicate { $0.id == id })
             descriptor.fetchLimit = 1
             return try context.fetch(descriptor).first
+        }
+
+        /// Whether the exact stored row for this hash may be offered to peers.
+        public func mayOfferLivePush(forContentHash contentHash: String) -> Bool {
+            do {
+                return try recordMatching(contentHash: contentHash)?.isConcealed == false
+            } catch {
+                SkrepkaLog.store.error(
+                    "Failed to verify clipboard entry for live push: \(error.localizedDescription)")
+                return false
+            }
         }
 
         /// The lookup identity across machines. `applyRemote(_:)` runs it for every

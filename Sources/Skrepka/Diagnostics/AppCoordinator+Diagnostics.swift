@@ -1,4 +1,5 @@
 import SkrepkaCore
+import os
 
 /// The coordinator's health duties: what it reports about itself, and the
 /// first-run window that exists to get the one permission it cannot work
@@ -41,6 +42,18 @@ extension AppCoordinator {
         statusItem?.showProblem(
             gatherer.problem(health: captureHealth, preferences: preferences, storage: storage)
         )
+    }
+
+    /// Records a capture's health and logs any rejection at the appropriate level.
+    func reportCapture(_ decision: CaptureDecision) {
+        captureHealth.record(decision)
+        refreshHealth()
+        guard let message = decision.rejectionLogMessage else { return }
+        if decision.isNoteworthyRejection {
+            SkrepkaLog.clipboard.notice("\(message, privacy: .public)")
+        } else {
+            SkrepkaLog.clipboard.debug("\(message, privacy: .public)")
+        }
     }
 
     /// Provokes the system's pasteboard access alert, and records the answer.

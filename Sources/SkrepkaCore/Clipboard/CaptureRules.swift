@@ -41,6 +41,11 @@ public struct CaptureRules: Sendable {
         self.excludedBundleIDs = excludedBundleIDs
     }
 
+    /// Applies privacy and size rules to a snapshot, then returns the item or its rejection.
+    ///
+    /// Relayed files are identified before measuring size. The byte limit includes
+    /// the URL list retained alongside the payload and any plain-text URL added
+    /// when completing a link.
     public func decide(_ snapshot: PasteboardSnapshot) -> CaptureDecision {
         if PrivacyMarkers.isRejected(types: snapshot.declaredTypes) {
             return .rejectedPrivacyMarker
@@ -54,13 +59,13 @@ public struct CaptureRules: Sendable {
             return Self.emptyReason(declaredTypes: snapshot.declaredTypes)
         }
         let fileURLs = kind.isFileSystemEntry ? Self.fileURLs(in: snapshot, payload: payload) : []
-        // Ahead of the size check: a relay is not a copy made on this Mac at
-        // all, and calling a large one too large would log a notice for it.
         if UniversalClipboardRelay.holdsOnlyStagedFiles(fileURLs) {
             return .rejectedUniversalClipboardRelay
         }
-        guard payload.byteCount <= maximumItemBytes else {
-            return .rejectedTooLarge(byteCount: payload.byteCount)
+        let fileURLBytes = fileURLs.reduce(0) { $0 + $1.absoluteString.utf8.count }
+        let inputBytes = payload.byteCount + fileURLBytes
+        guard inputBytes <= maximumItemBytes else {
+            return .rejectedTooLarge(byteCount: inputBytes)
         }
 
         let text = Self.text(for: kind, payload: payload, fileURLs: fileURLs)
@@ -69,11 +74,9 @@ public struct CaptureRules: Sendable {
         }
         let stored = ClipPayload(
             representations: LinkPlainText.completing(payload.representations, kind: kind, text: text))
-        // Again, because a link may now hold its URL twice. The check above
-        // spares decoding a payload that is already too large; this one bounds
-        // what is kept, which a peer measures against the same limit.
-        guard stored.byteCount <= maximumItemBytes else {
-            return .rejectedTooLarge(byteCount: stored.byteCount)
+        let storedBytes = stored.byteCount + fileURLBytes
+        guard storedBytes <= maximumItemBytes else {
+            return .rejectedTooLarge(byteCount: storedBytes)
         }
 
         return .captured(
