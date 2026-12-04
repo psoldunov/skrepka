@@ -24,7 +24,10 @@
 
             do {
                 if let existing = try recordMatching(contentHash: item.contentHash) {
-                    existing.createdAt = item.createdAt
+                let tombstone = try tombstoneRecords(matching: [item.contentHash])[item.contentHash]
+                    .flatMap(TombstoneRecordMapping.tombstone(from:))
+                let createdAt = CaptureTimestamp.createdAt(item.createdAt, after: tombstone, now: Date())
+                    existing.createdAt = createdAt
                     existing.sourceBundleID = item.sourceBundleID ?? existing.sourceBundleID
                     existing.isConcealed = existing.isConcealed || item.isConcealed
                     backfillDetails(details, from: item, into: existing)
@@ -39,6 +42,7 @@
                     originDeviceID: localDeviceID?.hex
                 )
                 context.insert(record)
+                record.createdAt = createdAt
                 try context.save()
                 project(upserts: [record])
                 applyRetention()

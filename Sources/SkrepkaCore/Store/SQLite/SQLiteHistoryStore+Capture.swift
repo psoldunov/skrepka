@@ -20,6 +20,8 @@
         public func capture(_ item: ClipItem) -> Bool {
             do {
                 try database.transaction {
+                    let tombstone = try captureTombstone(contentHash: item.contentHash)
+                    let createdAt = CaptureTimestamp.createdAt(item.createdAt, after: tombstone, now: Date())
                     if let existing = try clipRow(contentHash: item.contentHash) {
                         try database.run(
                             """
@@ -27,7 +29,7 @@
                                 is_concealed = MAX(is_concealed, ?) WHERE id = ?
                             """,
                             [
-                                .value(item.createdAt),
+                                .value(createdAt),
                                 .value(item.sourceBundleID ?? existing.sourceBundleID),
                                 .value(item.isConcealed),
                                 .value(existing.id),
@@ -37,7 +39,8 @@
                         try relabelPicture(from: item, onto: existing)
                         return
                     }
-                    let row = SQLiteClipRow.make(from: item, originDeviceID: localDeviceID?.hex)
+                    let row = SQLiteClipRow.make(
+                        from: item, createdAt: createdAt, originDeviceID: localDeviceID?.hex)
                     try insert(row, representations: SQLiteRepresentationMapping.rows(from: item.payload))
                 }
                 try applyRetention()
@@ -46,6 +49,21 @@
                 SkrepkaLog.store.error("Failed to store clipboard entry: \(error.localizedDescription)")
                 return false
             }
+        }
+
+        /// Looks up the deletion of this copy by hash, ignoring malformed records.
+        private func captureTombstone(contentHash: String) throws -> Tombstone? {
+            var tombstone: Tombstone?
+            try database.query(
+                "SELECT deleted_at, device_id FROM tombstone WHERE content_hash = ?",
+                [.value(contentHash)]
+            ) { row in
+                guard let deletedAt = row.date(0),
+                    let deviceID = SQLiteClipMapping.deviceID(row.text(1))
+                else { return }
+                tombstone = Tombstone(contentHash: contentHash, deletedAt: deletedAt, deviceID: deviceID)
+            }
+            return tombstone
         }
 
         /// Relists the files a repeat copy proves the entry holds, and renames it
