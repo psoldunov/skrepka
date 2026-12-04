@@ -18,14 +18,16 @@ extension SyncCoordinator {
     /// refused rather than queued: stacking approval prompts is how a user is
     /// worn into confirming one without reading it, and the string on screen is
     /// worth nothing to a user who has stopped comparing it.
+    /// The listener generation keeps connections from expired windows from opening a sheet.
     func confirmPairing(
         _ proposal: PairingProposal,
-        direction: PendingPairing.Direction
+        direction: PendingPairing.Direction,
+        pairingGeneration: Int?
     ) async -> Bool {
-        // `isTearingDown` as well as the two slot guards: a connection accepted
-        // just before the switch went off would otherwise raise a sheet after
-        // sync has stopped, and an accepted one writes a pin.
         guard !isTearingDown, pendingPairing == nil, !isPairingInFlight else { return false }
+        if let pairingGeneration {
+            guard isAcceptingPairing, pairingGeneration == pairingWindowGeneration else { return false }
+        }
         let pending = PendingPairing(
             direction: direction,
             peerName: proposal.peer.deviceName,

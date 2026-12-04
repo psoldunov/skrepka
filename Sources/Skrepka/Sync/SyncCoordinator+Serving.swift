@@ -137,7 +137,7 @@ extension SyncCoordinator {
             let generation = pairingWindowGeneration
             pairingAcceptTask = Task { [weak self] in
                 while let connection = await server.nextConnection() {
-                    self?.serve(connection)
+                    self?.serve(connection, pairingGeneration: generation)
                 }
             }
             pairingExpiryTask = Task { [weak self] in
@@ -154,26 +154,20 @@ extension SyncCoordinator {
         }
     }
 
-    /// Shuts the listener and unadvertises `pair=`.
+    /// Refuses any pending incoming pairing, closes the listener and removes `pair=`.
     ///
-    /// Every caller is already inside queued work — ``performStop()``,
-    /// ``closePairingWindow(because:generation:)`` and
-    /// ``setAcceptingPairing(_:)`` — so there is no `async` wrapper that enqueues
-    /// on their behalf. There was, and it became unreachable the moment
-    /// `closePairingWindow` started queuing its own guard; leaving it would have
-    /// left an entry point whose only remaining use was to deadlock, since
-    /// awaiting it from inside the queue waits on the queue that is waiting on
-    /// it.
+    /// Call from the lifecycle queue so an old listener closes before a new one opens.
     func performStopPairingListener() async {
         pairingExpiryTask?.cancel()
         pairingExpiryTask = nil
         pairingAcceptTask?.cancel()
         pairingAcceptTask = nil
+        let wasAcceptingPairing = isAcceptingPairing
+        isAcceptingPairing = false
+        if pendingPairing?.direction == .incoming { answerPairing(false) }
         await pairingServer?.stop()
         pairingServer = nil
-        guard isAcceptingPairing else { return }
-        isAcceptingPairing = false
-        await republishAdvertisement()
+        if wasAcceptingPairing { await republishAdvertisement() }
     }
 
     /// Why the pairing window closed, for the line the user reads.
@@ -230,16 +224,10 @@ extension SyncCoordinator {
 
     /// Answers one accepted connection until the peer goes.
     ///
-    /// A task per connection, not awaited: ``SyncResponder/serve()`` runs for
-    /// the life of the connection, and awaiting it here would stop the accept
-    /// loop at the first peer.
+    /// Runs each connection in its own task so the accept loop stays available.
     ///
-    /// The responder is built with the live-push sink even on a
-    /// ``PinPolicy/pairing`` connection, which cannot carry one —
-    /// ``SyncConnection/receive()`` refuses every message outside the pairing
-    /// pair — so the branch is unreachable there rather than guarded here: one
-    /// construction site, and the rule stays in the transport enforcing it.
-    func serve(_ connection: SyncConnection) {
+    /// The pairing generation identifies the listener that accepted the connection.
+    func serve(_ connection: SyncConnection, pairingGeneration: Int? = nil) {
         guard let runtime else { return }
         let responder = SyncResponder(
             connection: connection,
@@ -247,7 +235,9 @@ extension SyncCoordinator {
             trust: runtime.trust,
             store: runtime.store,
             confirmPairing: { [weak self] proposal in
-                await self?.confirmPairing(proposal, direction: .incoming) ?? false
+                await self?.confirmPairing(
+                    proposal, direction: .incoming, pairingGeneration: pairingGeneration)
+                    ?? false
             },
             onLivePush: { [weak self] meta, inline in
                 await self?.receiveLivePush(meta, inline: inline)
