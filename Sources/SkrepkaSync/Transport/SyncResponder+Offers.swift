@@ -11,17 +11,62 @@ extension SyncResponder {
         peerFilter.limitingFiles(to: await fileSync.maximumBytes)
     }
 
+    /// Pages the history and deletions newer than the cursor in their store order.
     func answerIndexRequest(since cursor: Date?) async throws -> [SyncMessage] {
-        // Filtered before it is recorded: what is withheld may not be asked for.
         let items = await currentFilter().items(try await store.syncIndex(since: cursor))
+        let tombstones = try await store.tombstones(since: cursor)
+        let pages = try indexPages(items: items, tombstones: tombstones)
         recordOffer(items)
-        return [
-            .indexOffer(
-                items: items,
-                tombstones: try await store.tombstones(since: cursor),
-                isFinal: true
+        return pages
+    }
+
+    /// Packs entries from both lists into frames within the wire decoder's limits.
+    private func indexPages(items: [SyncClipMeta], tombstones: [Tombstone]) throws -> [SyncMessage] {
+        var items = items[...]
+        var tombstones = tombstones[...]
+        var pages: [SyncMessage] = []
+        repeat {
+            var budget = IndexPageBudget()
+            let itemPage = try budget.take(from: &items, encoding: SyncModelCoding.value)
+            let tombstonePage = try budget.take(from: &tombstones, encoding: SyncModelCoding.value)
+            guard !itemPage.isEmpty || !tombstonePage.isEmpty || (items.isEmpty && tombstones.isEmpty) else {
+                throw SyncProtocolError.indexEntryTooLarge
+            }
+            pages.append(
+                .indexOffer(
+                    items: itemPage, tombstones: tombstonePage, isFinal: items.isEmpty && tombstones.isEmpty)
             )
-        ]
+            guard pages.count < SyncLimits.maximumIndexPages || (items.isEmpty && tombstones.isEmpty) else {
+                throw SyncProtocolError.indexOfferTooLarge
+            }
+        } while !items.isEmpty || !tombstones.isEmpty
+        return pages
+    }
+
+    private struct IndexPageBudget {
+        /// Allow for the offer map, its keys, the array headers and the final flag.
+        private var bytes = SyncLimits.maximumFrameBodyBytes - 128
+        private var values = SyncLimits.maximumWireItemCount - 8
+
+        /// Removes and returns the ordered prefix that fits, charging the budget for its wire cost.
+        mutating func take<Entry>(
+            from remaining: inout ArraySlice<Entry>,
+            encoding: (Entry) -> CBORValue
+        ) throws -> [Entry] {
+            var end = remaining.startIndex
+            for entry in remaining {
+                let value = encoding(entry)
+                let valueCount = value.wireItemCount
+                let byteCount = try CBOREncoder.encode(value).count
+                guard byteCount <= bytes, valueCount <= values else { break }
+                bytes -= byteCount
+                values -= valueCount
+                end += 1
+            }
+            let page = Array(remaining[..<end])
+            remaining = remaining[end...]
+            return page
+        }
     }
 
     /// Remembers what this connection may go on to ask for the bytes of.

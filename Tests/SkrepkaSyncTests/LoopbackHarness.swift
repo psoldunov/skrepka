@@ -144,7 +144,9 @@ struct LoopbackHarness {
         onLivePush: @escaping LivePushSink = { _, _ in },
         onPushWithoutBytes: @escaping PushFetchRequest = { _, _ in },
         capabilities: [String] = [],
-        fileSync: FileSyncPolicy = FileSyncPolicy()
+        fileSync: FileSyncPolicy = FileSyncPolicy(),
+        store: FakeHistoryStore? = nil,
+        confirmPairing: @escaping PairingConfirmation = { _ in true }
     ) -> SyncResponder {
         SyncResponder(
             connection: connection,
@@ -154,8 +156,8 @@ struct LoopbackHarness {
                 localCertificate: serverIdentity
             ),
             trust: serverTrust,
-            store: serverStore,
-            confirmPairing: { _ in true },
+            store: store ?? serverStore,
+            confirmPairing: confirmPairing,
             onLivePush: onLivePush,
             onPushWithoutBytes: onPushWithoutBytes,
             fileSync: fileSync,
