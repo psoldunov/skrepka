@@ -15,8 +15,12 @@
         /// rule a picture copied here is judged by — ``ImageFileProbe`` — so a
         /// GIF previews whichever machine it was copied on. Dimensions a row
         /// already knows are kept. Caller owns the transaction.
-        func recordBundledPicture(of meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws {
-            guard meta.kind == ClipKind.file.rawValue || meta.kind == ClipKind.imageFile.rawValue,
+        func recordBundledPicture(
+            of meta: SyncClipMeta, held: SQLiteClipRow?, payloads: [RepresentationKey: Data]
+        ) throws {
+            guard (meta.fileCount ?? 0) <= 1,
+                (held?.fileURLStrings?.count ?? held?.fileCount ?? 0) <= 1,
+                meta.kind == ClipKind.file.rawValue || meta.kind == ClipKind.imageFile.rawValue,
                 let picture = ImageFileProbe.bundledPicture(in: RepresentationKeyMap.utiKeyed(payloads))
             else { return }
             let size = picture.header.displaySize

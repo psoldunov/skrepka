@@ -24,12 +24,93 @@ struct PictureFilePreviewTests {
     static let gif =
         Data(base64Encoded: "R0lGODlhAwACAPAAAP8AAAAAACH5BAAAAAAALAAAAAADAAIAAAIChF8AOw==") ?? Data()
 
+    /// Submits one file to the given daemon and reports whether it was accepted.
     static func submitCopy(of file: URL, to daemon: Daemon) async -> Bool {
-        await daemon.submit(
+        await submitCopy(of: [file], to: daemon)
+    }
+
+    /// Submits ordered file URLs as one copy and reports whether the daemon accepted it.
+    static func submitCopy(of files: [URL], to daemon: Daemon) async -> Bool {
+        let uriList = files.map(\.absoluteString).joined(separator: "\r\n")
+        return await daemon.submit(
             SubmitRequest(representations: [
-                "text/uri-list": Data(file.absoluteString.utf8).base64EncodedString()
+                "text/uri-list": Data(uriList.utf8).base64EncodedString()
             ])
         ).ok
+    }
+
+    /// Checks that a local layer reads the current file at its stored index, even with a held bundle.
+    @Test("local layers use the current on-disk bytes even with a bundle")
+    func layersReadCurrentLocalFiles() async throws {
+        let (daemon, directory) = try ForeignFileWriteTests.daemon()
+        let notes = directory.appending(path: "notes.txt")
+        let gif = directory.appending(path: "loop.gif")
+        try Data("notes".utf8).write(to: notes)
+        try Self.gif.write(to: gif)
+        #expect(await Self.submitCopy(of: [notes, gif], to: daemon))
+        try Self.png.write(to: gif)
+
+        let clip = try #require(await daemon.historyDocument(limit: 0).clips.first)
+        #expect(clip.representations.contains(FileBundle.canonicalKey))
+        let selector = ClipSelector.hash(clip.contentHash)
+        let first = await daemon.previewLayer(selector, index: 0, maxBytes: 0)
+        #expect(first.bytes == nil)
+        #expect(!first.detail.isEmpty)
+        let second = await daemon.previewLayer(selector, index: 1, maxBytes: 0)
+        #expect(second.contentHash == clip.contentHash)
+        #expect(second.mediaType == "image/png")
+        #expect(second.bytes == Self.png)
+        #expect(await daemon.previewLayer(selector, index: 2, maxBytes: 0).bytes == nil)
+        let limited = await daemon.previewLayer(selector, index: 1, maxBytes: 8)
+        #expect(limited.bytes == nil)
+        #expect(limited.detail == "too large to preview")
+        try FileManager.default.removeItem(at: gif)
+        #expect(await daemon.previewLayer(selector, index: 1, maxBytes: 0).bytes == nil)
+    }
+
+    /// Verifies on-disk layer lookup and the limit on how many files can be drawn.
+    @Test("local layers without a bundle use their own paths up to the stack limit")
+    func layersFromDisk() async throws {
+        let (daemon, directory) = try ForeignFileWriteTests.daemon()
+        #expect(await daemon.applySettings(SettingsPatch(maximumFileSyncBytes: 0)).ok)
+        let files = (0...FileSelection.maximumStackedIcons).map {
+            directory.appending(path: "picture-\($0).png")
+        }
+        for file in files { try Self.png.write(to: file) }
+        try Self.gif.write(to: files[1])
+        #expect(await Self.submitCopy(of: files, to: daemon))
+
+        let clip = try #require(await daemon.historyDocument(limit: 0).clips.first)
+        let selector = ClipSelector.hash(clip.contentHash)
+        #expect(await daemon.previewLayer(selector, index: 0, maxBytes: 0).bytes == Self.png)
+        #expect(await daemon.previewLayer(selector, index: 1, maxBytes: 0).bytes == Self.gif)
+        let outside = await daemon.previewLayer(
+            selector, index: UInt32(FileSelection.maximumStackedIcons), maxBytes: 0)
+        #expect(outside.bytes == nil)
+        #expect(!outside.detail.isEmpty)
+    }
+
+    /// Checks that a foreign selection takes its layers from the held bundle in bundle order.
+    @Test("foreign layers use the indexed bundle file and enforce the byte cap")
+    func layersFromForeignBundle() async throws {
+        let (daemon, _) = try ForeignFileWriteTests.daemon()
+        let hash = String(repeating: "8", count: 64)
+        let bundle = FileBundle(files: [
+            FileBundle.File(name: "shot.png", bytes: Self.png),
+            FileBundle.File(name: "loop.gif", bytes: Self.gif),
+        ])
+        let payloads = [FileBundle.key: try bundle.encoded()]
+        try await daemon.historyStore.capture(
+            try FileSyncDocumentTests.fileMeta(hash: hash, withBundle: true), payloads: payloads)
+
+        let selector = ClipSelector.hash(hash)
+        #expect(await daemon.previewLayer(selector, index: 0, maxBytes: 0).bytes == Self.png)
+        #expect(await daemon.previewLayer(selector, index: 1, maxBytes: 0).bytes == Self.gif)
+        #expect(await daemon.previewLayer(selector, index: 2, maxBytes: 0).bytes == nil)
+        let limited = await daemon.previewLayer(selector, index: 1, maxBytes: 8)
+        #expect(limited.bytes == nil)
+        #expect(limited.byteCount == Self.gif.count)
+        #expect(limited.detail == "too large to preview")
     }
 
     @Test("a picture file copied here is an Image with its size, previewed from the copy's bundle")
@@ -118,6 +199,9 @@ struct PictureFilePreviewTests {
         let clip = try #require(await daemon.historyDocument(limit: 0).clips.first { $0.contentHash == hash })
         #expect(!clip.hasPreview)
         #expect(await daemon.preview(.hash(hash), maxBytes: 0).bytes == nil)
+        let layer = await daemon.previewLayer(.hash(hash), index: 0, maxBytes: 0)
+        #expect(layer.bytes == nil)
+        #expect(!layer.detail.isEmpty)
     }
 
     @Test("a peer's GIF file previews from its bundle")
@@ -136,5 +220,8 @@ struct PictureFilePreviewTests {
         let preview = await daemon.preview(.hash(hash), maxBytes: 0)
         #expect(preview.mediaType == "image/gif")
         #expect(preview.bytes == Self.gif)
+        let layer = await daemon.previewLayer(.hash(hash), index: 0, maxBytes: 0)
+        #expect(layer.mediaType == "image/gif")
+        #expect(layer.bytes == Self.gif)
     }
 }

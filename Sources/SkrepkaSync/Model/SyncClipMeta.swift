@@ -15,6 +15,9 @@ import Foundation
 /// carries per representation. A receiver measures what it holds or shows
 /// nothing, which is the same rule it follows for a thumbnail.
 public struct SyncClipMeta: Sendable, Hashable, Codable {
+    /// Bounds the reported selection size independently of the files that fit in a bundle.
+    static let validFileCounts = 1...1_000_000
+
     /// Content identity. Two machines copying the same string converge on this
     /// and on nothing else — a locally generated `UUID` cannot.
     public let contentHash: String
@@ -40,7 +43,24 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
     public let originDeviceID: SyncDeviceID
     /// Sorted, so two peers describing one item produce the same bytes.
     public let representations: [RepresentationDescriptor]
+    /// Number of top-level file-system entries in the copied selection, if known.
+    public let fileCount: Int?
 
+    /// Describes a clip for sync, normalising the timestamp, preview and representations.
+    ///
+    /// - Parameters:
+    ///   - contentHash: The content identity.
+    ///   - kind: The clipboard kind's raw value.
+    ///   - preview: The plain-text rendering.
+    ///   - createdAt: The capture timestamp.
+    ///   - isPinned: The pin state and its version.
+    ///   - isConcealed: Whether the clipboard marked the item as private.
+    ///   - imageWidth: The image width, if known.
+    ///   - imageHeight: The image height, if known.
+    ///   - sourceBundleID: The capture application's bundle identifier, if known.
+    ///   - originDeviceID: The device that first recorded the clip.
+    ///   - representations: The representations the sender can serve.
+    ///   - fileCount: The selection count, omitted if unknown or outside the supported range.
     public init(
         contentHash: String,
         kind: String,
@@ -52,7 +72,8 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
         imageHeight: Int? = nil,
         sourceBundleID: String? = nil,
         originDeviceID: SyncDeviceID,
-        representations: [RepresentationDescriptor] = []
+        representations: [RepresentationDescriptor] = [],
+        fileCount: Int? = nil
     ) {
         self.contentHash = contentHash
         self.kind = kind
@@ -65,6 +86,7 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
         self.sourceBundleID = sourceBundleID
         self.originDeviceID = originDeviceID
         self.representations = representations.sorted()
+        self.fileCount = fileCount.flatMap { Self.validFileCounts.contains($0) ? $0 : nil }
     }
 
     /// Truncates a preview to ``SyncLimits/previewByteLimit`` UTF-8 bytes on a
@@ -100,7 +122,8 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
             imageHeight: imageHeight,
             sourceBundleID: sourceBundleID,
             originDeviceID: sender,
-            representations: representations
+            representations: representations,
+            fileCount: fileCount
         )
     }
 
@@ -133,7 +156,8 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
             imageHeight: base.imageHeight,
             sourceBundleID: base.sourceBundleID,
             originDeviceID: base.originDeviceID,
-            representations: base.representations
+            representations: base.representations,
+            fileCount: base.fileCount
         )
     }
 
@@ -171,7 +195,7 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
     /// The fields ``combining(_:)`` takes wholesale, rendered as one string that
     /// orders them totally.
     ///
-    /// A string rather than a tuple of the fields themselves because two of them
+    /// A string rather than a tuple of the fields themselves because several
     /// are optional and `Optional` is not `Comparable`, and a list of
     /// representations is not either. `String` comparison is defined by the
     /// standard library rather than by the host, so a Mac and a Linux box
@@ -190,6 +214,7 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
             Self.rendered(imageHeight.map { String($0) }),
             Self.rendered(sourceBundleID),
             representationKey,
+            Self.rendered(fileCount.map { String($0) }),
         ])
     }
 

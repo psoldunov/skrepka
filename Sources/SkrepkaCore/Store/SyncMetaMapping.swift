@@ -35,7 +35,8 @@
                 imageHeight: record.imageHeight,
                 sourceBundleID: record.sourceBundleID,
                 originDeviceID: deviceID(record.originDeviceID) ?? localDeviceID,
-                representations: descriptors(from: representations)
+                representations: descriptors(from: representations),
+                fileCount: record.fileURLStrings?.count ?? record.fileCount
             )
         }
 
@@ -61,11 +62,9 @@
                 contentHash: meta.contentHash,
                 imageWidth: meta.imageWidth,
                 imageHeight: meta.imageHeight,
-                // Nil rather than defaulted, so the reason is at the call site:
-                // a size measures the copied thing on the machine that copied
-                // it, and none crosses the wire — see ``SkrepkaSync/SyncClipMeta``.
                 byteCount: nil,
                 thumbnailData: nil,
+                fileCount: meta.fileCount,
                 payloadData: Data(),
                 pinnedAt: meta.isPinned.timestamp,
                 pinnedBy: meta.isPinned.deviceID.hex,

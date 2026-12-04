@@ -36,6 +36,8 @@
         /// of several pastes back as several. Filled from ``ClipItem/fileURLs``,
         /// which any capture on any platform can produce.
         let fileURLStrings: [String]?
+        /// Number of copied entries reported by a peer, independent of any paths.
+        let fileCount: Int?
         let pinnedAt: Date?
         let pinnedBy: String?
         let originDeviceID: String?
@@ -46,11 +48,11 @@
         static let columns = """
             id, kind_raw, "text", source_bundle_id, created_at, is_pinned, is_concealed, \
             content_hash, image_width, image_height, content_byte_count, thumbnail, \
-            stack_icons, file_urls, pinned_at, pinned_by, origin_device_id
+            stack_icons, file_urls, pinned_at, pinned_by, origin_device_id, file_count
             """
 
         static let insert = """
-            INSERT INTO clip (\(columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO clip (\(columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
 
         /// Parameters for ``insert``, in its column order.
@@ -77,6 +79,7 @@
                     .value(pinnedAt),
                     .value(pinnedBy),
                     .value(originDeviceID),
+                    .value(fileCount),
                 ]
             }
         }
@@ -88,6 +91,9 @@
         /// deleted, so returning it would be worse than skipping it. Callers log
         /// and move on, the same way `TombstoneRecordMapping` treats a device
         /// identifier it cannot parse.
+        ///
+        /// Undecodable file lists or icons are treated as absent so the rest
+        /// of the row can still be read.
         init?(statement: SQLiteStatement) {
             guard let idText = statement.text(0),
                 let id = UUID(uuidString: idText),
@@ -109,17 +115,15 @@
             imageHeight = statement.integer(9)
             contentByteCount = statement.integer(10)
             thumbnail = statement.blob(11)
-            // `try?` rather than a failed read: a blob that will not decode costs
-            // the row its file list or its icons, where refusing the row would
-            // cost the user the clip itself. Both readers already treat nil as
-            // "this row predates the column", which is the same thing to them.
             stackIcons = try? SelectionCoding.decodeStackIcons(statement.blob(12))
             fileURLStrings = try? SelectionCoding.decodeFileURLStrings(statement.blob(13))
             pinnedAt = statement.date(14)
             pinnedBy = statement.text(15)
             originDeviceID = statement.text(16)
+            fileCount = statement.integer(17)
         }
 
+        /// Assembles a local or received row from its stored column values.
         private init(
             id: UUID,
             kindRaw: String,
@@ -137,7 +141,8 @@
             fileURLStrings: [String]?,
             pinnedAt: Date?,
             pinnedBy: String?,
-            originDeviceID: String?
+            originDeviceID: String?,
+            fileCount: Int? = nil
         ) {
             self.id = id
             self.kindRaw = kindRaw
@@ -156,6 +161,7 @@
             self.pinnedAt = pinnedAt
             self.pinnedBy = pinnedBy
             self.originDeviceID = originDeviceID
+            self.fileCount = fileCount
         }
 
         /// A row for something copied on this machine.
@@ -193,7 +199,8 @@
         ///
         /// `id` is generated locally, exactly as `SyncMetaMapping.makeRecord`
         /// does: identity across machines is `contentHash`, and a `UUID` from a
-        /// peer would be a second identity for the same content.
+        /// peer would be a second identity for the same content. File paths
+        /// are local to the copying device and left absent.
         static func make(from meta: SyncClipMeta) -> SQLiteClipRow {
             SQLiteClipRow(
                 id: UUID(),
@@ -209,12 +216,11 @@
                 contentByteCount: nil,
                 thumbnail: nil,
                 stackIcons: nil,
-                // A peer's paths are not this machine's, so nothing is learned —
-                // the same reason `SyncClipMeta` carries no size and no preview.
                 fileURLStrings: nil,
                 pinnedAt: meta.isPinned.timestamp,
                 pinnedBy: meta.isPinned.deviceID.hex,
-                originDeviceID: meta.originDeviceID.hex
+                originDeviceID: meta.originDeviceID.hex,
+                fileCount: meta.fileCount
             )
         }
     }

@@ -229,9 +229,8 @@ extension Daemon {
     /// What an accepted copy becomes before it is stored and offered: its
     /// files' contents attached as a bundle, and a copied picture called one.
     ///
-    /// Both read the disk, so both run off this actor, and in this order: the
-    /// bundle is the file as it was at the copy, and ``ImageFileProbe`` judges
-    /// the picture from it rather than opening the file a second time. Shared
+    /// Both read the disk off this actor. A lone bundled picture gets its size
+    /// from the bytes captured in the bundle. This is shared
     /// by the copies the daemon watches and the ones the GNOME Shell extension
     /// submits, which name files on this machine just the same.
     func prepared(_ accepted: ClipItem) async -> ClipItem {

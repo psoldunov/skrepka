@@ -1,5 +1,7 @@
 import Foundation
+import SkrepkaCore
 import SkrepkaIPC
+import SkrepkaSync
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -53,6 +55,27 @@ struct PickerRowTextTests {
         let text = PickerRowTextBuilder.make(
             document(kind: "file", bytes: 2_400_000, files: 3), now: Date(), relativeAge: age)
         #expect(text.subtitle == "3 Files · 2.4 MB · 10 seconds ago")
+    }
+
+    /// Checks the label for a received image selection before a preview is available.
+    @Test func imageSelectionShowsCount() async throws {
+        let store = try SQLiteHistoryStore(location: nil)
+        let device = try #require(SyncDeviceID(hex: String(repeating: "a", count: 64)))
+        let now = Date()
+        let meta = SyncClipMeta(
+            contentHash: String(repeating: "b", count: 64),
+            kind: ClipKind.imageFile.rawValue,
+            preview: "three pictures",
+            createdAt: now,
+            isPinned: LWWRegister(value: false, timestamp: now, deviceID: device),
+            originDeviceID: device,
+            fileCount: 3)
+        try await store.applyRemote([.insert(meta)])
+
+        let row = try #require(try await store.summaries().first)
+        #expect(
+            PickerRowTextBuilder.typeLabel(document(kind: row.kind.rawValue, files: row.fileCount))
+                == "3 Images")
     }
 
     @Test func concealedHidesEverythingButType() {

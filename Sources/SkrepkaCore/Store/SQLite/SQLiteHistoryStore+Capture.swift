@@ -36,7 +36,7 @@
                             ]
                         )
                         try relistFiles(of: item, onto: existing)
-                        try relabelPicture(from: item, onto: existing)
+                        try relabelFile(from: item, onto: existing)
                         return
                     }
                     let row = SQLiteClipRow.make(
@@ -91,15 +91,14 @@
             )
         }
 
-        /// Calls a file row an image file when a repeat copy found it to be one.
+        /// Corrects a generic file label when a re-copy identifies folders or pictures.
         ///
-        /// What corrects a picture copied before Linux told pictures apart, the
-        /// next time it is copied — the counterpart of the Mac store writing a
-        /// refined kind onto a row it already has. Only ever `.file` to
-        /// `.imageFile`, never back: a re-copy that could not read the file says
-        /// nothing about what it was. Dimensions the row already knows are kept.
-        private func relabelPicture(from item: ClipItem, onto existing: SQLiteClipRow) throws {
-            guard item.kind == .imageFile, existing.kindRaw == ClipKind.file.rawValue else { return }
+        /// A re-copy that could not read the selection leaves the existing label
+        /// in place. Dimensions the row already knows are kept.
+        private func relabelFile(from item: ClipItem, onto existing: SQLiteClipRow) throws {
+            guard item.kind == .imageFile || item.kind == .folder,
+                existing.kindRaw == ClipKind.file.rawValue
+            else { return }
             try database.run(
                 """
                 UPDATE clip SET kind_raw = ?,
@@ -108,7 +107,7 @@
                 WHERE id = ?
                 """,
                 [
-                    .value(ClipKind.imageFile.rawValue),
+                    .value(item.kind.rawValue),
                     .value(item.imageSize?.width),
                     .value(item.imageSize?.height),
                     .value(existing.id),

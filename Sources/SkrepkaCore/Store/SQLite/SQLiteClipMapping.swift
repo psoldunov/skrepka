@@ -16,6 +16,7 @@
     /// `SyncMetaMapping` is restated here on purpose rather than by reference: a
     /// reader changing one has to be told the other exists.
     enum SQLiteClipMapping {
+        /// Projects the SQLite row into a picker summary without reading its payload.
         static func summary(from row: SQLiteClipRow) -> ClipSummary {
             let imageSize: ClipItem.ImageSize? =
                 if let width = row.imageWidth, let height = row.imageHeight {
@@ -33,7 +34,7 @@
                 isConcealed: row.isConcealed,
                 imageSize: imageSize,
                 byteCount: row.contentByteCount,
-                fileCount: row.fileURLStrings?.count ?? 0,
+                fileCount: row.fileURLStrings?.count ?? row.fileCount ?? 0,
                 hasThumbnail: row.thumbnail != nil,
                 hasStackIcons: !(row.stackIcons ?? []).isEmpty
             )
@@ -72,7 +73,8 @@
                 imageHeight: row.imageHeight,
                 sourceBundleID: row.sourceBundleID,
                 originDeviceID: deviceID(row.originDeviceID) ?? localDeviceID,
-                representations: descriptors(from: representations)
+                representations: descriptors(from: representations),
+                fileCount: row.fileURLStrings?.count ?? row.fileCount
             )
         }
 

@@ -17,10 +17,6 @@ import SkrepkaSync
 /// itself is read when `skrepka-gui` asks to draw the row, which decodes it on
 /// GdkPixbuf there and then. Portable, so its tests run on both platforms, but
 /// only the Linux daemon and store call it.
-///
-/// One file only. A selection of three pictures stays three Files, as a synced
-/// one already did: the picker draws one picture per row, and a stack of them
-/// is the Mac's `FileIconStack`, which Linux does not have.
 public enum ImageFileProbe {
     /// A bundle's one file, and what its header says.
     public typealias BundledPicture = (header: PictureHeader, bytes: Data)
@@ -34,46 +30,43 @@ public enum ImageFileProbe {
         case unavailable
     }
 
-    /// `item` as an image file, sized from its picture's header, when it is a
-    /// copy of exactly one file and that file is a picture — else `item` as it
-    /// was.
+    /// Classifies a visible file selection and keeps its capture identity.
     ///
-    /// The evidence is the bundle ``FileBundleReader`` attached when there is
-    /// one — the file as it was at the copy, already in memory — and the head
-    /// of the file on disk only when there is not. A bundle whose file is not
-    /// a picture settles it; the disk is not asked a second time.
-    ///
-    /// `contentHash` is kept rather than recomputed. The Mac hashes a copy as
-    /// the `.file` its capture rules call it and relabels the row afterwards,
-    /// and peers know an entry by that hash, so it has to come out the same
-    /// here whatever the row ends up called.
-    ///
-    /// Blocking reads, run off the caller's actor like
-    /// ``FileBundleReader/attachingBundle(to:limit:)``, whose result this is
-    /// meant to be handed.
+    /// For a lone picture, the bundle takes precedence over disk and its header
+    /// provides dimensions. A selection of several files gets one shared kind
+    /// and has no single picture size. An incomplete disk lookup keeps the
+    /// kind already on the item. These blocking reads run off the caller's actor.
     @concurrent
     public static func refining(_ item: ClipItem) async -> ClipItem {
-        guard item.kind == .file, !item.isConcealed, item.fileURLs.count == 1,
-            let url = item.fileURLs.first, url.isFileURL
+        guard item.kind == .file, !item.isConcealed, item.fileURLs.allSatisfy(\.isFileURL)
         else { return item }
+
+        let kind: ClipKind?
         let header: PictureHeader?
-        if let bundle = bundle(in: item.payload.representations) {
+        if item.fileURLs.count == 1, let bundle = bundle(in: item.payload.representations) {
             header = bundle.files.count == 1 ? bundle.files.first.flatMap { PictureHeader($0.bytes) } : nil
+            kind = header == nil ? nil : .imageFile
         } else {
-            header = OpenedFile.head(url.resolvingSymlinksInPath(), length: PictureHeader.length)
-                .flatMap(PictureHeader.init)
+            kind = FileURLKind.kind(of: CopiedSelection.look(at: item.fileURLs))
+            if item.fileURLs.count == 1, kind != .folder, let url = item.fileURLs.first {
+                header = OpenedFile.head(url.resolvingSymlinksInPath(), length: PictureHeader.length)
+                    .flatMap(PictureHeader.init)
+            } else {
+                header = nil
+            }
         }
-        guard let header else { return item }
+        let refined = header != nil ? .imageFile : (kind ?? item.kind)
+        guard refined != item.kind else { return item }
         return ClipItem(
             id: item.id,
-            kind: .imageFile,
+            kind: refined,
             text: item.text,
             payload: item.payload,
             sourceBundleID: item.sourceBundleID,
             createdAt: item.createdAt,
             isPinned: item.isPinned,
             isConcealed: item.isConcealed,
-            imageSize: header.displaySize ?? item.imageSize,
+            imageSize: header?.displaySize ?? item.imageSize,
             fileURLs: item.fileURLs,
             contentHash: item.contentHash
         )
@@ -90,6 +83,19 @@ public enum ImageFileProbe {
         guard let bundle = bundle(in: representations), bundle.files.count == 1,
             let bytes = bundle.files.first?.bytes, let header = PictureHeader(bytes)
         else { return nil }
+        return (header, bytes)
+    }
+
+    /// Returns the picture and its bytes at `index` in the bundle held by `representations`.
+    public static func bundledPicture(
+        at index: Int,
+        in representations: [String: Data]
+    ) -> BundledPicture? {
+        guard let bundle = bundle(in: representations), bundle.files.indices.contains(index) else {
+            return nil
+        }
+        let bytes = bundle.files[index].bytes
+        guard let header = PictureHeader(bytes) else { return nil }
         return (header, bytes)
     }
 
