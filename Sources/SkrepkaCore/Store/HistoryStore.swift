@@ -75,6 +75,9 @@
         /// `HistoryStore+Capture.swift`, and an extension in another file cannot
         /// see a private member.
         let thumbnailRenderer: ThumbnailRenderer
+        /// File inspection can stall on a mounted volume. Keep that work off
+        /// the renderer used by inline images and payloads received from peers.
+        let fileCaptureRenderer = ThumbnailRenderer()
         var context: ModelContext { container.mainContext }
 
         /// - Parameter location: where the SQLite store lives, or nil for memory

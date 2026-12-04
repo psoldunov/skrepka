@@ -1,5 +1,11 @@
 import Foundation
 
+#if canImport(os)
+    import os
+#else
+    import Logging
+#endif
+
 /// Watches a ``ClipboardSource`` and emits every capture that survives the
 /// privacy rules.
 ///
@@ -27,6 +33,8 @@ public actor ClipboardWatcher {
     /// baseline instead of emitting whatever happened to be on the clipboard
     /// when Skrepka launched.
     private var lastChangeCount: Int?
+    private var lastFrontmostBundleID: String?
+    private var latestFileCapture: (id: UUID, changeCount: Int)?
     /// Whichever of the two loops ``start()`` chose. One property, because only
     /// one of them ever runs.
     private var watchTask: Task<Void, Never>?
@@ -59,10 +67,15 @@ public actor ClipboardWatcher {
     /// Baselines the change counter before the first look, so the clipboard's
     /// existing contents are not recaptured — and so an event-driven source
     /// does not spend its first real notification establishing that baseline.
-    public func start() async -> AsyncStream<CaptureDecision> {
+    /// If supplied, `maximumPendingDecisions` keeps only that many of the
+    /// newest decisions while the consumer is busy. Nil keeps every decision.
+    public func start(maximumPendingDecisions: Int? = nil) async -> AsyncStream<CaptureDecision> {
         stop()
+        lastFrontmostBundleID = await sourceProvider()
         lastChangeCount = await source.changeCount()
-        let (stream, continuation) = AsyncStream<CaptureDecision>.makeStream()
+        let (stream, continuation) = AsyncStream<CaptureDecision>.makeStream(
+            bufferingPolicy: maximumPendingDecisions.map { .bufferingNewest(max(0, $0)) } ?? .unbounded
+        )
         self.continuation = continuation
         watchTask =
             if let notifications = await source.changeNotifications() {
@@ -75,11 +88,12 @@ public actor ClipboardWatcher {
 
     /// Push mode: one look per notification, and nothing on a timer.
     private func notificationLoop(_ notifications: AsyncStream<Void>) -> Task<Void, Never> {
-        Task { [weak self] in
+        Task { [weak self, continuation] in
             for await _ in notifications {
                 guard !Task.isCancelled else { return }
                 await self?.checkForChange()
             }
+            continuation?.finish()
         }
     }
 
@@ -100,6 +114,7 @@ public actor ClipboardWatcher {
         watchTask = nil
         continuation?.finish()
         continuation = nil
+        latestFileCapture = nil
     }
 
     /// Suspends capture while Skrepka itself owns the clipboard, so pasting an
@@ -123,44 +138,66 @@ public actor ClipboardWatcher {
         self.rules = rules
     }
 
+    /// Returns the observed clipboard count if this file is still the newest capture decision.
+    public func observedChangeCount(forFile itemID: UUID) -> Int? {
+        guard let latestFileCapture, latestFileCapture.id == itemID else { return nil }
+        return latestFileCapture.changeCount
+    }
+
     /// One look at the clipboard — a notification's worth in push mode, a timer
     /// beat's worth when polling. Internal rather than private so a test can
     /// drive either loop a step at a time instead of racing a timer.
     ///
-    /// **Every `await` below releases the actor, and ``pause()`` and
-    /// ``resume()`` are exactly what runs in the gap** — the paste path calls
-    /// one on each side of a write of its own to the clipboard. So the pause
-    /// state is re-read after each suspension rather than once at the top.
-    /// Reading it once let a check that began before the paste finish after it
-    /// and read back Skrepka's own paste-back as a fresh capture: ordinarily a
-    /// duplicate that reorders history, and at worst a concealed clip pasted as
-    /// plain text landing as a new *unconcealed* row, which ``syncIndex`` would
-    /// then offer to peers.
+    /// Rechecks the pause state and count after each suspension so a paste
+    /// that pauses and re-baselines the watcher cannot be captured as a copy.
+    /// Records a change before sampling the foreground app so overlapping
+    /// checks cannot act on it twice.
+    ///
+    /// Samples the foreground app even on steady ticks. If either endpoint
+    /// of the interval is excluded, the new selection may have come from it.
     func checkForChange() async {
         let current = await source.changeCount()
         guard let last = lastChangeCount else {
             lastChangeCount = current
             return
         }
-        guard current != last, !isPaused else { return }
-        // Written before the read rather than after, so two checks that overlap
-        // cannot both act on one change. It doubles as this call's token: only
-        // a ``resume()`` re-baselining onto something newer can change it back.
+        guard !isPaused else { return }
         lastChangeCount = current
 
         let bundleID = await sourceProvider()
         guard isStillCurrent(current) else { return }
+        let previousBundleID = lastFrontmostBundleID
+        lastFrontmostBundleID = bundleID
+
+        guard current != last else { return }
+        latestFileCapture = nil
+        let excluded = [bundleID, previousBundleID].compactMap { $0 }
+            .first(where: rules.excludedBundleIDs.contains)
+        if let excluded {
+            emit(.rejectedExcludedApp(bundleID: excluded))
+            return
+        }
         let read = await source.read(sourceBundleID: bundleID)
         guard isStillCurrent(current) else { return }
 
         switch read {
         case .contents(let snapshot):
-            continuation?.yield(rules.decide(snapshot))
+            emit(rules.decide(snapshot), observedChangeCount: current)
         case .unreadable:
             // Emitted rather than dropped. This is what a denied pasteboard
             // looks like, and swallowing it here is what made an unusable
             // install indistinguishable from an idle one.
-            continuation?.yield(.rejectedUnreadable)
+            emit(.rejectedUnreadable)
+        }
+    }
+
+    /// Delivers a decision and reports when it displaces one waiting in the stream.
+    private func emit(_ decision: CaptureDecision, observedChangeCount: Int? = nil) {
+        if let observedChangeCount, let item = decision.item, item.kind.isFileSystemEntry {
+            latestFileCapture = (item.id, observedChangeCount)
+        }
+        if case .dropped = continuation?.yield(decision) {
+            SkrepkaLog.clipboard.notice("Skipped a clipboard decision because capture was busy.")
         }
     }
 

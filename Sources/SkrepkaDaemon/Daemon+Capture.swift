@@ -218,13 +218,9 @@ extension Daemon {
             }
             return
         }
-        let deferredCopy =
-            accepted.kind.isFileSystemEntry ? livePushGate.noteDeferredCopy(accepted.contentHash) : nil
+        let deferredCopy = livePushGate.noteDeferredCopy(accepted.contentHash)
         let item = await prepared(accepted)
-        guard await store.capture(item) else {
-            if deferredCopy == nil { livePushGate.noteUnrecordedCopy(item.contentHash) }
-            return
-        }
+        guard await store.capture(item) else { return }
         lastCapturedAt = Date()
         notifyHistoryChanged()
         await offerLivePush(item, deferredCopy: deferredCopy)

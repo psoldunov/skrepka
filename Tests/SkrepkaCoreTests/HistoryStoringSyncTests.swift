@@ -46,15 +46,24 @@ extension HistoryStoringTests {
         #expect(await store.livePushCreatedAt(for: visible) != nil)
     }
 
-    /// Live push names the same stored version that an index offer would name.
-    @Test("A live push uses the persisted copy time", arguments: HistoryStoreEngine.all)
-    func livePushUsesThePersistedCopyTime(engine: HistoryStoreEngine) async throws {
+    /// The hash ignores concealment, so a secret copied plainly once and later
+    /// from a password manager lands on the plain row — which has to turn
+    /// concealed, and must never turn back.
+    @Test("A concealed repeat copy conceals the row it lands on", arguments: HistoryStoreEngine.all)
+    func concealedRepeatCopyConcealsTheRow(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(engine)
-        let copied = EngineFixtures.item("re-copy", at: EngineFixtures.at(1))
-        let persisted = EngineFixtures.item("re-copy", at: EngineFixtures.at(2))
-        try #require(await store.capture(persisted))
+        #expect(await store.capture(EngineFixtures.item("hunter2", at: EngineFixtures.at(1))))
+        #expect(
+            await store.capture(
+                EngineFixtures.item("hunter2", concealed: true, at: EngineFixtures.at(2))
+            )
+        )
+        #expect(try await store.summaries().map(\.isConcealed) == [true])
+        #expect(try await store.syncIndex(since: nil).isEmpty)
 
-        #expect(await store.livePushCreatedAt(for: copied) == persisted.createdAt)
+        #expect(await store.capture(EngineFixtures.item("hunter2", at: EngineFixtures.at(3))))
+        #expect(try await store.summaries().map(\.isConcealed) == [true])
+        #expect(try await store.syncIndex(since: nil).isEmpty)
     }
 
     @Test("The index describes what a peer needs and nothing more", arguments: HistoryStoreEngine.all)

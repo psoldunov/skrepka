@@ -18,17 +18,10 @@ extension SyncCoordinator {
     /// peers a pushable clipping goes to. The store can also keep a repeat of
     /// the item concealed even if the latest capture has no concealment marker.
     ///
-    /// The gate hears about every capture, before `isEnabled` is asked — see
-    /// ``LivePushGate/admitCopy(_:isConcealed:at:)`` for why.
-    func offerLivePush(_ item: ClipItem, deferredCopy: UUID? = nil) {
-        let now = Date()
-        let admitted =
-            if let deferredCopy {
-                livePushGate.admitDeferredCopy(
-                    item.contentHash, ticket: deferredCopy, isConcealed: item.isConcealed, at: now)
-            } else {
-                livePushGate.admitCopy(item.contentHash, isConcealed: item.isConcealed, at: now)
-            }
+    /// The ticket identifies the observed copy through the store write and file preparation.
+    func offerLivePush(_ item: ClipItem, deferredCopy: UUID) {
+        let admitted = livePushGate.admitDeferredCopy(
+            item.contentHash, ticket: deferredCopy, isConcealed: item.isConcealed, at: Date())
         guard isEnabled, admitted else { return }
         let targets = paired.keys.filter { livePushSetting(for: $0).isOn }
         guard !targets.isEmpty, let createdAt = store.livePushCreatedAt(for: item),
@@ -42,7 +35,7 @@ extension SyncCoordinator {
         }
     }
 
-    /// Records a file copy before preparation and gives its offer a ticket.
+    /// Records a copy before preparation or storage and gives its offer a ticket.
     func observeDeferredCopy(_ contentHash: String) -> UUID {
         livePushGate.noteDeferredCopy(contentHash)
     }

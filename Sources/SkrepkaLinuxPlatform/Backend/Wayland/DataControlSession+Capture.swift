@@ -133,7 +133,9 @@ extension DataControlSession {
         queuedWriteEnds.removeAll()
     }
 
-    /// Publishes the capture once every transfer has settled.
+    /// Publishes the capture once every transfer has settled. The offered
+    /// targets remain available even if all transfers fail, so capture rules
+    /// can distinguish an unreadable selection from an empty one.
     func finishCaptureIfComplete() {
         guard isCapturing, inbound.allSatisfy(\.isFinished) else { return }
         isCapturing = false
@@ -143,15 +145,10 @@ extension DataControlSession {
             payloads[transfer.target] = transfer.bytes
         }
         let concealed = LinuxRepresentationMap.isConcealed(
-            hint: payloads[PrivacyMarkers.kdePasswordManagerHint]
+            offeredTargets: captureTargets, payloads: payloads
         )
         inbound.removeAll()
 
-        // A read that produced nothing at all, from a clipboard that advertised
-        // something Skrepka reads, is the Linux shape of `.unreadable`: the
-        // pipes were opened and closed with no bytes, or every one of them
-        // timed out. `CaptureRules` turns that into the decision that says so
-        // rather than into an empty clipboard.
         publish(
             .contents(
                 LinuxSnapshotBuilder.snapshot(

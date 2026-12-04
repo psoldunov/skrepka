@@ -163,13 +163,14 @@
         /// `thumbnail` is always nil: rendering one needs `ThumbnailMaker`, which
         /// is AppKit. A Linux row gets its preview in `skrepka-gui`, which asks
         /// the daemon for the picture and decodes it on GdkPixbuf as it draws.
-        static func make(from item: ClipItem, originDeviceID: String?) -> SQLiteClipRow {
+        /// Builds a local row from the captured item, effective copy time, and device identity.
+        static func make(from item: ClipItem, createdAt: Date, originDeviceID: String?) -> SQLiteClipRow {
             SQLiteClipRow(
                 id: item.id,
                 kindRaw: item.kind.rawValue,
                 text: item.text,
                 sourceBundleID: item.sourceBundleID,
-                createdAt: item.createdAt,
+                createdAt: createdAt,
                 isPinned: item.isPinned,
                 isConcealed: item.isConcealed,
                 contentHash: item.contentHash,

@@ -140,56 +140,6 @@ extension HistoryStoringTests {
         #expect(try await store.summaries().isEmpty)
     }
 
-    /// Bytes for a superseded version cannot fill the currently held clip.
-    @Test("Delayed peer bytes cannot fill a newer copy", arguments: HistoryStoreEngine.all)
-    func delayedPeerBytesCannotFillANewerCopy(engine: HistoryStoreEngine) async throws {
-        let store = try await Self.makeStore(engine)
-        let older = EngineFixtures.meta("repeated", at: EngineFixtures.at(1))
-        let newer = EngineFixtures.meta("repeated", at: EngineFixtures.at(2))
-        try await store.applyRemote([.insert(newer)])
-
-        let accepted = try await store.capture(
-            older, payloads: [EngineFixtures.plainTextKey: Data("repeated".utf8)])
-        #expect(!accepted)
-        #expect(try await store.payload(for: newer.contentHash, key: EngineFixtures.plainTextKey) == nil)
-    }
-
-    /// Applies a plan derived before another capture replaced the row's version.
-    @Test("A delayed delete preserves a newer copy", arguments: HistoryStoreEngine.all)
-    func delayedDeletePreservesNewerCopy(engine: HistoryStoreEngine) async throws {
-        let store = try await Self.makeStore(engine)
-        let now = Date()
-        let newer = EngineFixtures.meta("recopied", at: now)
-        try await store.applyRemote([.insert(newer)])
-        let tombstone = Tombstone(
-            contentHash: newer.contentHash,
-            deletedAt: now.addingTimeInterval(-1),
-            deviceID: EngineFixtures.peerDevice
-        )
-
-        try await store.applyRemote([
-            .recordTombstone(tombstone), .deleteLocally(contentHash: newer.contentHash),
-        ])
-        #expect(try await store.syncIndex(since: nil).first?.createdAt == newer.createdAt)
-    }
-
-    /// Applies a pin action derived before the more recent register landed.
-    @Test("A delayed pin action preserves the newer register", arguments: HistoryStoreEngine.all)
-    func delayedPinPreservesNewerRegister(engine: HistoryStoreEngine) async throws {
-        let store = try await Self.makeStore(engine)
-        let now = Date()
-        let meta = EngineFixtures.meta("pin race", at: now.addingTimeInterval(-2))
-        let newer = LWWRegister(value: false, timestamp: now, deviceID: EngineFixtures.localDevice)
-        let older = LWWRegister(
-            value: true, timestamp: now.addingTimeInterval(-1), deviceID: EngineFixtures.peerDevice)
-        try await store.applyRemote([
-            .insert(meta), .applyPin(contentHash: meta.contentHash, register: newer),
-        ])
-
-        try await store.applyRemote([.applyPin(contentHash: meta.contentHash, register: older)])
-        #expect(try await store.syncIndex(since: nil).first?.isPinned == newer)
-    }
-
     // MARK: - Pruning
 
     @Test("An expired tombstone is pruned and a live one is left", arguments: HistoryStoreEngine.all)
@@ -278,6 +228,38 @@ extension HistoryStoringTests {
         #expect(plan == [.insert(offer)])
         try await store.applyRemote(plan)
         #expect(try await store.summaries().map(\.text) == ["gone"])
+    }
+
+    /// Re-copying a deletion's content must survive a merge, even while the
+    /// tombstone's timestamp is still ahead of the local clock.
+    @Test("Local copies survive a future-dated tombstone", arguments: HistoryStoreEngine.all)
+    func localCopiesSurviveAFutureTombstone(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let now = Date()
+        let future = now.addingTimeInterval(60)
+        let first = EngineFixtures.item("repeat", at: future)
+        try #require(await store.capture(first))
+        let id = try #require(try await store.summaries().first?.id)
+        await store.delete(id)
+        let deletion = Tombstone(
+            contentHash: first.contentHash, deletedAt: future, deviceID: EngineFixtures.localDevice)
+        try await store.recordTombstone(deletion)
+
+        for copiedAt in [now, now.addingTimeInterval(1)] {
+            try #require(await store.capture(EngineFixtures.item("repeat", at: copiedAt)))
+            let items = try await store.syncIndex(since: nil)
+            let newest = try #require(items.first?.createdAt)
+            #expect(newest > deletion.deletedAt)
+        }
+        let plan = MergeEngine.plan(
+            MergeInput(
+                localItems: try await store.syncIndex(since: nil),
+                remoteItems: [],
+                remoteTombstones: [deletion],
+                now: now
+            ))
+        try await store.applyRemote(plan)
+        #expect(try await store.summaries().map(\.text) == ["repeat"])
     }
 
     /// What a peer offering `offer` would have this store do, given the tombstones

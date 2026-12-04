@@ -78,6 +78,7 @@ struct DaemonSettingsFileTests {
         #expect(!read.paste.automatic)
     }
 
+    /// Checks that an invalid file limit disables eviction and triggers quarantine.
     @Test("a file limit no client could set sets the file aside")
     func badFileLimitIsQuarantined() throws {
         let file = Self.file()
@@ -86,7 +87,7 @@ struct DaemonSettingsFileTests {
                 + #""fileSync":{"maximumBytes":-1},"paste":{"automatic":true}}"#,
             to: file)
         let (read, outcome) = file.read()
-        #expect(read == .default)
+        #expect(read == .withoutEviction)
         guard case .quarantined = outcome else {
             Issue.record("expected the file to be set aside, got \(outcome)")
             return
@@ -105,6 +106,7 @@ struct DaemonSettingsFileTests {
         #expect(read.sync.enabled == false)
     }
 
+    /// Checks that each invalid config is preserved and eviction stays off until valid settings are saved.
     @Test(
         "a file that will not parse, or holds a value no client could set, is moved aside",
         arguments: [
@@ -124,10 +126,51 @@ struct DaemonSettingsFileTests {
             Issue.record("expected the file to be quarantined, got \(outcome)")
             return
         }
-        #expect(read == .default)
-        #expect(FileManager.default.fileExists(atPath: file.url.path) == false)
+        #expect(read == .withoutEviction)
+        #expect(read.retentionPolicy == .unlimited)
         let kept = try String(contentsOf: file.quarantineURL, encoding: .utf8)
         #expect(kept == text)
+
+        let (restarted, secondOutcome) = file.read()
+        #expect(secondOutcome == .loaded)
+        #expect(restarted.retentionPolicy == .unlimited)
+
+        try file.save(.default)
+        let (restored, restoredOutcome) = file.read()
+        #expect(restoredOutcome == .loaded)
+        #expect(restored.retentionPolicy == .default)
+    }
+
+    /// Reads three invalid replacements and verifies every original is preserved.
+    @Test("a second broken file is kept beside the first one, not over it")
+    func everyQuarantineCopyIsKept() throws {
+        let file = Self.file()
+        for text in ["{first", "{second", "{third"] {
+            try Self.write(text, to: file)
+            _ = file.read()
+        }
+        let directory = file.url.deletingLastPathComponent()
+        let kept = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.contains(".bad") }
+            .map { try String(contentsOf: directory.appending(path: $0), encoding: .utf8) }
+        #expect(kept.sorted() == ["{first", "{second", "{third"])
+    }
+
+    /// A dangling entry at the config path must still disable eviction.
+    @Test("a config that is a dangling link is unreadable, not missing")
+    func danglingLinkDoesNotEvict() throws {
+        let file = Self.file()
+        let directory = file.url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: file.url.path, withDestinationPath: directory.appending(path: "gone").path)
+
+        let (read, outcome) = file.read()
+        #expect(read.retentionPolicy == .unlimited)
+        guard case .quarantined = outcome else {
+            Issue.record("expected the link to be set aside, got \(outcome)")
+            return
+        }
     }
 
     /// A newer daemon's file carries keys this one has never heard of. It is

@@ -54,6 +54,14 @@ final class XClipboardSession {
     var xfixesEventBase: Int32 = 0
     var shouldStop = false
     var failure: String?
+    var connectionLost = false
+
+    /// Xlib calls a process-wide handler before the display's exit handler.
+    /// Both defaults terminate the process. The display's handler records
+    /// the loss for the owning thread to handle.
+    static let installIOErrorHandler: Void = {
+        _ = XSetIOErrorHandler { _ in 0 }
+    }()
 
     /// The most recent timestamp the server has shown us.
     ///

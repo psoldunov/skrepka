@@ -13,18 +13,11 @@ import SkrepkaSync
 extension Daemon {
     /// Hands what was just copied to every peer live push is on for.
     ///
-    /// The gate hears about every capture before any other guard — see
-    /// ``LivePushGate/admitCopy(_:isConcealed:at:)`` for why. Each peer offer
-    /// requires the stored row to be visible even when the new capture is plain.
-    func offerLivePush(_ item: ClipItem, deferredCopy: UUID? = nil) async {
-        let now = Date()
-        let admitted =
-            if let deferredCopy {
-                livePushGate.admitDeferredCopy(
-                    item.contentHash, ticket: deferredCopy, isConcealed: item.isConcealed, at: now)
-            } else {
-                livePushGate.admitCopy(item.contentHash, isConcealed: item.isConcealed, at: now)
-            }
+    /// The ticket identifies the observed copy through the store write and file preparation.
+    /// Each peer offer requires the stored row to be visible even when the new capture is plain.
+    func offerLivePush(_ item: ClipItem, deferredCopy: UUID) async {
+        let admitted = livePushGate.admitDeferredCopy(
+            item.contentHash, ticket: deferredCopy, isConcealed: item.isConcealed, at: Date())
         guard admitted, let runtime, !links.isEmpty else { return }
         let payloads = Self.wirePayloads(item)
         guard !payloads.isEmpty else { return }

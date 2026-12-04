@@ -49,8 +49,7 @@ extension Daemon {
         }
         // The Shell extension's copy names files on this machine, so they are
         // read here exactly as a copy the daemon watched would be.
-        let deferredCopy =
-            accepted.kind.isFileSystemEntry ? livePushGate.noteDeferredCopy(accepted.contentHash) : nil
+        let deferredCopy = livePushGate.noteDeferredCopy(accepted.contentHash)
         let item = await prepared(accepted)
         guard await store.capture(item) else {
             return .succeeded("already held", subject: item.contentHash)
