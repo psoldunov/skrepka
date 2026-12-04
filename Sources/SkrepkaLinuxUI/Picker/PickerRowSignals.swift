@@ -1,6 +1,6 @@
 import CGtk4
 
-/// The three GTK callbacks the picker's rows and empty state need that carry
+/// The GTK callbacks the picker's list and empty state need that carry
 /// more than the two arguments ``GtkSignal`` covers: a motion controller's
 /// `enter`, a click gesture's `pressed`, and a drawing area's draw function.
 ///
@@ -56,6 +56,22 @@ enum PickerRowSignals {
         )
     }
 
+    /// Runs `run` when a scrolled window reaches its bottom edge — GTK's
+    /// `edge-reached`, emitted on any change of the adjustment that lands there.
+    ///
+    /// - Parameters:
+    ///   - scrolled: The `GtkScrolledWindow`.
+    ///   - run: What to do.
+    static func onBottomEdge(_ scrolled: OpaquePointer, _ run: @escaping () -> Void) {
+        skrepka_connect(
+            UnsafeMutableRawPointer(scrolled),
+            "edge-reached",
+            unsafeBitCast(EdgeBox.thunk, to: GCallback.self),
+            Unmanaged.passRetained(EdgeBox(run)).toOpaque(),
+            EdgeBox.release
+        )
+    }
+
     /// Sets a drawing area's draw function to `run`, given the Cairo context and
     /// the area's size in pixels.
     static func setDrawFunc(
@@ -107,6 +123,19 @@ enum PickerRowSignals {
         static let release: GClosureNotify = { data, _ in
             guard let data else { return }
             Unmanaged<PressBox>.fromOpaque(data).release()
+        }
+    }
+
+    private final class EdgeBox {
+        let run: () -> Void
+        init(_ run: @escaping () -> Void) { self.run = run }
+        static let thunk: @convention(c) (OpaquePointer?, GtkPositionType, gpointer?) -> Void = {
+            guard $1 == GTK_POS_BOTTOM, let data = $2 else { return }
+            Unmanaged<EdgeBox>.fromOpaque(data).takeUnretainedValue().run()
+        }
+        static let release: GClosureNotify = { data, _ in
+            guard let data else { return }
+            Unmanaged<EdgeBox>.fromOpaque(data).release()
         }
     }
 

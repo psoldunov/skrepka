@@ -75,6 +75,10 @@ public struct PickerModel: Equatable, Sendable {
         return 0
     }
 
+    /// Whether the selection is on the last row, where the keyboard reaches the
+    /// end of the list.
+    var isOnLastRow: Bool { selectedIndex == rows.count - 1 }
+
     // MARK: - Mutations
 
     /// Replaces the rows and the total, keeping the selection on the same entry when it is

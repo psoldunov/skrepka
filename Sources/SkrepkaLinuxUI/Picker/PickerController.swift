@@ -13,18 +13,20 @@ public final class PickerController {
     var paster: (any PasteHandling)?
 
     let window: PaletteWindow
-    private let link: PickerLink
+    let link: PickerLink
     // periphery:ignore - held, never read: dropping the watch detaches it from the loop
     private var watch: MainLoopWatch<PickerEvent>?
-    private let thumbnails = ThumbnailCache()
+    let thumbnails = ThumbnailCache()
 
-    private var model = PickerModel()
+    var model = PickerModel()
+    /// How much of the blank history this opening draws.
+    var paging = PickerPaging()
     /// The latest page of the history, so opening the picker paints it from
     /// cache before any search runs.
     private var history = HistoryDocument(clips: [], total: 0)
     /// The rows currently on screen, by hash, for the context menu's pin state.
     private var documents: [String: ClipDocument] = [:]
-    private var previewRequests = PreviewRequests()
+    var previewRequests = PreviewRequests()
     private var appearance = AppearancePreference.unknown
     /// The panel's sizes, at the interface size in force.
     private var metrics = PaletteMetrics.standard
@@ -50,6 +52,7 @@ public final class PickerController {
         restyle()
     }
 
+    /// Routes what the window's widgets report to the controller.
     private func wire() {
         window.onCommand = { [weak self] command in self?.handle(command) }
         window.panel.searchBar.onQueryChanged = { [weak self] query in self?.query(query) }
@@ -59,6 +62,7 @@ public final class PickerController {
         window.panel.list.onPin = { [weak self] hash in self?.pin(hash) }
         window.panel.list.onCopyPlain = { [weak self] hash in self?.choose(hash, style: .plain) }
         window.panel.list.onDelete = { [weak self] hash in self?.delete(hash) }
+        window.panel.list.onEndReached = { [weak self] in self?.reachedEnd() }
         window.panel.footer.onOpenSettings = { [weak self] in
             self?.hide()
             self?.onOpenSettings?()
@@ -83,14 +87,20 @@ public final class PickerController {
         previewRequests = previewRequests.reopened()
         link.opened()
         hoverArmed = false
-        model = PickerModel(rows: history.clips, total: history.total).reset()
+        paging = PickerPaging()
+        let page = paging.page(of: history)
+        model = PickerModel(rows: page.clips, total: page.total).reset()
         window.panel.footer.showError(nil)
         window.panel.searchBar.text = ""
         render(rebuild: true)
         window.present()
     }
 
-    public func hide() { window.close() }
+    /// Closes the picker, and stops reading more than a page of history.
+    public func hide() {
+        window.close()
+        link.firstPage()
+    }
 
     public func toggle() {
         if window.isVisible {
@@ -128,17 +138,21 @@ public final class PickerController {
 
     // MARK: - Intent
 
+    /// Searches for `text`, back on the first page.
     private func query(_ text: String) {
         model = model.withQuery(text)
+        paging = PickerPaging()
         window.panel.footer.showError(nil)
         link.search(text)
     }
 
+    /// Applies a decoded key press, `command`, to the model and the daemon.
     private func handle(_ command: PickerCommand) {
         let (next, effect) = model.handling(command)
         if next != model {
             model = next
             render(rebuild: false)
+            if next.isOnLastRow { reachedEnd() }
         }
         guard let effect else { return }
         switch effect {
@@ -203,7 +217,7 @@ extension PickerController {
         switch event {
         case .history(let page):
             history = page
-            if model.draws(replyTo: "", isVisible: isVisible) { apply(page) }
+            if model.draws(replyTo: "", isVisible: isVisible) { apply(paging.page(of: page)) }
         case .results(let query, let page):
             if model.draws(replyTo: query, isVisible: isVisible) { apply(page) }
         case .preview(let hash, let document):
@@ -252,19 +266,13 @@ extension PickerController {
         render(rebuild: true)
     }
 
-    /// Caches the picture in `document` for `hash`, and redraws an open picker.
-    private func store(preview document: PreviewDocument, for hash: String) {
-        let texture = document.bytes.flatMap { thumbnails.store(hash: hash, data: $0) }
-        previewRequests = previewRequests.answered(hash, .init(document, decoded: texture != nil))
-        if texture != nil, isVisible { render(rebuild: true) }
-    }
-
     // MARK: - Rendering
 
     /// Draws the model, rebuilding every row when `rebuild` is true and moving
     /// the selection alone otherwise.
-    private func render(rebuild: Bool) {
+    func render(rebuild: Bool) {
         let rows = model.rows
+        var appended = false
         documents = Dictionary(rows.map { ($0.contentHash, $0) }, uniquingKeysWith: { first, _ in first })
         if rows.isEmpty {
             window.panel.showEmpty(model.query.isEmpty ? .noHistory : .noMatches)
@@ -272,28 +280,16 @@ extension PickerController {
             window.panel.showList()
             if rebuild {
                 let now = Date()
-                window.panel.list.setRows(
+                appended = window.panel.list.setRows(
                     rows,
                     text: { PickerRowTextBuilder.make($0, now: now) },
                     texture: { [thumbnails] in thumbnails.texture(for: $0.contentHash) })
                 requestPreviews(rows)
             }
-            window.panel.list.select(index: model.selectedIndex)
+            window.panel.list.select(index: model.selectedIndex, reveal: !appended)
         }
         window.panel.searchBar.showResults(
             shown: rows.count, total: model.total, hasQuery: !model.query.isEmpty)
         window.resize(for: rows)
-    }
-
-    /// Asks for the pictures of the first rows that have one and are not cached,
-    /// once each — the macOS list prefetches the first twenty for the same
-    /// reason, so scrolling does not stutter fetching them one at a time.
-    private func requestPreviews(_ rows: [ClipDocument]) {
-        for document in rows.prefix(20) where document.hasPreview && !document.isConcealed {
-            let hash = document.contentHash
-            guard !thumbnails.contains(hash), previewRequests.needsAsking(hash) else { continue }
-            previewRequests = previewRequests.asking(hash)
-            link.preview(hash: hash)
-        }
     }
 }
