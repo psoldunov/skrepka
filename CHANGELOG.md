@@ -13,6 +13,84 @@ download — is the whole update path on a Mac. On Linux it is re-running
 `install.sh`, installing the next release's package, `dnf upgrade` from COPR on
 Fedora, `pacstall -Up` with Pacstall, or `nix flake update`.
 
+## [0.5.0](https://github.com/psoldunov/skrepka/releases/tag/v0.5.0) — 2026-12-04
+
+Fixes from an audit of the whole codebase. Concealed copies stay concealed,
+sync keeps going past about 13,000 entries, and pairing and file sync check
+what a peer sends more strictly. On Linux the picker reads history a page at a
+time, and a broken `config.json` no longer costs any history. A 0.5.0 machine
+syncs with a 0.4.0 one, so devices can be updated one at a time.
+
+### Fixed
+
+- **Concealed copies stay concealed.** A password manager's copy of text
+  already in your history now conceals the existing entry, which used to stay
+  on show, and Skrepka checks the privacy markers on every item of a copy
+  instead of the first alone. On the Mac, pasting a concealed entry marks it
+  concealed again and keeps it off Universal Clipboard. On Linux, a copy that
+  offers KDE's password-manager hint is dropped when the hint cannot be read,
+  on Wayland and on X11.
+- **A copy made while an excluded app was in front is refused, however briefly
+  it was there.** The Mac app reads the clipboard on a timer, and an excluded
+  app that came forward, copied and quit between two reads had its copy
+  recorded. Every app switch since the last read now counts.
+- **Automatic paste checks before it presses ⌘V.** If the app you chose the
+  entry for is no longer in front, or something else changed the clipboard in
+  the meantime, the Mac app leaves the entry on the clipboard and skips the
+  keystroke.
+- **Sync keeps going past about 13,000 entries.** A device sent the list of
+  entries it holds as one message, and at around 13,000 entries that message
+  outgrew the protocol's size limit. The list now goes out in pages, which
+  0.4.0 already reads.
+- **A deletion sticks when the device that copied the entry has a clock
+  running ahead.** The deletion is now dated no earlier than the entry it
+  removes. Copying the same thing again on purpose still brings it back, and
+  an entry deleted while its contents were still arriving from a peer stays
+  deleted.
+- **A peer can no longer put one of this machine's own files on the
+  clipboard.** A file reference that arrives from a peer is dropped unless
+  Skrepka wrote that file itself. Entries stored before this release carry no
+  record of where their files came from, so this covers new ones only.
+- **Pairing is stricter.** A device on the network that is not paired is cut
+  off at its first malformed message, and the diagnostics it can fill are
+  capped. On the Mac, a pairing request still waiting for your answer is
+  refused when pairing stops. The other device's fingerprint is now saved
+  before Skrepka sends its confirmation.
+- **A network volume that stops answering no longer stalls capture.**
+  Inspecting a copied file happens outside the loop that records copies, and
+  the copies waiting on it are limited, so a hung volume delays only its own
+  entry.
+- **A broken `config.json` on Linux no longer deletes history.** The daemon
+  fell back to the default retention when it could not read its settings, and
+  evicted whatever that allowed. It now keeps the unreadable file as
+  `config.json.bad`, numbered when that name is taken, writes settings with
+  eviction turned off in its place and logs a warning. Retention stays off
+  until you set it again.
+- **Losing the X server no longer takes `skrepkad` with it.** Xlib exited the
+  whole daemon when its display went away. The X11 capture session now ends
+  and the daemon starts a new one.
+- **The Linux picker reads 200 entries at a time.** History and search ask the
+  daemon for one page, the count still shows the full total, and reaching the
+  end of the list by scrolling or with the keyboard loads the next page. A
+  hidden picker keeps the replies it gets without building rows from them.
+- **A slow copy no longer pastes into the next picker.** When the daemon was
+  slow to answer, a paste could land after you had opened the picker again.
+  Only the newest choice pastes now, and opening the picker cancels one still
+  waiting.
+- **Quitting `skrepka-gui` with Settings open ends the process.** It used to
+  keep running and keep the app's name on the session bus.
+- **Alt+F4 on the GNOME and X11 picker hides it, as Escape does.** The window
+  manager's close destroyed the plain picker window.
+- **Sync on the Mac no longer decodes every stored entry twice per paired
+  device every 30 seconds.**
+
+### Changed
+
+- **Linux builds use Swift 6.4.3, up from 6.3.3.** The glibc and GTK versions
+  a Linux machine needs are unchanged. Dependencies are updated on both
+  platforms: swift-nio 2.105.3, swift-nio-ssl 2.37.8, swift-certificates
+  1.21.2, swift-log 1.17.2 and, on the Mac, KeyboardShortcuts 3.1.0.
+
 ## [0.4.0](https://github.com/psoldunov/skrepka/releases/tag/v0.4.0) — 2026-10-04
 
 A Linux picker you can size, and a round of Linux polish. Settings → General →
