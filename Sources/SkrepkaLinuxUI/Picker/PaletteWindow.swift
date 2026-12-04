@@ -135,13 +135,15 @@ public final class PaletteWindow {
     }
 
     /// Sizes the panel to fit `documents`, clamped to the output. The
-    /// arithmetic is `PaletteMetrics`', over the document's own "has a
-    /// preview" flag rather than a `ClipSummary`'s.
+    /// arithmetic is `PaletteMetrics`', over each document's tile rather than a
+    /// `ClipSummary`'s.
+    ///
+    /// - Parameter documents: The rows on screen.
     public func resize(for documents: [ClipDocument]) {
         sizedDocuments = documents
         let metrics = metrics
         wantedHeight = metrics.wantedHeight(
-            rowHeights: documents.map { metrics.rowHeight(isImage: $0.hasPreview && !$0.isConcealed) })
+            rowHeights: documents.map { metrics.rowHeight(for: $0) })
         if let overlay {
             // The overlay covers the output whatever the panel's size, so only
             // the panel's place in it is laid out again — the layer surface

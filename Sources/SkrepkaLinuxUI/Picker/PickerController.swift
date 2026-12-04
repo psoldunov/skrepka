@@ -220,8 +220,8 @@ extension PickerController {
             if model.draws(replyTo: "", isVisible: isVisible) { apply(paging.page(of: page)) }
         case .results(let query, let page):
             if model.draws(replyTo: query, isVisible: isVisible) { apply(page) }
-        case .preview(let hash, let document):
-            store(preview: document, for: hash)
+        case .preview(let target, let document):
+            store(preview: document, for: target)
         case .transfers(let fractions):
             window.panel.list.showTransfers(fractions)
         case .settings, .copied, .failed, .unreachable:
@@ -283,7 +283,7 @@ extension PickerController {
                 appended = window.panel.list.setRows(
                     rows,
                     text: { PickerRowTextBuilder.make($0, now: now) },
-                    texture: { [thumbnails] in thumbnails.texture(for: $0.contentHash) })
+                    textures: { [thumbnails] in thumbnails.textures(for: $0) })
                 requestPreviews(rows)
             }
             window.panel.list.select(index: model.selectedIndex, reveal: !appended)

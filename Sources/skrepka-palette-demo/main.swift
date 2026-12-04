@@ -34,7 +34,8 @@ let scale =
 
 let daemon = FakePickerDaemon(
     rows: showEmpty ? [] : DemoClips.all(),
-    previewPNG: DemoClips.previewPNG())
+    previewPNG: DemoClips.previewPNG(),
+    layerPNGs: DemoClips.layerPNGs())
 
 do {
     let controller = try PickerController(connect: { daemon })

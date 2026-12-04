@@ -35,7 +35,7 @@ public actor PickerLink {
         case copy(hash: String, style: CopyStyle, choice: Int)
         /// A pin or a delete: after it the open view is read again.
         case change(@Sendable (any PickerDaemon) async throws -> ActionDocument)
-        case preview(hash: String)
+        case preview(PreviewTarget)
         case settings
         case shutdown
     }
@@ -98,7 +98,8 @@ public actor PickerLink {
     nonisolated func firstPage() { enqueue(.historyLimit(Self.rowLimit)) }
 
     public nonisolated func search(_ query: String) { enqueue(.search(query)) }
-    public nonisolated func preview(hash: String) { enqueue(.preview(hash: hash)) }
+    /// Asks for the picture `target` names.
+    public nonisolated func preview(_ target: PreviewTarget) { enqueue(.preview(target)) }
     public nonisolated func refreshSettings() { enqueue(.settings) }
     /// Copies one entry. `choice` comes back in the reply — see ``PickerChoice``.
     public nonisolated func copy(hash: String, style: CopyStyle, choice: Int) {
@@ -150,8 +151,8 @@ public actor PickerLink {
             } onSuccess: {
                 await self.refreshOpen()
             }
-        case .preview(let hash):
-            await loadPreview(hash: hash)
+        case .preview(let target):
+            await loadPreview(target)
         case .settings:
             await loadSettings()
         case .shutdown:
@@ -214,19 +215,17 @@ public actor PickerLink {
         }
     }
 
-    private func loadPreview(hash: String) async {
-        // A preview that fails is not worth a footer error: the row keeps its
-        // placeholder, which is a fine second choice. It is still reported, as
-        // a preview with no picture, so the next opening asks again rather
-        // than the row waiting for an answer that is never coming.
+    /// Fetches one picture and reports it. A failure is not worth a footer
+    /// error: the row keeps its stand-in. It is still reported, as a preview
+    /// with no picture, so the next opening asks again.
+    ///
+    /// - Parameter target: The picture.
+    private func loadPreview(_ target: PreviewTarget) async {
         do {
-            report(.preview(hash: hash, document: try await connect().preview(.hash(hash), maxBytes: 0)))
+            report(.preview(target, document: try await target.fetch(from: connect())))
         } catch {
-            report(
-                .preview(
-                    hash: hash,
-                    document: .unavailable(
-                        PickerEvent.unreachable(for: error).failureDetail, contentHash: hash)))
+            let reason = PickerEvent.unreachable(for: error).failureDetail
+            report(.preview(target, document: .unavailable(reason, contentHash: target.hash)))
         }
     }
 

@@ -11,8 +11,8 @@ public enum PickerEvent: Sendable {
     /// the query that asked for it so the controller can drop one that a later
     /// keystroke has already outraced.
     case results(query: String, page: HistoryDocument)
-    /// The picture one entry holds, for the row to draw.
-    case preview(hash: String, document: PreviewDocument)
+    /// One picture of an entry, for its row to draw.
+    case preview(PreviewTarget, document: PreviewDocument)
     /// Whether choosing an entry pastes it, for the footer and paste gate.
     case settings(pasteAutomatically: Bool)
     /// A copy landed on the clipboard; the picker closes, then may paste — if
