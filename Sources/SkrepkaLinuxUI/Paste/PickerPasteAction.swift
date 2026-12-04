@@ -1,10 +1,6 @@
 enum PickerPasteAction {
-    /// Whether a `.copied` reply still belongs to the picker on screen: it is
-    /// visible, and it is the opening the entry was chosen in.
-    static func shouldComplete(isVisible: Bool, chosenOpening: Int?, currentOpening: Int) -> Bool {
-        isVisible && chosenOpening == currentOpening
-    }
-
+    /// Hides the picker and, when `isAutomatic`, pastes through `paster` once
+    /// `afterModifiersReleased` runs what it is given.
     static func complete(
         isAutomatic: Bool,
         paster: (any PasteHandling)?,

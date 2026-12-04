@@ -4,18 +4,20 @@ import SkrepkaIPC
 /// What ``PickerLink`` tells the controller, on the concurrency pool, for the
 /// controller to apply on GTK's loop thread through a ``MainLoopInbox``.
 public enum PickerEvent: Sendable {
-    /// The full history, newest first — a prefetch, or a re-fetch after the
-    /// history changed. Painted straight away only when the query is blank.
-    case history([ClipDocument])
-    /// A search reply, tagged with the query that asked for it so the
-    /// controller can drop one that a later keystroke has already outraced.
-    case results(query: String, rows: [ClipDocument])
+    /// The first page of the history, newest first, with the total — a
+    /// prefetch, or a re-fetch after the history changed.
+    case history(HistoryDocument)
+    /// The first page of a search's matches, with how many matched, tagged with
+    /// the query that asked for it so the controller can drop one that a later
+    /// keystroke has already outraced.
+    case results(query: String, page: HistoryDocument)
     /// The picture one entry holds, for the row to draw.
     case preview(hash: String, document: PreviewDocument)
     /// Whether choosing an entry pastes it, for the footer and paste gate.
     case settings(pasteAutomatically: Bool)
-    /// A copy landed on the clipboard; the picker closes, then may paste.
-    case copied(automatically: Bool)
+    /// A copy landed on the clipboard; the picker closes, then may paste — if
+    /// `choice` is still the one it awaits.
+    case copied(choice: Int, automatically: Bool)
     /// An action was attempted and refused, with a sentence for the footer.
     case failed(String)
     /// The daemon could not be reached, with a headline and a remedy for the
