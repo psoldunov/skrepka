@@ -105,7 +105,7 @@ public actor SyncResponder {
 
     /// Answers until the peer hangs up, or until first contact is finished.
     ///
-    /// A `pairConfirm` written ends the exchange and saves the pin if accepted.
+    /// An accepted pairing is saved before its confirmation ends the exchange.
     /// ``PinPolicy/pairingMessages`` defines first contact as one request and
     /// one confirm, and a connection left open past the confirm is one an
     /// unauthenticated peer can raise a second approval sheet on — which is the
@@ -114,12 +114,12 @@ public actor SyncResponder {
     public func serve() async throws {
         while let message = try await connection.receive() {
             for reply in try await replies(to: message) {
-                try await connection.send(reply)
                 if case .pairConfirm(_, let accepted, _) = reply {
-                    if accepted, let proposal { try await trust.savePairedPeer(proposal.peer) }
+                    try await sendPairConfirmation(reply, accepting: accepted ? proposal?.peer : nil)
                     await connection.close()
                     return
                 }
+                try await connection.send(reply)
             }
         }
     }

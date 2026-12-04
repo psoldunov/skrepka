@@ -4,6 +4,29 @@ import Foundation
 /// that answers a peer's *questions* stays readable beside the one that decides
 /// whether to trust it at all.
 extension SyncResponder {
+    /// Sends the confirmation reply after saving the accepted peer, if any.
+    /// Rolls back a pin this exchange created if sending the reply fails.
+    ///
+    /// - Parameters:
+    ///   - reply: the pairing confirmation to send.
+    ///   - peer: the peer approved by the user, or nil for a refusal.
+    func sendPairConfirmation(_ reply: SyncMessage, accepting peer: PairedPeer?) async throws {
+        guard let peer else {
+            try await connection.send(reply)
+            return
+        }
+        let wasPaired = try await trust.pairedPeer(peer.deviceID) != nil
+        try await trust.savePairedPeer(peer)
+        do {
+            try await connection.send(reply)
+        } catch {
+            if !wasPaired, try await trust.pairedPeer(peer.deviceID) == peer {
+                try await trust.forgetPairedPeer(peer.deviceID)
+            }
+            throw error
+        }
+    }
+
     /// Turns one `pairRequest` — and only one — into the answer the user chose.
     ///
     /// The certificate handed to ``PairingSession/proposal(for:presentedCertificateDER:now:)``
