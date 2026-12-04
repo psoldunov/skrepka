@@ -67,10 +67,20 @@ let
     # the toolchain's own relative lookups.
     dontFixup = true;
 
+    # The tarball's usr/ stays usr/: SwiftPM takes the toolchain root to be two
+    # levels above swiftc, and Swift Build, its default build system since 6.4,
+    # looks for usr/bin/swiftc under that root. Flattened into $out, the root
+    # becomes /nix/store and every build fails to find swiftc.
+    #
+    # Swift Build also runs its tasks without LD_LIBRARY_PATH, so the
+    # compatibility libraries below are linked into usr/lib/swift/linux, the
+    # RUNPATH of swift-driver and swift-build, where the loader finds them by
+    # file name all the same.
     installPhase = ''
       runHook preInstall
       mkdir -p $out
-      cp -a usr/. $out/
+      cp -a usr $out/
+      ln -s ${toolchainCompat}/lib/* $out/usr/lib/swift/linux/
       runHook postInstall
     '';
 
@@ -102,9 +112,10 @@ let
   #       /usr/lib, never finds them. `swift` fails to start.
   #   libcurl.so.4  the versioned build above.
   #
-  # A directory of those names on LD_LIBRARY_PATH is searched by file name
-  # instead, and keeps the second libcurl out of /usr, where it would collide
-  # with the one git and the rest of the closure bring.
+  # A directory of those names on LD_LIBRARY_PATH, or in the toolchain's own
+  # RUNPATH, is searched by file name instead, and keeps the second libcurl out
+  # of /usr, where it would collide with the one git and the rest of the
+  # closure bring.
   toolchainCompat = runCommand "swift-toolchain-compat-libs" { } ''
     mkdir -p $out/lib
     for name in ncurses form panel; do
@@ -199,14 +210,14 @@ buildFHSEnv {
   inherit runScript;
 
   profile = ''
-    export PATH="${toolchain}/bin:$PATH"
+    export PATH="${toolchain}/usr/bin:$PATH"
     export LD_LIBRARY_PATH="${toolchainCompat}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     # Some packages, wayland-protocols among them, ship their .pc in
     # share/pkgconfig rather than lib/pkgconfig.
     export PKG_CONFIG_PATH="/usr/lib/pkgconfig:/usr/share/pkgconfig"
     # The Linux SwiftLint binary loads SourceKit at runtime; the toolchain lives
     # outside /usr, so it has to be told where.
-    export LINUX_SOURCEKIT_LIB_PATH="${toolchain}/lib"
+    export LINUX_SOURCEKIT_LIB_PATH="${toolchain}/usr/lib"
     # Lets scripts/lib/linux-env.sh recognise it is already inside.
     export SKREPKA_LINUX_ENV=nix
   '';
