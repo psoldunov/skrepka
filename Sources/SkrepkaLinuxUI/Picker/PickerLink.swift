@@ -28,7 +28,7 @@ public actor PickerLink {
         /// alone, and only when the last read of it failed.
         case prefetch(onlyIfStale: Bool = false)
         case search(String)
-        case copy(hash: String, style: CopyStyle)
+        case copy(hash: String, style: CopyStyle, choice: Int)
         case setPinned(hash: String, pinned: Bool)
         case delete(hash: String)
         case preview(hash: String)
@@ -86,8 +86,9 @@ public actor PickerLink {
     public nonisolated func search(_ query: String) { enqueue(.search(query)) }
     public nonisolated func preview(hash: String) { enqueue(.preview(hash: hash)) }
     public nonisolated func refreshSettings() { enqueue(.settings) }
-    public nonisolated func copy(hash: String, style: CopyStyle) {
-        enqueue(.copy(hash: hash, style: style))
+    /// Copies one entry. `choice` comes back in the reply — see ``PickerChoice``.
+    public nonisolated func copy(hash: String, style: CopyStyle, choice: Int) {
+        enqueue(.copy(hash: hash, style: style, choice: choice))
     }
     public nonisolated func setPinned(hash: String, pinned: Bool) {
         enqueue(.setPinned(hash: hash, pinned: pinned))
@@ -116,11 +117,11 @@ public actor PickerLink {
         case .search(let query):
             lastQuery = query
             await refreshOpen()
-        case .copy(let hash, let style):
+        case .copy(let hash, let style, let choice):
             await act {
                 try await self.connect().copy(.hash(hash), style: style)
             } onSuccess: {
-                self.report(.copied(automatically: self.pasteAutomatically))
+                self.report(.copied(choice: choice, automatically: self.pasteAutomatically))
             }
         case .setPinned(let hash, let pinned):
             await act {

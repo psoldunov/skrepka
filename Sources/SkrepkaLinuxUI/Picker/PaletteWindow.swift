@@ -202,6 +202,11 @@ public final class PaletteWindow {
 
     // MARK: - Keys
 
+    /// Drops an action still waiting in ``afterModifiersReleased(_:)``.
+    func cancelModifierWait() {
+        modifierWait.cancel()
+    }
+
     /// Runs `action` when Shift, Alt, Ctrl and Super are up, or after one
     /// second. The deadline keeps a lost release notification from blocking paste.
     func afterModifiersReleased(_ action: @escaping () -> Void) {

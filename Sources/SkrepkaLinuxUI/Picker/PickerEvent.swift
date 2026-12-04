@@ -15,8 +15,9 @@ public enum PickerEvent: Sendable {
     case preview(hash: String, document: PreviewDocument)
     /// Whether choosing an entry pastes it, for the footer and paste gate.
     case settings(pasteAutomatically: Bool)
-    /// A copy landed on the clipboard; the picker closes, then may paste.
-    case copied(automatically: Bool)
+    /// A copy landed on the clipboard; the picker closes, then may paste — if
+    /// `choice` is still the one it awaits.
+    case copied(choice: Int, automatically: Bool)
     /// An action was attempted and refused, with a sentence for the footer.
     case failed(String)
     /// The daemon could not be reached, with a headline and a remedy for the

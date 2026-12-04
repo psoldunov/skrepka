@@ -32,9 +32,8 @@ public final class PickerController {
     /// once it has, so a pointer that the surface merely mapped under does not
     /// pull the selection off the top row.
     private var hoverArmed = false
-    /// Counts openings, so a reply to an entry chosen in an earlier one is told apart.
-    private var opening = 0
-    private var chosenOpening: Int?
+    /// The choice whose copy reply may still close the picker and paste.
+    private var choice = PickerChoice()
     /// Retains the demo's one-shot menu timer for its lifetime.
     var menuTimer: LoopTimer?
 
@@ -76,9 +75,11 @@ public final class PickerController {
         Task(priority: .medium) { await link.start() }
     }
 
-    /// Opens the picker on the cached history.
+    /// Opens the picker on the cached history, superseding anything chosen
+    /// before.
     public func show() {
-        opening += 1
+        choice = choice.settled()
+        paster?.cancel()
         previewRequests = previewRequests.reopened()
         link.opened()
         hoverArmed = false
@@ -156,12 +157,15 @@ public final class PickerController {
         render(rebuild: false)
     }
 
-    /// Asks for `hash` to be copied in `style`.
+    /// Asks for `hash` to be copied in `style`. A paste still waiting for an
+    /// earlier choice is dropped.
     private func choose(_ hash: String, style: CopyStyle) {
-        chosenOpening = opening
+        choice = choice.choosing()
+        window.cancelModifierWait()
+        paster?.cancel()
         window.panel.footer.showError(nil)
         link.refreshSettings()
-        link.copy(hash: hash, style: style)
+        link.copy(hash: hash, style: style, choice: choice.latest)
     }
 
     /// Toggles a row's pin from the context menu, reading its current state.
@@ -212,18 +216,16 @@ extension PickerController {
     }
 
     /// What became of something the user asked for, in `event`. A copy reply
-    /// to a dismissed or replaced opening leaves the entry copied, and nothing
-    /// else.
+    /// for a superseded choice, or a dismissed picker, leaves the entry copied
+    /// and nothing else.
     private func applyOutcome(_ event: PickerEvent) {
         switch event {
         case .settings(let automatically):
             window.panel.footer.showPasteAutomatically(automatically)
             paster?.setAutomaticPasteEnabled(automatically)
-        case .copied(let automatically):
-            guard
-                PickerPasteAction.shouldComplete(
-                    isVisible: isVisible, chosenOpening: chosenOpening, currentOpening: opening)
-            else { return }
+        case .copied(let id, let automatically):
+            guard choice.completes(id, isVisible: isVisible) else { return }
+            choice = choice.settled()
             PickerPasteAction.complete(
                 isAutomatic: automatically,
                 paster: paster,

@@ -168,7 +168,9 @@ final class RemoteDesktopPaster {
         return pending
     }
 
-    private func cancelPendingPaste() {
+    /// Answers a paste still waiting on the desktop as superseded, and drops
+    /// its delayed injection.
+    func cancelPendingPaste() {
         pendingInjectionTimer?.cancel()
         pendingInjectionTimer = nil
         let delayedSession = pendingInjectionSession
