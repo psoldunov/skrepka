@@ -31,17 +31,30 @@ enum PickerTile: Equatable {
         }
     }
 
-    /// The layers a tile draws out of those that have loaded.
+    /// Where one layer's picture stands.
+    enum Layer<Picture> {
+        /// Not answered yet, or about to be asked for again.
+        case pending
+        /// Answered without a picture this process can draw.
+        case failed
+        /// Ready to draw.
+        case loaded(Picture)
+    }
+
+    /// The pictures a tile draws out of its layers.
     ///
-    /// A layer behind a missing one is held back: closing the gap would draw it
-    /// in front, and the stack would reshuffle as the answers arrive in any
-    /// order. So a new layer only ever appears behind those already drawn.
+    /// Layers behind a pending one are held back: drawing them would reshuffle
+    /// the stack when it arrives, as the answers come in any order. A failed one
+    /// is never coming, so the layers behind it close the gap.
     ///
-    /// - Parameter layers: One slot per layer, front first; nil where the
-    ///   picture has not arrived or failed.
-    /// - Returns: The layers before the first nil.
-    static func frontRun<Layer>(_ layers: [Layer?]) -> [Layer] {
-        Array(layers.prefix { $0 != nil }.compactMap { $0 })
+    /// - Parameter layers: One slot per layer, front first.
+    /// - Returns: The loaded pictures before the first pending layer, in order.
+    static func frontRun<Picture>(_ layers: [Layer<Picture>]) -> [Picture] {
+        layers.prefix { layer in
+            if case .pending = layer { false } else { true }
+        }.compactMap { layer in
+            if case .loaded(let picture) = layer { picture } else { nil }
+        }
     }
 
     /// The number the tile's corner badge shows.
@@ -76,3 +89,6 @@ enum PickerTile: Equatable {
         }
     }
 }
+
+/// Spelled out so that parameterised tests can pass layers as arguments.
+extension PickerTile.Layer: Sendable where Picture: Sendable {}

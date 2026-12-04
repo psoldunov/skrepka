@@ -54,12 +54,16 @@ final class ThumbnailCache {
 
     /// The pictures `document`'s tile can draw now, front first.
     ///
-    /// - Parameter document: The row's entry.
-    /// - Returns: The cached textures of the unbroken run from the front layer;
-    ///   see ``PickerTile/frontRun(_:)``.
-    func textures(for document: ClipDocument) -> [OpaquePointer] {
+    /// - Parameters:
+    ///   - document: The row's entry.
+    ///   - requests: What has been answered without a picture.
+    /// - Returns: The cached textures ``PickerTile/frontRun(_:)`` lets through.
+    func textures(for document: ClipDocument, requests: PreviewRequests) -> [OpaquePointer] {
         PickerTile.frontRun(
-            PickerTile(document).targets(hash: document.contentHash).map { texture(for: $0.key) })
+            PickerTile(document).targets(hash: document.contentHash).map { target in
+                if let texture = texture(for: target.key) { return .loaded(texture) }
+                return requests.hasFailed(target.key) ? .failed : .pending
+            })
     }
 
     func contains(_ hash: String) -> Bool {

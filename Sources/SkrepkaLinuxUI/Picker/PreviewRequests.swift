@@ -54,6 +54,15 @@ struct PreviewRequests: Equatable {
         !pending.contains(hash) && !unanswered.contains(hash) && !undecodable.contains(hash)
     }
 
+    /// Whether `hash` was answered without a picture and is not due to be asked
+    /// for again before the next opening, if ever.
+    ///
+    /// - Parameter hash: The picture's key.
+    /// - Returns: False while it is unasked, pending or decoded.
+    func hasFailed(_ hash: String) -> Bool {
+        unanswered.contains(hash) || undecodable.contains(hash)
+    }
+
     /// These requests, with `hash` asked for.
     func asking(_ hash: String) -> PreviewRequests {
         PreviewRequests(pending: pending.union([hash]), unanswered: unanswered, undecodable: undecodable)
