@@ -16,7 +16,7 @@ struct ClipboardWatcherSourceEndTests {
             source: source,
             rules: CaptureRules(),
             pollInterval: .seconds(3600),
-            sourceProvider: { nil }
+            sourceProvider: { (nil, []) }
         )
         let stream = await watcher.start()
         await source.finishNotifications()

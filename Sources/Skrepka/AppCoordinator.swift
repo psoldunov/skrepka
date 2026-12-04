@@ -55,6 +55,7 @@ final class AppCoordinator {
     /// Guards against stacking alerts if several pastes fail in a row.
     private var isPresentingNotice = false
 
+    /// Constructs the app services and connects them to the clipboard watcher.
     init() {
         let preferences = Preferences()
         self.preferences = preferences
@@ -69,14 +70,11 @@ final class AppCoordinator {
         store.fileCache = fileCache
         self.fileCache = fileCache
 
+        let appActivations = WorkspaceAppActivations()
         watcher = ClipboardWatcher(
             source: PasteboardReader(),
             rules: preferences.captureRules,
-            sourceProvider: {
-                // NSWorkspace carries no main-actor annotation in the macOS 26
-                // SDK, so reading it from the watcher actor is sanctioned.
-                NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            }
+            sourceProvider: { await appActivations.observe() }
         )
         let transferProgress = TransferProgress()
         pickerModel = PickerModel(
