@@ -29,11 +29,11 @@ struct PickerLinkRetryTests {
         link.opened()
 
         let second = try #require(await next.next())
-        guard case .history(let rows) = second else {
+        guard case .history(let page) = second else {
             Issue.record("expected the list on opening, got \(second)")
             return
         }
-        #expect(rows.map(\.contentHash) == [FlakyHistoryDaemon.clip.contentHash])
+        #expect(page.clips.map(\.contentHash) == [FlakyHistoryDaemon.clip.contentHash])
         #expect(await daemon.historyCalls == 2)
         await link.shutdown()
     }
@@ -69,12 +69,13 @@ struct PickerLinkRetryTests {
         _ = try #require(await next.next())
 
         link.opened()
-        // The sync point again: a refresh re-runs the open search, which
-        // fails, and its answer comes after the opening's.
+        // The sync point again: a refresh reads the history and re-runs the
+        // open search, which fails, and both answers come after the opening's.
         link.refresh()
         _ = try #require(await next.next())
+        _ = try #require(await next.next())
 
-        #expect(await daemon.historyCalls == 1)
+        #expect(await daemon.historyCalls == 2)
         await link.shutdown()
     }
 

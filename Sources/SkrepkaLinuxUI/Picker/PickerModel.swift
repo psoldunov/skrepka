@@ -20,7 +20,16 @@ public struct PickerModel: Equatable, Sendable {
     /// The `contentHash` the user is on, or nil for "the first row".
     public private(set) var selectedHash: String?
 
-    public init(rows: [ClipDocument] = [], query: String = "", selectedHash: String? = nil) {
+    /// How many entries the daemon holds, or matched the query — more than
+    /// `rows` when they are one page of it.
+    public private(set) var total: Int
+
+    /// A model of `rows`, searched for with `query`, with the selection on
+    /// `selectedHash`. A nil `total` means `rows` is all there is.
+    public init(
+        rows: [ClipDocument] = [], query: String = "", selectedHash: String? = nil, total: Int? = nil
+    ) {
+        self.total = total ?? rows.count
         self.rows = rows
         self.query = query
         self.selectedHash = selectedHash
@@ -28,15 +37,24 @@ public struct PickerModel: Equatable, Sendable {
 
     public var isEmpty: Bool { rows.isEmpty }
 
-    /// Whether a reply carrying `rows` has to be drawn.
+    /// Whether a reply carrying `rows` out of `total` has to be drawn.
     ///
     /// Rows identical to these are skipped — a search reply and a
     /// `HistoryChanged`-driven re-prefetch often carry the same list — except
     /// over a failure. A reply is the daemon answering again, and skipping one
     /// whose rows matched, an empty history most often, left "Can't reach
     /// Skrepka" on screen after the daemon was back.
-    public func needsDrawing(_ rows: [ClipDocument], overFailure isShowingFailure: Bool) -> Bool {
-        isShowingFailure || rows != self.rows
+    /// Whether a reply to `query` — blank for the history — is drawn now.
+    /// Nothing is while the picker is hidden: opening it draws the cached
+    /// history, and building rows nobody sees stalls GTK's loop thread.
+    public func draws(replyTo query: String, isVisible: Bool) -> Bool {
+        isVisible && query == self.query
+    }
+
+    public func needsDrawing(
+        _ rows: [ClipDocument], total: Int? = nil, overFailure isShowingFailure: Bool
+    ) -> Bool {
+        isShowingFailure || rows != self.rows || (total ?? rows.count) != self.total
     }
 
     /// The selected row: the one whose hash matches, or the first when the hash
@@ -59,24 +77,25 @@ public struct PickerModel: Equatable, Sendable {
 
     // MARK: - Mutations
 
-    /// Replaces the rows, keeping the selection on the same entry when it is
+    /// Replaces the rows and the total, keeping the selection on the same entry when it is
     /// still present and moving it to the top when it is not — which is what a
     /// fresh set of search results should do.
-    public func withRows(_ rows: [ClipDocument]) -> PickerModel {
+    public func withRows(_ rows: [ClipDocument], total: Int? = nil) -> PickerModel {
         let keep = selectedHash.flatMap { hash in rows.first { $0.contentHash == hash }?.contentHash }
-        return PickerModel(rows: rows, query: query, selectedHash: keep ?? rows.first?.contentHash)
+        return PickerModel(
+            rows: rows, query: query, selectedHash: keep ?? rows.first?.contentHash, total: total)
     }
 
     /// Records what is in the search field. The rows stay until a reply lands,
     /// so the list does not blank while the daemon is thinking.
     public func withQuery(_ query: String) -> PickerModel {
-        PickerModel(rows: rows, query: query, selectedHash: selectedHash)
+        PickerModel(rows: rows, query: query, selectedHash: selectedHash, total: total)
     }
 
     /// A fresh opening: the query cleared and the top row selected, matching the
     /// macOS `reset`.
     public func reset() -> PickerModel {
-        PickerModel(rows: rows, query: "", selectedHash: rows.first?.contentHash)
+        PickerModel(rows: rows, query: "", selectedHash: rows.first?.contentHash, total: total)
     }
 
     public func movingSelection(by offset: Int) -> PickerModel {
@@ -98,7 +117,7 @@ public struct PickerModel: Equatable, Sendable {
 
     /// Puts the selection on a specific entry — a hover or a click.
     public func selecting(hash: String) -> PickerModel {
-        PickerModel(rows: rows, query: query, selectedHash: hash)
+        PickerModel(rows: rows, query: query, selectedHash: hash, total: total)
     }
 
     /// Drops a row and moves the selection to its neighbour — the row that
@@ -109,9 +128,8 @@ public struct PickerModel: Equatable, Sendable {
         guard let index = rows.firstIndex(where: { $0.contentHash == hash }) else { return self }
         var remaining = rows
         remaining.remove(at: index)
-        guard !remaining.isEmpty else { return PickerModel(rows: [], query: query, selectedHash: nil) }
-        let neighbour = remaining[min(index, remaining.count - 1)].contentHash
-        return PickerModel(rows: remaining, query: query, selectedHash: neighbour)
+        let neighbour = remaining.isEmpty ? nil : remaining[min(index, remaining.count - 1)].contentHash
+        return PickerModel(rows: remaining, query: query, selectedHash: neighbour, total: total - 1)
     }
 
     // MARK: - Commands

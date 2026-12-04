@@ -15,10 +15,17 @@ public actor PickerLink {
     public typealias Connect = @Sendable () async throws -> any PickerDaemon
     public typealias Report = @Sendable (PickerEvent) -> Void
 
+    /// The most rows asked for at once. The list builds a widget tree per row on
+    /// GTK's loop thread, so the whole history is never fetched: a search still
+    /// reaches all of it through the daemon, and each reply carries the total.
+    static let rowLimit: UInt32 = 200
+
     enum Command: Sendable {
-        /// Re-read what the list shows: the full history, or the open search.
-        /// With `onlyIfStale`, the full history alone, and only when the last
-        /// read of it failed.
+        /// Re-read the history, and the open search if there is one. The
+        /// history is read even under a search because it is what opening the
+        /// picker paints: a picker closed on a search would otherwise open on
+        /// entries from before the change. With `onlyIfStale`, the history
+        /// alone, and only when the last read of it failed.
         case prefetch(onlyIfStale: Bool = false)
         case search(String)
         case copy(hash: String, style: CopyStyle)
@@ -101,14 +108,14 @@ public actor PickerLink {
         for await command in commands where await handle(command) { return }
     }
 
-    /// Runs one command. Answers whether it was the shutdown.
+    /// Runs one command, `command`. Answers whether it was the shutdown.
     private func handle(_ command: Command) async -> Bool {
         switch command {
         case .prefetch(let onlyIfStale):
             await prefetch(onlyIfStale: onlyIfStale)
         case .search(let query):
             lastQuery = query
-            await load(query)
+            await refreshOpen()
         case .copy(let hash, let style):
             await act {
                 try await self.connect().copy(.hash(hash), style: style)
@@ -145,22 +152,23 @@ public actor PickerLink {
     /// See ``Command/prefetch(onlyIfStale:)``.
     private func prefetch(onlyIfStale: Bool) async {
         if !onlyIfStale {
+            if !lastQuery.isEmpty { await load(nil) }
             await refreshOpen()
         } else if historyIsStale {
             await load(nil)
         }
     }
 
-    /// Loads the history, or the matches for `query`, and reports it. A `nil`
-    /// query is the full history, painted straight away; a real one is a search
-    /// reply, tagged so a stale one can be dropped.
+    /// Loads one page of the history, or of the matches for `query`, and reports
+    /// it. A `nil` query is the history; a real one is a search reply, tagged so
+    /// a stale one can be dropped.
     private func load(_ query: String?) async {
         do {
             let daemon = try await connect()
             if let query {
-                report(.results(query: query, rows: try await daemon.search(query, limit: 0).clips))
+                report(.results(query: query, page: try await daemon.search(query, limit: Self.rowLimit)))
             } else {
-                report(.history(try await daemon.history(limit: 0).clips))
+                report(.history(try await daemon.history(limit: Self.rowLimit)))
                 historyIsStale = false
             }
         } catch {
