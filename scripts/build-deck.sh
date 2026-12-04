@@ -25,7 +25,7 @@
 # Every command that runs in the image goes through scripts/linux.sh with
 # SKREPKA_LINUX_ARCH=amd64, so the image tag, the --platform, the bind mount,
 # the host-user mapping and the TTY decision are that script's and nowhere
-# else. The image is skrepka-linux:6.3-amd64, the tag scripts/linux-image.sh
+# else. The image is skrepka-linux:6.4-amd64, the tag scripts/linux-image.sh
 # gives the amd64 variant on every host, and this script builds it when the
 # tag is missing. Under emulation on an arm64 host that first build takes a few
 # minutes; subsequent runs reuse the cached image and only pay for what changed
@@ -40,7 +40,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 REPO="$(pwd)"
-SWIFT_VERSION="${SKREPKA_SWIFT_VERSION:-6.3}"
+SWIFT_VERSION="${SKREPKA_SWIFT_VERSION:-6.4}"
 IMAGE="skrepka-linux:${SWIFT_VERSION}-amd64"
 SCRATCH=".build-linux-x86_64"
 STAGE_ROOT="build/deck"

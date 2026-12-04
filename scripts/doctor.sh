@@ -69,7 +69,7 @@ check "GNOME extension" scripts/test-gnome-extension.sh
 
 # SwiftLint is not in the toolchain and is easy not to have installed, which
 # used to mean a Mac developer got a green gate for code the Linux gate refuses.
-# scripts/doctor-linux.sh runs SwiftLint 0.65.1 out of skrepka-linux:6.3
+# scripts/doctor-linux.sh runs SwiftLint 0.65.1 out of skrepka-linux:6.4
 # unconditionally, so the check is covered — but only if this says so, because a
 # skip that reads like an optional extra is how the coverage gets forgotten.
 optional_note "lint" swiftlint \

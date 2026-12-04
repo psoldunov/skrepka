@@ -108,12 +108,12 @@ What exists today, and both quality gates are green over it:
 |---|---|
 | `Sources/SkrepkaSync/` | Phase 1 complete — 96 files, model, canonical-CBOR wire codec (canonical on decode as well as encode: non-shortest heads and out-of-order map keys are refused), merge engine. No networking, no `SkrepkaCore` dependency, green on Linux |
 | `Sources/SkrepkaCore/` | compiles on Linux: 59 of 83 files — 38 with no platform guard, `SkrepkaLog.swift` on both via `#if canImport(os)`, and 20 Linux-only under `Store/SQLite/`. The other 24 carry a macOS-only whole-file guard (8 AppKit, 15 SwiftData, 1 CoreGraphics) — `PasteboardAccess` is not among them, since only its AppKit initialiser is fenced and the enum itself ports |
-| `scripts/linux.sh` | runs any command inside the Linux image — Swift 6.3.3 aarch64, the version the macOS toolchain shipped until Xcode 27 moved it to 6.4 |
+| `scripts/linux.sh` | runs any command inside the Linux image — Swift 6.4.3 aarch64, the same minor Xcode 27 ships |
 | `scripts/doctor-linux.sh` | the Linux quality gate, Phase 4's step 8, delivered early because everything after Phase 1 needs it |
 | `Sources/SkrepkaSync/Pairing/` + `Transport/` + `Discovery/` | Phase 2 — self-signed P-256 identity, the short authentication string, pinned-certificate TLS 1.3 over swift-nio, and Bonjour discovery. `LoopbackSyncTests` pairs, exchanges indexes and fetches a payload on **both** platforms |
 | `Sources/SkrepkaCore/Store/` | Phase 2 — three-entity schema, tombstones, the sync surface, and the merge apply path |
 | `Sources/SkrepkaCore/Store/SQLite/` | Phase 4's storage half — the Linux `HistoryStoring` conformance over raw SQLite (D-3), and `HistoryStoringTests` running one suite against both engines |
-| `docker/Dockerfile.linux` | the Linux build image: Swift 6.3.3, SwiftLint 0.65.1, SQLite 3.45.1, and — from Phase 5 — libwayland, libX11, libXfixes, `wayland-scanner`, and a headless Sway, Xvfb, `wl-clipboard` and `xclip` so the clipboard backends can be *tested* rather than only compiled. Built by `scripts/linux-image.sh` |
+| `docker/Dockerfile.linux` | the Linux build image: Swift 6.4.3, SwiftLint 0.65.1, SQLite 3.45.1, and — from Phase 5 — libwayland, libX11, libXfixes, `wayland-scanner`, and a headless Sway, Xvfb, `wl-clipboard` and `xclip` so the clipboard backends can be *tested* rather than only compiled. Built by `scripts/linux-image.sh` |
 | `Sources/Skrepka/Sync/` | Phase 3 — `SyncCoordinator`, split across the extensions that own its lifecycle, its listeners, discovery, pairing, live push and the rows the pane reads; one `PeerLink` per paired peer, the pairing sheet, the peer row, `LivePushReceiver`. Two listeners: the advertised pinned one, and a pairing one that runs only while the user has asked to pair and whose port is the record's new `pair=` key |
 | `Sources/SkrepkaSync/Session/` | Phase 3 — `PeerLink` and `SyncExchange`, in the portable target rather than the app so the probe and the Phase 6 daemon drive the same implementation |
 | `Sources/SkrepkaProbe/` + `Sources/skrepka-sync-probe/` | Phase 3 — a headless peer that speaks the whole protocol and never touches a pasteboard. `ProbeStore` is the second `HistoryStoring` conformance the shared contract suite runs against |
@@ -387,6 +387,11 @@ language.
 The bump goes in `SWIFT_VERSION` in `docker/Dockerfile.linux` and
 `scripts/linux-image.sh`, followed by a `scripts/doctor-linux.sh` run — Swift
 6.4 may raise on Linux what it raised on macOS.
+
+**Amended 2026-12-04:** they agree again. `swift:6.4-noble` is published, and
+the image and `nix/dev-env.nix` both moved to Swift 6.4.3. The default is the
+`SWIFT_VERSION` in `docker/Dockerfile.linux`, `scripts/linux-image.sh`,
+`scripts/linux.sh` and `scripts/build-deck.sh`; all four change together.
 
 ## Quality gate
 

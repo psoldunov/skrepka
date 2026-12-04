@@ -27,7 +27,7 @@ let
 
   release = pkgs.callPackage ./package.nix { };
 
-  # The Swift 6.3 toolchain and every library the Linux targets link, for
+  # The Swift 6.4 toolchain and every library the Linux targets link, for
   # building from a checkout. scripts/linux-env.sh builds and enters it.
   linux-dev-env = nixpkgsNoble.callPackage ./dev-env.nix {
     inherit (pkgs) swiftlint;

@@ -702,7 +702,7 @@
 						"path": "scripts/linux-image.sh"
 					}
 				],
-				"sublabel": "Swift 6.3.3, SwiftLint, libsqlite3, GTK4/gtk4-layer-shell; a host and an amd64 variant — required, not optional",
+				"sublabel": "Swift 6.4.3, SwiftLint, libsqlite3, GTK4/gtk4-layer-shell; a host and an amd64 variant — required, not optional",
 				"type": "backend"
 			},
 			{

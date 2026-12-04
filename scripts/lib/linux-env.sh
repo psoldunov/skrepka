@@ -13,7 +13,7 @@
 #              Swift install with no GTK or Wayland headers would be picked and
 #              then fail halfway through the first build.
 #   nix        a Linux host with `nix`: the FHS sandbox nix/dev-env.nix builds,
-#              holding Swift 6.3.3 and the Ubuntu 24.04-era libraries the
+#              holding Swift 6.4.3 and the Ubuntu 24.04-era libraries the
 #              targets link. Built once into .build-nix/dev-env and reused
 #              until flake.nix, flake.lock, nix/packages.nix or
 #              nix/dev-env.nix changes.

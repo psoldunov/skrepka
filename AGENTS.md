@@ -79,7 +79,7 @@ scripts/record-demo-linux.sh # film the Linux half of the README demo in that Pl
   wayland-client, xfixes and gtk4-layer-shell-0. A Swift install without those
   headers is skipped, not used.
 - **nix** — any x86_64 Linux host with `nix`. `nix/dev-env.nix` is a bubblewrap
-  FHS sandbox holding swift.org's Swift 6.3.3 (the build image's release) and
+  FHS sandbox holding swift.org's Swift 6.4.3 (the build image's release) and
   nixos-24.05's libraries, which are Ubuntu 24.04's versions — glibc 2.39, GLib
   2.80, GTK 4.14, Wayland 1.22, sway 1.9. Built once into `.build-nix/dev-env`
   (the first build downloads about 1 GB) and rebuilt only when `flake.nix`,
