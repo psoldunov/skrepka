@@ -31,7 +31,10 @@ extension DaemonProxy {
     ///
     /// - Parameters:
     ///   - selector: The entry whose selection to look in.
-    ///   - index: Which file, counting from 0 in copy order.
+    ///   - index: Which file, counting from 0: in copy order for an entry
+    ///     copied on this device, in the held file bundle's order for one
+    ///     from a peer, which omits folders and unreadable files. See
+    ///     ``SkrepkaInterface/Member/previewLayer``.
     ///   - maxBytes: The largest picture to accept; 0 uses
     ///     ``PreviewDocument/defaultByteLimit``.
     /// - Returns: The picture, or a document with no data saying why not.
