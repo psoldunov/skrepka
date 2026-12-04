@@ -164,6 +164,12 @@ done
 # Runtime probe: which system libs are needed, and how new
 # --------------------------------------------------------------------------
 
+bold "Checking layer-shell link order"
+scripts/linux.sh bash -euo pipefail -c '
+	source scripts/lib/linux-env.sh
+	linux_check_layer_shell_order "$@"
+' bash "${BIN_PATH}/skrepka-gui" "${BIN_PATH}/skrepka-palette-demo"
+
 REPORT="${STAGE_ROOT}/runtime-report.txt"
 rm -rf "${STAGE_ROOT}"
 mkdir -p "${STAGE}/bin" "${STAGE}/packaging" "${STAGE}/lib" "${TOOLS_STAGE}/bin"

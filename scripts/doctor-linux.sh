@@ -114,6 +114,13 @@ if ((!FAST)); then
 	# so a bare `swift test` on a developer's machine still skips them.
 	check "test" env SKREPKA_REQUIRE_HEADLESS=1 swift test --scratch-path "${SCRATCH}"
 
+	if bin_path="$(swift build --show-bin-path --scratch-path "${SCRATCH}")"; then
+		check "layer-shell link order" linux_check_layer_shell_order \
+			"${bin_path}/skrepka-gui" "${bin_path}/skrepka-palette-demo"
+	else
+		FAILED+=("layer-shell link order")
+	fi
+
 	# Periphery ships no Linux binary — the 3.8.0 artifactbundle declares only
 	# x86_64-apple-macosx and arm64-apple-macosx. It does build from source on
 	# Linux, and nixpkgs carries such a build, so this check turns on wherever
@@ -126,7 +133,7 @@ if ((!FAST)); then
 	# builds out of. Pointed at a store by hand, it reports on everything the
 	# store indexed, the dependency checkouts under the scratch path included,
 	# hence the exclude.
-	index_store="$(swift build --show-bin-path --scratch-path "${SCRATCH}")/index/store"
+	index_store="${bin_path}/index/store"
 	optional "dead code" periphery periphery scan --strict --quiet --skip-build \
 		--index-store-path "${index_store}" --index-exclude "**/${SCRATCH}/**/*"
 fi

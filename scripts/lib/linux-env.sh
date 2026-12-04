@@ -31,6 +31,23 @@ SKREPKA_LINUX_MIN_SWIFT="6.3"
 # CSQLite, CWaylandClient, CX11 and CGtk4.
 SKREPKA_LINUX_PKG_CONFIG_MODULES=(sqlite3 wayland-client xfixes gtk4-layer-shell-0)
 
+# linux_check_layer_shell_order <binary…> — prints each binary's relevant
+# ELF dependencies and fails if layer shell cannot interpose Wayland symbols.
+linux_check_layer_shell_order() {
+	local binary
+	for binary in "$@"; do
+		printf '%s\n' "${binary}"
+		if ! LC_ALL=C readelf -d "${binary}" | awk '
+			/\(NEEDED\).*\[libgtk4-layer-shell\.so\./ { layer_shell = NR; print }
+			/\(NEEDED\).*\[libwayland-client\.so\./ { wayland_client = NR; print }
+			END { exit !(layer_shell && wayland_client && layer_shell < wayland_client) }
+		'; then
+			echo "error: ${binary} must list libgtk4-layer-shell before libwayland-client in DT_NEEDED" >&2
+			return 1
+		fi
+	done
+}
+
 # linux_env_repository — the repository root, whatever the caller's cwd.
 linux_env_repository() {
 	(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)

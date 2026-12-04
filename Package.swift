@@ -473,12 +473,14 @@ let package = Package(
         // binary's own directory at execution time, so the tarball can be
         // untarred anywhere and still work. The token is written as a shell
         // literal, not expanded, because ld is what reads it.
+        // Link layer shell before SwiftPM's transitive libwayland-client so
+        // GTK resolves the Wayland shims to layer shell first.
         .executableTarget(
             name: "skrepka-palette-demo",
             dependencies: ["SkrepkaCore", "SkrepkaLinuxUI"],
             swiftSettings: sharedSwiftSettings,
             linkerSettings: [
-                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib"])
+                .unsafeFlags(["-lgtk4-layer-shell", "-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib"])
             ]
         ),
         // The Settings window, drawn against an in-process fake daemon so every
@@ -497,12 +499,14 @@ let package = Package(
         // demo does; `$ORIGIN/../lib/skrepka` finds the private copy
         // `install.sh` puts beside an installed `~/.local/bin`. A system copy,
         // where there is one, is found after both without either.
+        // Keep layer shell first for Wayland symbol interposition, as above.
         .executableTarget(
             name: "skrepka-gui",
             dependencies: ["SkrepkaLinuxUI"],
             swiftSettings: sharedSwiftSettings,
             linkerSettings: [
                 .unsafeFlags([
+                    "-lgtk4-layer-shell",
                     "-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib",
                     "-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib/skrepka",
                 ])
