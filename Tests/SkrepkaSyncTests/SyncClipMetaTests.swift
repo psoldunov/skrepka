@@ -3,10 +3,99 @@ import Testing
 
 @testable import SkrepkaSync
 
-/// The two things ``SyncClipMeta`` normalises on the way in, and the fold the
-/// merge engine relies on.
+/// Sync metadata normalisation, wire compatibility and combining.
 @Suite("Sync clip metadata")
 struct SyncClipMetaTests {
+    @Test(
+        "Rejects invalid file counts on the wire",
+        arguments: [CBORValue.integer(-1), .integer(0), .integer(1_000_001), .text("2")]
+    )
+    func rejectsInvalidWireFileCount(_ count: CBORValue) throws {
+        let frame = try fileMetaFrame(count)
+        #expect(throws: FrameError.self) { try FrameCodec.message(from: frame) }
+    }
+
+    @Test("An absent or null file count stays unknown", arguments: [nil, CBORValue.null])
+    func decodesUnknownFileCount(_ count: CBORValue?) throws {
+        let frame = try fileMetaFrame(count)
+        #expect(try FrameCodec.message(from: frame) == .itemMeta(fileMeta()))
+    }
+
+    @Test("File counts survive the wire round trip", arguments: [1, 2, 1001])
+    func roundTripsFileCount(_ count: Int) throws {
+        let meta = fileMeta(count)
+        #expect(meta.fileCount == count)
+        let message = SyncMessage.itemMeta(meta)
+        var buffer = try FrameCodec.encode(message)
+        #expect(try FrameCodec.decodeMessage(from: &buffer) == message)
+    }
+
+    @Test("Local counts outside the wire range stay unknown", arguments: [-1, 0, 1_000_001])
+    func omitsOutOfRangeLocalCounts(_ count: Int) {
+        #expect(fileMeta(count).fileCount == nil)
+    }
+
+    @Test("Combining differing file counts is commutative")
+    func combinesFileCounts() {
+        let unknown = fileMeta()
+        let known = fileMeta(2)
+        let conflicting = fileMeta(3)
+
+        #expect(unknown.combining(known) == known)
+        #expect(known.combining(unknown) == known)
+        #expect(known.combining(conflicting) == conflicting.combining(known))
+    }
+
+    @Test("Withholding file bytes preserves the selection count")
+    func preservesFileCountWhenWithholdingBundle() {
+        let bundle = RepresentationDescriptor(
+            key: RepresentationKey(canonical: FileBundle.canonicalKey),
+            byteCount: 1
+        )
+        let filtered = CapabilityFilter.none.meta(fileMeta(2, representations: [bundle]))
+        #expect(filtered.representations.isEmpty)
+        #expect(filtered.fileCount == 2)
+    }
+
+    @Test("Attributing the clip to its sender preserves the selection count")
+    func preservesFileCountWhenAttributingOrigin() {
+        let attributed = fileMeta(2).attributingInboundOrigin(
+            local: SyncFixtures.deviceA,
+            sender: SyncFixtures.deviceB
+        )
+        #expect(attributed.originDeviceID == SyncFixtures.deviceB)
+        #expect(attributed.fileCount == 2)
+    }
+
+    /// Builds a file metadata frame with the raw count field, or omits the field for nil.
+    private func fileMetaFrame(_ count: CBORValue?) throws -> Frame {
+        guard case .map(let fields) = SyncModelCoding.value(fileMeta()) else {
+            throw CBORError.unexpectedShape("expected a metadata map")
+        }
+        let otherFields = fields.filter { $0.key != .text("fileCount") }
+        let countField = count.map { [CBORValue.text("fileCount"): $0] } ?? [:]
+        let payload = CBORValue.map(otherFields.merging(countField) { _, new in new })
+        let body = try CBOREncoder.encode(.map(fields: ["meta": payload]))
+        return Frame(type: .itemMeta, body: body)
+    }
+
+    /// Builds file metadata with the given selection count and advertised representations.
+    private func fileMeta(
+        _ count: Int? = nil,
+        representations: [RepresentationDescriptor] = []
+    ) -> SyncClipMeta {
+        SyncClipMeta(
+            contentHash: SyncFixtures.wireHash("aa"),
+            kind: "file",
+            preview: "sample",
+            createdAt: SyncFixtures.epoch,
+            isPinned: SyncFixtures.pin(false),
+            originDeviceID: SyncFixtures.deviceA,
+            representations: representations,
+            fileCount: count
+        )
+    }
+
     /// Cutting a preview mid-scalar would produce a `String` that is not valid
     /// UTF-8, which is a decode failure on the far end rather than a shorter
     /// preview — so the cap lands on a character boundary.

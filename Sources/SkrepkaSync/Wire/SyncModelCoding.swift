@@ -78,6 +78,7 @@ enum SyncModelCoding {
 
     // MARK: - SyncClipMeta
 
+    /// Encodes the clip metadata as a CBOR map.
     static func value(_ meta: SyncClipMeta) -> CBORValue {
         .map(fields: [
             "contentHash": .text(meta.contentHash),
@@ -91,6 +92,7 @@ enum SyncModelCoding {
             "sourceBundleID": .optional(meta.sourceBundleID.map(CBORValue.text)),
             "originDeviceID": value(meta.originDeviceID),
             "representations": .array(meta.representations.map(value)),
+            "fileCount": .optional(meta.fileCount.map { .integer(Int64($0)) }),
         ])
     }
 
@@ -104,8 +106,15 @@ enum SyncModelCoding {
         return hash
     }
 
+    /// Decodes a CBOR metadata map, using the context to identify invalid fields.
+    ///
+    /// - Throws: A CBOR shape error if any metadata field is invalid.
     static func clipMeta(_ value: CBORValue, context: String) throws -> SyncClipMeta {
         let fields = try CBORFields(value, context: context)
+        let fileCount = try fields.optionalCount("fileCount")
+        if let fileCount, !SyncClipMeta.validFileCounts.contains(fileCount) {
+            throw CBORError.unexpectedShape("\(context).fileCount is outside the supported range")
+        }
         let representations = try fields.array("representations").enumerated()
             .map { try descriptor($1, context: "\(context).representations[\($0)]") }
         return SyncClipMeta(
@@ -125,7 +134,8 @@ enum SyncModelCoding {
                 try fields.string("originDeviceID"),
                 context: "\(context).originDeviceID"
             ),
-            representations: representations
+            representations: representations,
+            fileCount: fileCount
         )
     }
 

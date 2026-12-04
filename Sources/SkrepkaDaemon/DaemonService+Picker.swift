@@ -3,10 +3,13 @@ import Foundation
 import SkrepkaIPC
 
 extension DaemonService {
-    /// The version-3 picker surface. Each handler checks the whole body because
+    /// The picker surface. Each handler checks the whole body because
     /// DBusObjectServer passes through surplus arguments instead of rejecting them.
     func pickerMethods() -> [DBusObjectServer.Method] {
-        [searchMethod(), copyAsMethod(), setPinnedMethod(), deleteMethod(), clearMethod(), previewMethod()]
+        [
+            searchMethod(), copyAsMethod(), setPinnedMethod(), deleteMethod(), clearMethod(),
+            previewMethod(), previewLayerMethod(),
+        ]
     }
 
     private func searchMethod() -> DBusObjectServer.Method {
@@ -119,6 +122,31 @@ extension DaemonService {
                 .string(
                     try SkrepkaDocumentCoding.encode(
                         await daemon.preview(ClipSelector(selector), maxBytes: maxBytes)))
+            ]
+        }
+    }
+
+    /// Returns the D-Bus method that serves one indexed picture from a copied selection.
+    private func previewLayerMethod() -> DBusObjectServer.Method {
+        let daemon = daemonReference
+        return DBusObjectServer.Method(
+            name: SkrepkaInterface.Member.previewLayer,
+            inputArgs: [
+                DBusObjectServer.MethodArg(name: "selector", type: "s"),
+                DBusObjectServer.MethodArg(name: "index", type: "u"),
+                DBusObjectServer.MethodArg(name: "maxBytes", type: "u"),
+            ],
+            outputArgs: [DBusObjectServer.MethodArg(name: "preview", type: "s")]
+        ) { context in
+            guard context.arguments.count == 3,
+                let selector = Self.string(context.arguments.first),
+                let index = Self.uint32(context.arguments[1]),
+                let maxBytes = Self.uint32(context.arguments.last)
+            else { throw ServiceError.badArguments(SkrepkaInterface.Member.previewLayer) }
+            return [
+                .string(
+                    try SkrepkaDocumentCoding.encode(
+                        await daemon.previewLayer(ClipSelector(selector), index: index, maxBytes: maxBytes)))
             ]
         }
     }

@@ -24,8 +24,8 @@ extension SyncCoordinator {
             item.contentHash, ticket: deferredCopy, isConcealed: item.isConcealed, at: Date())
         guard isEnabled, admitted else { return }
         let targets = paired.keys.filter { livePushSetting(for: $0).isOn }
-        guard !targets.isEmpty, let createdAt = store.livePushCreatedAt(for: item),
-            let meta = meta(for: item, createdAt: createdAt)
+        guard !targets.isEmpty, let stored = store.livePushSummary(for: item),
+            let meta = meta(for: item, stored: stored)
         else { return }
 
         let payloads = Self.wirePayloads(item.payload)
@@ -56,7 +56,9 @@ extension SyncCoordinator {
     /// which the store refuses to build an index at all: `SyncClipMeta` names
     /// the device that recorded the content, and `SyncDeviceID` is derived from
     /// a certificate rather than invented.
-    private func meta(for item: ClipItem, createdAt: Date) -> SyncClipMeta? {
+    /// The offer describes the capture's payload and uses the stored summary
+    /// for the effective timestamp, refined kind, and selection count.
+    private func meta(for item: ClipItem, stored: ClipSummary) -> SyncClipMeta? {
         guard let localDeviceID else { return nil }
         let representations = item.payload.representations.compactMap { type, data in
             RepresentationKeyMap.key(forUTI: type)
@@ -64,12 +66,12 @@ extension SyncCoordinator {
         }
         return SyncClipMeta(
             contentHash: item.contentHash,
-            kind: item.kind.rawValue,
+            kind: stored.kind.rawValue,
             preview: item.text,
-            createdAt: createdAt,
+            createdAt: stored.createdAt,
             isPinned: LWWRegister(
                 value: item.isPinned,
-                timestamp: createdAt,
+                timestamp: stored.createdAt,
                 deviceID: localDeviceID
             ),
             isConcealed: item.isConcealed,
@@ -77,7 +79,8 @@ extension SyncCoordinator {
             imageHeight: item.imageSize?.height,
             sourceBundleID: item.sourceBundleID,
             originDeviceID: localDeviceID,
-            representations: representations
+            representations: representations,
+            fileCount: stored.fileCount > 0 ? stored.fileCount : nil
         )
     }
 

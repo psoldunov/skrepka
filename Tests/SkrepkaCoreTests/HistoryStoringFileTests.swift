@@ -53,6 +53,65 @@ extension HistoryStoringTests {
         #expect(row.imageSize == ClipItem.ImageSize(width: 12, height: 8))
     }
 
+    /// Checks that an index insert carries the selection count through the summary and the next offer.
+    @Test("A received image selection keeps its kind and count", arguments: HistoryStoreEngine.all)
+    func receivedImageSelection(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let meta = Self.fileMeta(
+            hash: String(repeating: "a", count: 64), kind: .imageFile, fileCount: 3)
+        try await store.applyRemote([.insert(meta)])
+
+        let row = try #require(try await store.summaries().first)
+        #expect(row.kind == .imageFile)
+        #expect(row.fileCount == 3)
+        #expect(await store.contents(for: row.id)?.fileURLs.isEmpty == true)
+        let indexed = try #require(try await store.syncIndex(since: nil).first)
+        #expect(indexed.kind == ClipKind.imageFile.rawValue)
+        #expect(indexed.fileCount == 3)
+    }
+
+    /// Checks that a partial bundle cannot relabel a row known to hold several files.
+    @Test(
+        "A partial picture bundle leaves the file selection labelled Files", arguments: HistoryStoreEngine.all
+    )
+    func partialBundleDoesNotPromoteSelection(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let picture = try Self.picture(width: 12, height: 8)
+        let bundle = try FileBundle(files: [FileBundle.File(name: "shot.png", bytes: picture)]).encoded()
+        let meta = Self.fileMeta(hash: String(repeating: "b", count: 64), bundle: bundle, fileCount: 3)
+        try await store.applyRemote([.insert(meta)])
+
+        let oldPeer = Self.fileMeta(hash: meta.contentHash, bundle: bundle)
+        try await store.capture(oldPeer, payloads: [Self.bundleDescriptorKey: bundle])
+
+        let row = try #require(try await store.summaries().first)
+        #expect(row.kind == .file)
+        #expect(row.imageSize == nil)
+        #expect(row.fileCount == 3)
+    }
+
+    #if canImport(SwiftData)
+        /// Checks that the live offer reads from the refined, persisted capture.
+        @MainActor
+        @Test("Mac live push reads the stored image selection kind and count")
+        func livePushUsesStoredFileSelection() async throws {
+            let store = try HistoryStore(location: nil)
+            let urls = try ["one.png", "two.png", "three.png"].map {
+                try Fixtures.Pictures.write(Fixtures.Pictures.png, named: $0)
+            }
+            let copy = ClipItem(
+                kind: .file,
+                text: "three pictures",
+                payload: Fixtures.fileURLPayload(try #require(urls.first)),
+                fileURLs: urls)
+            try #require(await store.capture(copy))
+
+            let stored = try #require(store.livePushSummary(for: copy))
+            #expect(stored.kind == .imageFile)
+            #expect(stored.fileCount == 3)
+        }
+    #endif
+
     @Test("Deleting a row removes its received files", arguments: HistoryStoreEngine.all)
     func deletionSweepsFiles(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(engine)
@@ -119,16 +178,22 @@ extension HistoryStoringTests {
 
     // MARK: - Fixtures
 
-    private static func fileMeta(hash: String, bundle: Data) -> SyncClipMeta {
+    /// Describes a peer's file selection, with a bundle descriptor when its bytes are offered.
+    private static func fileMeta(
+        hash: String, bundle: Data? = nil, kind: ClipKind = .file, fileCount: Int? = nil
+    ) -> SyncClipMeta {
         SyncClipMeta(
             contentHash: hash,
-            kind: ClipKind.file.rawValue,
+            kind: kind.rawValue,
             preview: "shot.png",
             createdAt: EngineFixtures.at(5),
             isPinned: LWWRegister(
                 value: false, timestamp: EngineFixtures.at(5), deviceID: EngineFixtures.peerDevice),
             originDeviceID: EngineFixtures.peerDevice,
-            representations: [RepresentationDescriptor(key: bundleDescriptorKey, byteCount: bundle.count)]
+            representations: bundle.map {
+                [RepresentationDescriptor(key: bundleDescriptorKey, byteCount: $0.count)]
+            } ?? [],
+            fileCount: fileCount
         )
     }
 

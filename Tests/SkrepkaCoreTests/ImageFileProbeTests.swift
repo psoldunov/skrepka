@@ -58,21 +58,59 @@ struct ImageFileProbeTests {
         #expect(await ImageFileProbe.refining(text).kind == .file)
     }
 
-    @Test("a document, a folder, a missing file and several pictures stay files")
-    func notOnePicture() async throws {
-        let document = try Self.copy(of: [try Fixtures.writeTextFile(named: "notes.txt")])
-        #expect(await ImageFileProbe.refining(document) == document)
+    /// Checks that a mixed selection is a file and an unavailable path keeps its original kind.
+    @Test("a mixed selection reads as files and a missing path keeps its kind")
+    func mixedOrMissing() async throws {
+        let document = try Fixtures.writeTextFile(named: "notes.txt")
+        let picture = try Pictures.write(Pictures.png, named: "one.png")
+        let mixed = try Self.copy(of: [picture, document])
+        #expect(await ImageFileProbe.refining(mixed).kind == .file)
 
         let folder = try Fixtures.makeDirectory()
-        #expect(await ImageFileProbe.refining(try Self.copy(of: [folder])).kind == .file)
-
         let missing = folder.appending(path: "gone.png")
         #expect(await ImageFileProbe.refining(try Self.copy(of: [missing])).kind == .file)
-
-        let first = try Pictures.write(Pictures.png, named: "one.png")
-        let second = try Pictures.write(Pictures.png, named: "two.png")
-        #expect(await ImageFileProbe.refining(try Self.copy(of: [first, second])).kind == .file)
     }
+
+    /// Checks homogeneous selections and the absence of a single-picture size for a stack.
+    @Test("three PNGs read as images and two directories read as folders")
+    func homogeneousSelections() async throws {
+        let pictures = try ["one.png", "two.png", "three.png"].map {
+            try Pictures.write(Pictures.png, named: $0)
+        }
+        let copy = try Self.copy(of: pictures)
+        let refined = await ImageFileProbe.refining(copy)
+        #expect(refined.kind == .imageFile)
+        #expect(refined.imageSize == nil)
+        #expect(refined.contentHash == copy.contentHash)
+        #expect(refined.fileURLs == pictures)
+
+        let directories = try [Fixtures.makeDirectory(), Fixtures.makeDirectory()]
+        #expect(await ImageFileProbe.refining(try Self.copy(of: directories)).kind == .folder)
+    }
+
+    #if os(Linux)
+        /// Checks that re-copying a directory selection corrects a row captured by an older daemon.
+        @Test("Re-copy corrects an old Files label on a directory selection")
+        func recopyCorrectsFolderLabel() async throws {
+            let store = try SQLiteHistoryStore(location: nil)
+            let directories = try [Fixtures.makeDirectory(), Fixtures.makeDirectory()]
+            let oldCopy = try Self.copy(of: directories)
+            try #require(await store.capture(oldCopy))
+            let refined = await ImageFileProbe.refining(oldCopy)
+            try #require(await store.capture(refined))
+            let rows = try await store.summaries()
+            #expect(rows.map(\.typeLabel) == ["2 Folders"])
+        }
+
+        /// Checks that Linux uses the bytes of a file to identify its kind.
+        @Test("Linux recognizes a PNG without an extension")
+        func imageSignatureOnly() async throws {
+            let picture = try Pictures.write(Pictures.png, named: "image")
+            let fake = try Fixtures.writeTextFile(named: "fake.png")
+            #expect(await ImageFileProbe.refining(try Self.copy(of: [picture, picture])).kind == .imageFile)
+            #expect(await ImageFileProbe.refining(try Self.copy(of: [picture, fake])).kind == .file)
+        }
+    #endif
 
     @Test("only a copy the capture rules called a file is looked at")
     func otherKindsUntouched() async throws {

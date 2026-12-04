@@ -22,12 +22,10 @@ extension Daemon {
             isConcealed: item.isConcealed,
             imageWidth: item.imageSize?.width,
             imageHeight: item.imageSize?.height,
-            // No Linux analogue — design §8. Carried as nil rather than filled
-            // with a process name, which is not what any surface reading it
-            // means by "which app did this come from".
             sourceBundleID: item.sourceBundleID,
             originDeviceID: originDeviceID,
-            representations: representations
+            representations: representations,
+            fileCount: item.fileURLs.isEmpty ? nil : item.fileURLs.count
         )
     }
 

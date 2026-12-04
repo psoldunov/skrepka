@@ -40,6 +40,7 @@ struct DaemonServiceInterfaceTests {
         SkrepkaInterface.Member.delete: (["s"], ["s"]),
         SkrepkaInterface.Member.clear: (["b"], ["s"]),
         SkrepkaInterface.Member.preview: (["s", "u"], ["s"]),
+        SkrepkaInterface.Member.previewLayer: (["s", "u", "u"], ["s"]),
         SkrepkaInterface.Member.settings: ([], ["s"]),
         SkrepkaInterface.Member.setSettings: (["s"], ["s"]),
         SkrepkaInterface.Member.transfers: ([], ["s"]),

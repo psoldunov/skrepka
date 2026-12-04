@@ -69,6 +69,7 @@
             return record
         }
 
+        /// Projects the persisted row into a picker summary without reading its payload or previews.
         static func summary(from record: ClipRecord) -> ClipSummary {
             let imageSize: ClipItem.ImageSize? =
                 if let width = record.imageWidth, let height = record.imageHeight {
@@ -86,13 +87,8 @@
                 isConcealed: record.isConcealed,
                 imageSize: imageSize,
                 byteCount: record.byteCount,
-                // The count, not the URLs: the picker holds hundreds of these and
-                // needs only to say "3 Files". The list itself stays in the store
-                // until something is pasted, like the payload beside it.
-                fileCount: record.fileURLStrings?.count ?? 0,
+                fileCount: record.fileURLStrings?.count ?? record.fileCount ?? 0,
                 hasThumbnail: record.thumbnailData != nil,
-                // Whether, not which: the pictures are read by id when the row
-                // draws, for the reason the thumbnail beside them is.
                 hasStackIcons: !(record.stackIcons ?? []).isEmpty
             )
         }

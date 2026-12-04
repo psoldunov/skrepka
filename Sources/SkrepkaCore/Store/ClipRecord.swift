@@ -69,6 +69,8 @@
         /// ``byteCount`` stays here. What *is* synced is the content hash these
         /// files feed — see ``ClipItem/hash(kind:text:payload:fileURLs:)``.
         var fileURLStrings: [String]?
+        /// Number of entries reported by a peer. Older rows may leave it nil.
+        var fileCount: Int?
         /// Every pasteboard representation, property-list encoded.
         ///
         /// `.externalStorage` keeps the blob out of the SQLite row, so a 20 MB
@@ -97,6 +99,7 @@
         /// Representation byte counts for bytes held locally. Nil marks a row awaiting backfill.
         var heldRepresentationIndex: Data?
 
+        /// Assembles a captured or received clip from the values the store persists.
         init(
             id: UUID,
             kindRaw: String,
@@ -112,6 +115,7 @@
             thumbnailData: Data?,
             stackIcons: [Data]? = nil,
             fileURLStrings: [String]? = nil,
+            fileCount: Int? = nil,
             payloadData: Data,
             pinnedAt: Date? = nil,
             pinnedBy: String? = nil,
@@ -132,6 +136,7 @@
             self.thumbnailData = thumbnailData
             self.stackIcons = stackIcons
             self.fileURLStrings = fileURLStrings
+            self.fileCount = fileCount
             self.payloadData = payloadData
             self.pinnedAt = pinnedAt
             self.pinnedBy = pinnedBy
