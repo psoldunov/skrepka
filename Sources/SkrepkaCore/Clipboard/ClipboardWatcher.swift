@@ -1,5 +1,11 @@
 import Foundation
 
+#if canImport(os)
+    import os
+#else
+    import Logging
+#endif
+
 /// Watches a ``ClipboardSource`` and emits every capture that survives the
 /// privacy rules.
 ///
@@ -59,10 +65,14 @@ public actor ClipboardWatcher {
     /// Baselines the change counter before the first look, so the clipboard's
     /// existing contents are not recaptured — and so an event-driven source
     /// does not spend its first real notification establishing that baseline.
-    public func start() async -> AsyncStream<CaptureDecision> {
+    /// If supplied, `maximumPendingDecisions` keeps only that many of the
+    /// newest decisions while the consumer is busy. Nil keeps every decision.
+    public func start(maximumPendingDecisions: Int? = nil) async -> AsyncStream<CaptureDecision> {
         stop()
         lastChangeCount = await source.changeCount()
-        let (stream, continuation) = AsyncStream<CaptureDecision>.makeStream()
+        let (stream, continuation) = AsyncStream<CaptureDecision>.makeStream(
+            bufferingPolicy: maximumPendingDecisions.map { .bufferingNewest(max(0, $0)) } ?? .unbounded
+        )
         self.continuation = continuation
         watchTask =
             if let notifications = await source.changeNotifications() {
@@ -155,12 +165,19 @@ public actor ClipboardWatcher {
 
         switch read {
         case .contents(let snapshot):
-            continuation?.yield(rules.decide(snapshot))
+            emit(rules.decide(snapshot))
         case .unreadable:
             // Emitted rather than dropped. This is what a denied pasteboard
             // looks like, and swallowing it here is what made an unusable
             // install indistinguishable from an idle one.
-            continuation?.yield(.rejectedUnreadable)
+            emit(.rejectedUnreadable)
+        }
+    }
+
+    /// Delivers a decision and reports when it displaces one waiting in the stream.
+    private func emit(_ decision: CaptureDecision) {
+        if case .dropped = continuation?.yield(decision) {
+            SkrepkaLog.clipboard.notice("Skipped a clipboard decision because capture was busy.")
         }
     }
 

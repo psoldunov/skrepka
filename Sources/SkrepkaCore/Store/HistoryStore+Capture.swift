@@ -14,19 +14,20 @@
         ///
         /// Asynchronous because reading what a row needs off the copied thing —
         /// its preview, its size, whether it is a folder — belongs off this actor,
-        /// see ``ThumbnailRenderer``. Captures arrive one at a time from the
-        /// watcher's stream, so the suspension does not interleave two of them.
+        /// see ``ThumbnailRenderer``. File detail work can overlap other
+        /// captures. Persistence starts after the renderer returns if the task
+        /// is still active.
         @discardableResult
         public func capture(_ item: ClipItem) async -> Bool {
-            // Read before the context is touched, so no SwiftData work spans the
-            // suspension.
-            let details = await thumbnailRenderer.details(for: item)
+            let renderer = item.kind.isFileSystemEntry ? fileCaptureRenderer : thumbnailRenderer
+            let details = await renderer.details(for: item)
+            guard !Task.isCancelled else { return false }
 
             do {
-                if let existing = try recordMatching(contentHash: item.contentHash) {
                 let tombstone = try tombstoneRecords(matching: [item.contentHash])[item.contentHash]
                     .flatMap(TombstoneRecordMapping.tombstone(from:))
                 let createdAt = CaptureTimestamp.createdAt(item.createdAt, after: tombstone, now: Date())
+                if let existing = try recordMatching(contentHash: item.contentHash) {
                     existing.createdAt = createdAt
                     existing.sourceBundleID = item.sourceBundleID ?? existing.sourceBundleID
                     existing.isConcealed = existing.isConcealed || item.isConcealed
@@ -41,8 +42,8 @@
                     details: details,
                     originDeviceID: localDeviceID?.hex
                 )
-                context.insert(record)
                 record.createdAt = createdAt
+                context.insert(record)
                 try context.save()
                 project(upserts: [record])
                 applyRetention()
