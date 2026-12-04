@@ -274,3 +274,26 @@ struct ClipboardWatcherTests {
         #expect(await source.readCount == 1)
     }
 }
+
+extension ClipboardWatcherTests {
+    /// Verifies consumers can detect a disconnected push source.
+    @Test("A disconnected push source ends the decisions stream")
+    func sourceEndFinishesTheStream() async {
+        let source = FakeClipboardSource(pushes: true)
+        let watcher = makeWatcher(source: source)
+        let stream = await watcher.start()
+        await source.finishNotifications()
+        let ended = await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await next(stream) == nil && !Task.isCancelled }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(2))
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+        #expect(ended)
+        await watcher.stop()
+    }
+}
