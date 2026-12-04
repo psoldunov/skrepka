@@ -28,8 +28,9 @@
 # and a container gate check the same thing.
 #
 # The toolchain is the same release as the build image's `swift:6.4-noble`
-# base (Swift 6.4.3, docker tag 6.4.3-noble, released 2026-11-20). Release builds still go through the container —
-# scripts/build-deck.sh — which is where the release floor is defined.
+# base (Swift 6.4.3, docker tag 6.4.3-noble, released 2026-11-20). Release
+# builds still go through the container — scripts/build-deck.sh — which is
+# where the release floor is defined.
 #
 # x86_64 only, like the release. An aarch64 toolchain exists for the same
 # release; adding it is one more `fetchurl` hash, not a design change.
