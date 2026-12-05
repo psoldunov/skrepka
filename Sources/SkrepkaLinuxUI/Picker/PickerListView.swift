@@ -21,10 +21,12 @@ final class PickerListView {
     /// key without threading the hash back out of the widget.
     private var rowHashes: [String] = []
     private var pinnedByHash: [String: Bool] = [:]
-    /// The documents the rows were built from, for a longer list to extend.
+    /// The documents the rows were built from, and the tiles they lead with,
+    /// for a longer list to extend while neither has changed.
     private var built: [ClipDocument] = []
+    private var builtTiles: [PickerTile] = []
     /// Each row's subtitle line, by hash, for a transfer to switch in place.
-    /// Replaced whole by ``setRows(_:text:texture:)``, which is what removes
+    /// Replaced whole by ``setRows(_:text:visual:)``, which is what removes
     /// the rows these point into.
     private var transferSlots: [String: PickerTransferSlot] = [:]
     /// The fractions last shown, so rows built afterwards start in step.
@@ -91,19 +93,24 @@ final class PickerListView {
     /// - Parameters:
     ///   - documents: The rows to show, in order.
     ///   - text: The words of a row.
-    ///   - textures: The cached pictures of a row, front first.
+    ///   - visual: What a row leads with, and its cached pictures, front first.
     /// - Returns: Whether the rows already built were kept.
     func setRows(
         _ documents: [ClipDocument],
         text: (ClipDocument) -> PickerRowText,
-        textures: (ClipDocument) -> [OpaquePointer]
+        visual: (ClipDocument) -> PickerRowView.Visual
     ) -> Bool {
-        let start = PickerPaging.appendStart(built: built, next: documents)
+        let visuals = documents.map(visual)
+        let tiles = visuals.map { $0.tile }
+        let start = PickerPaging.appendStart(built: built, next: documents).flatMap {
+            tiles.starts(with: builtTiles) ? $0 : nil
+        }
         if start == nil {
             gtk_list_box_remove_all(list)
             transferSlots = [:]
         }
         built = documents
+        builtTiles = tiles
         rowHashes = documents.map(\.contentHash)
         pinnedByHash = Dictionary(documents.map { ($0.contentHash, $0.isPinned) }) { first, _ in first }
         for (index, document) in documents.enumerated().dropFirst(start ?? 0) {
@@ -112,7 +119,7 @@ final class PickerListView {
                     document,
                     text: text(document),
                     index: index,
-                    textures: textures(document),
+                    visual: visuals[index],
                     metrics: metrics
                 )
             else { continue }

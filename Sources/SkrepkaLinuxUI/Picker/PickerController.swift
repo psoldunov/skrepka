@@ -283,8 +283,11 @@ extension PickerController {
                 appended = window.panel.list.setRows(
                     rows,
                     text: { PickerRowTextBuilder.make($0, now: now) },
-                    textures: { [thumbnails, previewRequests] in
-                        thumbnails.textures(for: $0, requests: previewRequests)
+                    visual: { [thumbnails, previewRequests] in
+                        (
+                            PickerTile($0, requests: previewRequests),
+                            thumbnails.textures(for: $0, requests: previewRequests)
+                        )
                     })
                 requestPreviews(rows)
             }
@@ -292,6 +295,6 @@ extension PickerController {
         }
         window.panel.searchBar.showResults(
             shown: rows.count, total: model.total, hasQuery: !model.query.isEmpty)
-        window.resize(for: rows)
+        window.resize(for: rows.map { PickerTile($0, requests: previewRequests) })
     }
 }

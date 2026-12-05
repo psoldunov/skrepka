@@ -1,5 +1,4 @@
 import SkrepkaCore
-import SkrepkaIPC
 
 /// The palette's sizes at an interface size, and the arithmetic that fits it on
 /// the screen it is opening on.
@@ -158,12 +157,12 @@ public struct PaletteMetrics: Sendable, Equatable {
         return rowHeight(isImage: item.hasThumbnail || item.hasStackIcons)
     }
 
-    /// The height of the row `document` is drawn as.
+    /// The height of a row that leads with `tile`.
     ///
-    /// - Parameter document: The row's entry.
+    /// - Parameter tile: The row's leading visual.
     /// - Returns: The taller height for a preview or a file stack.
-    func rowHeight(for document: ClipDocument) -> Int32 {
-        rowHeight(isImage: PickerTile(document).isImageRow)
+    func rowHeight(for tile: PickerTile) -> Int32 {
+        rowHeight(isImage: tile.isImageRow)
     }
 
     /// A row with a picture preview, or one with a kind tile.

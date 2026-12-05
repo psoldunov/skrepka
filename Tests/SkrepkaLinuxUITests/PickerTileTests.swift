@@ -68,6 +68,21 @@ struct PickerTileTests {
         }
     }
 
+    @Test("a stack none of whose pictures came back falls back to the kind's symbol, as on the Mac")
+    func failedStack() {
+        let stacked = Self.clip(.imageFile, files: 2, hasPreview: true)
+        let keys = PickerTile(stacked).targets(hash: "abc").map(\.key)
+        let asked = keys.reduce(PreviewRequests()) { $0.asking($1) }
+        #expect(PickerTile(stacked, requests: asked) == .stack(layers: 2))
+        let oneFailed = asked.answered(keys[0], .noPicture)
+        #expect(PickerTile(stacked, requests: oneFailed) == .stack(layers: 2))
+        let allFailed = oneFailed.answered(keys[1], .undecodable)
+        let fallback = PickerTile(stacked, requests: allFailed)
+        #expect(fallback == .symbol)
+        #expect(!fallback.isImageRow)
+        #expect(PickerTile(stacked, requests: allFailed.reopened()) == .stack(layers: 2))
+    }
+
     @Test("a single picture still asks for the entry's own preview")
     func singlePreview() {
         for document in [
