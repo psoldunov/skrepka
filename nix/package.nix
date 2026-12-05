@@ -33,11 +33,11 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "skrepka";
-  version = "0.5.0";
+  version = "0.5.1";
 
   src = fetchurl {
     url = "https://github.com/psoldunov/skrepka/releases/download/v${finalAttrs.version}/skrepka-linux-x86_64.tar.gz";
-    hash = "sha256-iuDYIbUtoVqxlCjDGGhMWJ/i95T4Dj72GANHB+IPUEk=";
+    hash = "sha256-EvMLt944TEZv2RiY8apar15/EdNhV01ykMGdDDA1wdQ=";
   };
 
   nativeBuildInputs = [

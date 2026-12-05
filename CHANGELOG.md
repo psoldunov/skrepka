@@ -13,6 +13,47 @@ download — is the whole update path on a Mac. On Linux it is re-running
 `install.sh`, installing the next release's package, `dnf upgrade` from COPR on
 Fedora, `pacstall -Up` with Pacstall, or `nix flake update`.
 
+## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
+
+A copy of several files now reads the same on both platforms and on both ends
+of sync. Three pictures copied together are "3 Images" with a fan of
+thumbnails in the Linux picker, as they already were on the Mac, and a synced
+selection keeps its kind and its count. A file from a paired device pastes
+into more Linux apps, and the Nix flake's `master` package builds again.
+
+**On Linux, going back to 0.5.0 leaves the history unreadable.** The first
+0.5.1 `skrepkad` to open the history database moves it to a new format, which
+0.5.0 refuses to open, so the history stays out of reach until you upgrade
+again. A 0.5.1 machine syncs with a 0.5.0 one.
+
+### Fixed
+
+- **A copy of several files on Linux is labelled by what it holds.** Three
+  pictures read "3 Images" and two folders "2 Folders", as on the Mac, where
+  Linux used to say "3 Files". A mix of pictures and other files is still
+  Files.
+- **The Linux picker draws a copy of several files the way the Mac does.** The
+  row carries a count badge, and a copy of several pictures fans out up to
+  three of them. When none of the pictures loads, the row shows the Image
+  symbol with the count, at the height of a text row.
+- **Sync keeps a selection's kind and count.** Three pictures copied on one
+  machine used to arrive on the other as a single "File". Both platforms now
+  send the kind and the number of files and store them. Entries synced before
+  this release keep their old label, and a peer still on 0.5.0 shows the
+  singular one. On the Mac, a selection received from Linux shows the photo
+  symbol with its count, because the Mac draws the fan only from files on its
+  own disk.
+- **A file from a paired device pastes into Linux apps that read only text.**
+  Apps built on GPUI read the clipboard's UTF-8 text before anything else and
+  got the file's bare name. Pasting a synced file now offers its `file://`
+  address as that text, the same lines Dolphin and other Qt apps offer. Paste
+  as plain text still gives the name, and files copied on the Linux machine
+  itself paste as before.
+- **The Nix flake's `master` package builds again.** Swift 6.4 builds through
+  Swift Build, which could not find `swiftc` in the flake's toolchain, so
+  `nix build .#master` and `swift build` inside `nix develop` failed. The
+  release package, which repackages the release tarball, was not affected.
+
 ## [0.5.0](https://github.com/psoldunov/skrepka/releases/tag/v0.5.0) — 2026-12-04
 
 Fixes from an audit of the whole codebase. Concealed copies stay concealed,
