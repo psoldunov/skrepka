@@ -1,13 +1,13 @@
 {
-  "originHash" : "9e2df9a7904915087c7d420dc3292cdf439892176095c7b5dbbe83d02c51633b",
+  "originHash" : "87660c6fe2c37f634c680b885de6bf961955290e7f34ee5d78faa81b2bf3a55e",
   "pins" : [
     {
       "identity" : "dbus",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/wendylabsinc/dbus.git",
       "state" : {
-        "revision" : "21c555abc6ff26c2cd1f9383976f706c25af207d",
-        "version" : "0.4.1"
+        "revision" : "083cb4c0f8368783d11cb51e2bbadd940c439e6d",
+        "version" : "0.4.2"
       }
     },
     {
