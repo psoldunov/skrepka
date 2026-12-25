@@ -41,6 +41,7 @@ extension Daemon {
         await enqueue { await $0.performStop() }.value
     }
 
+    /// Stops capture, sync and observers and releases the current selection.
     func performStop() async {
         captureTask?.cancel()
         captureTask = nil
@@ -49,6 +50,7 @@ extension Daemon {
         await intake.stop()
         await clipboard?.session.stop()
         clipboard = nil
+        lastSelectionWrite = nil
         await userManager?.close()
 
         retentionSweepTask?.cancel()

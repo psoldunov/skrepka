@@ -128,6 +128,7 @@ extension Daemon {
         logger.notice("the clipboard session ended; rebuilding")
         await clipboard?.session.stop()
         clipboard = nil
+        lastSelectionWrite = nil
         watcher = nil
         scheduleSessionRestart(attempt: 0)
     }
@@ -178,10 +179,15 @@ extension Daemon {
 
     // MARK: - One capture
 
+    /// Sends one watched decision through capture intake.
+    /// - Parameters:
+    ///   - decision: The watcher's capture or refusal.
+    ///   - watcher: The watcher that tracks the selection's own-write origin.
     private func take(_ decision: CaptureDecision, from watcher: ClipboardWatcher) async {
         if decision.isNoteworthyRejection {
             logger.notice("\(decision.rejectionLogMessage ?? "nothing was captured")")
         }
+        if decision.item == nil { lastSelectionWrite = nil }
         await intake.take(decision, from: watcher, into: self)
     }
 
@@ -220,24 +226,26 @@ extension Daemon {
 extension Daemon: CaptureSink {
     package var fileLimit: Int { settings.fileSync.maximumBytes }
 
-    /// Outdates a pending pick for `contentHash` and returns its sync ticket.
+    /// Outdates a pending pick for a foreign copy.
+    /// - Parameter contentHash: The copied content identity.
+    /// - Returns: The ticket for offering this copy.
     package func noteCopy(_ contentHash: String) async -> CopyTicket {
-        lastOwnCopyHash = nil
+        lastSelectionWrite = nil
         latestPick += 1
         return await session.copied(contentHash)
     }
 
     /// Ends a pick being prepared when another application copies content.
     package func noteRefusedCopy() async {
-        lastOwnCopyHash = nil
+        lastSelectionWrite = nil
         latestPick += 1
         await session.copied(nil)
     }
 
-    /// Remembers `contentHash` as the last own copy without outdating a pick
-    /// being prepared, and returns its sync ticket.
+    /// Returns the sync ticket for an own copy without outdating a preparing pick.
+    /// - Parameter contentHash: The copied content identity.
+    /// - Returns: The ticket for offering this copy.
     package func noteOwnCopy(_ contentHash: String) async -> CopyTicket {
-        lastOwnCopyHash = contentHash
         return await session.copied(contentHash)
     }
 
