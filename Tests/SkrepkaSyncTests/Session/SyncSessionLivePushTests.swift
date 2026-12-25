@@ -171,6 +171,26 @@ struct SyncSessionLivePushTests {
         #expect(await beta.clipboard.written.isEmpty)
     }
 
+    @Test(
+        "A push still being prepared when its sender is unpaired is not written",
+        arguments: [16, SyncLimits.livePushInlineLimit + 1])
+    func unpairingWins(byteCount: Int) async throws {
+        let (alpha, beta) = try await Self.pairedDevices()
+        let preparing = Checkpoint()
+        await beta.clipboard.whilePreparing { _ in await preparing.pass() }
+        try await Self.copy("a", byteCount: byteCount, on: alpha)
+        await preparing.reached()
+        try await beta.session.unpair(alpha.deviceID)
+        await preparing.open()
+
+        try await alpha.session.unpair(beta.deviceID)
+        try await alpha.pair(with: beta)
+        try await alpha.whenSynced(with: beta)
+        let later = try await Self.copy("b", on: alpha)
+        try await beta.clipboard.received(later)
+        #expect(await beta.clipboard.written == [later])
+    }
+
     @Test("An offer does not wait behind the session's own work")
     func offersOvertake() async throws {
         let (alpha, beta) = try await Self.pairedDevices()

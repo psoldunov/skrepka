@@ -93,7 +93,7 @@ extension SyncSession {
         announce()
         guard !payloads.isEmpty else { return }
         gate.noteAwaitingBytes(meta.contentHash)
-        await handOver(meta, payloads, stack: id)
+        await handOver(meta, payloads, from: sender, stack: id)
     }
 
     /// Fetches the bytes of a push too large to carry them, over this device's
@@ -105,15 +105,17 @@ extension SyncSession {
     }
 
     /// Puts pushed content on the clipboard unless something newer got there
-    /// while it was being prepared, or sync went off.
+    /// while it was being prepared, its sender was unpaired, or sync went off.
     func handOver(
         _ meta: SyncClipMeta,
         _ payloads: [RepresentationKey: Data],
+        from sender: SyncDeviceID,
         stack id: SyncStack.ID
     ) async {
         guard running(id) != nil, !meta.isConcealed, !payloads.isEmpty,
             let write = await clipboard(meta, payloads),
-            running(id) != nil, gate.claimFetched(meta.contentHash, at: Date())
+            running(id) != nil, paired[sender] != nil,
+            gate.claimFetched(meta.contentHash, at: Date())
         else { return }
         await write()
     }
