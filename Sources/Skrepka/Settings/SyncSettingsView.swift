@@ -6,22 +6,21 @@ import SwiftUI
 struct SyncSettingsView: View {
     let coordinator: AppCoordinator
 
-    private var sync: SyncCoordinator { coordinator.sync }
+    private var sync: SyncModel { coordinator.sync }
 
     var body: some View {
         @Bindable var sync = coordinator.sync
 
-        if let message = sync.errorMessage {
+        ForEach(sync.notices, id: \.self) { notice in
             // The button appears for exactly one failure, because it is the only
             // one System Settings can do anything about. Offering it for a Mac
             // whose Wi-Fi is off sends the user to a switch that is already on.
+            let isDenied = notice == SyncFailureText.localNetworkDenied
             SettingsNotice(
                 tone: .warning,
-                message: message,
-                actionTitle: sync.isLocalNetworkDenied ? "Open Settings" : nil,
-                action: sync.isLocalNetworkDenied
-                    ? { SystemSettingsLink.open(SystemSettingsLink.localNetwork) }
-                    : nil
+                message: notice,
+                actionTitle: isDenied ? "Open Settings" : nil,
+                action: isDenied ? { SystemSettingsLink.open(SystemSettingsLink.localNetwork) } : nil
             )
         }
 
@@ -49,7 +48,7 @@ struct SyncSettingsView: View {
                 pairingWindowRow
                 SettingsRowSeparator()
                 fileLimitRow
-                if let deviceID = sync.localDeviceID {
+                if let deviceID = sync.state?.deviceID {
                     SettingsRowSeparator()
                     SettingsRow(
                         title: "This device's code",
@@ -87,12 +86,7 @@ struct SyncSettingsView: View {
             Toggle(
                 "",
                 isOn: Binding(
-                    get: { sync.isAcceptingPairing },
-                    // Called directly rather than wrapped in a `Task`: two rapid
-                    // flips through two unordered tasks reach the coordinator's
-                    // lifecycle queue in an undefined order, and off-then-on
-                    // leaves an unpinned listener bound. `setAcceptingPairing`
-                    // queues the work itself.
+                    get: { sync.state?.window != nil },
                     set: { sync.setAcceptingPairing($0) }
                 )
             )
@@ -100,6 +94,7 @@ struct SyncSettingsView: View {
             .toggleStyle(.switch)
             .controlSize(.small)
             .accessibilityLabel("Allow new devices to pair")
+            .disabled(sync.state?.isOn != true)
         }
     }
 
@@ -119,8 +114,6 @@ struct SyncSettingsView: View {
                 "",
                 selection: Binding(
                     get: { sync.preferences.maximumFileSyncBytes },
-                    // Called directly, like the switches above: the coordinator
-                    // orders the hand-off to sync itself.
                     set: { sync.setFileSyncLimit($0) }
                 )
             ) {
@@ -145,13 +138,9 @@ struct SyncSettingsView: View {
                     }
                     PeerRowView(
                         peer: peer,
-                        pair: { Task { await sync.pair(with: peer.deviceID) } },
-                        unpair: { Task { await sync.unpair(peer.deviceID) } },
-                        // Called directly, like the pairing switch above and for
-                        // the same reason: a `Task` per flip is a `Task` per
-                        // flip in no particular order, and this one decides
-                        // whether a peer keeps receiving what the user copies.
-                        setLivePush: { sync.setLivePush($0, for: peer.deviceID) }
+                        pair: { sync.pair(with: peer) },
+                        unpair: { sync.unpair(peer.id) },
+                        setLivePush: { sync.setLivePush($0, for: peer.id) }
                     )
                 }
             }
@@ -170,7 +159,7 @@ struct SyncSettingsView: View {
         }
     }
 
-    private var hasPairedDevice: Bool { sync.peers.contains(where: \.isPaired) }
+    private var hasPairedDevice: Bool { sync.peers.contains { $0.paired != nil } }
 
     /// Says what happens without a button press, so "Sync Now" reads as
     /// impatience rather than as the only thing that syncs.

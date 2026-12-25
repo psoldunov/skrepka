@@ -5,13 +5,6 @@ import Testing
 
 /// Design §3's rule, the per-peer override that can beat it, and the two things
 /// that stop a push looping or leaking.
-///
-/// These are the assertions the phase document asks for as
-/// `SyncCoordinatorTests.livePushOffForApplePeers` and
-/// `livePushSuppressesEcho`. They live here rather than against the coordinator
-/// because the decisions themselves were put here — the coordinator holds a
-/// socket and a settings pane, and a rule that only exists inside it is a rule
-/// the Linux daemon will have to write a second time.
 @Suite("Live push policy")
 struct LivePushPolicyTests {
     // MARK: - The platform rule

@@ -28,10 +28,9 @@ final class AppCoordinator {
     // other half of this type, and Swift scopes `private` to the file.
     let gatherer = DiagnosticsGatherer()
     let watcher: ClipboardWatcher
-    /// Everything sync owns: identity, the two listeners, discovery, one link
-    /// per paired peer. Built here so there stays exactly one place to look for
-    /// what owns what; it does nothing until the user switches sync on.
-    let sync: SyncCoordinator
+    /// Sync, as the app shows and steers it. Touches no network until the user
+    /// switches sync on.
+    let sync: SyncModel
     var statusItem: StatusItemController?
     var welcomeWindow: WelcomeWindowController?
 
@@ -82,10 +81,10 @@ final class AppCoordinator {
         )
         let panelController = PickerPanelController(model: pickerModel)
         self.panelController = panelController
-        sync = SyncCoordinator(
+        sync = SyncModel(
             preferences: preferences,
             store: store,
-            livePushReceiver: LivePushReceiver(
+            receiver: LivePushReceiver(
                 pasteService: pasteService,
                 // Read through a closure rather than handed the controller: the
                 // receiver's one rule about the picker is "not while it is
@@ -127,7 +126,7 @@ final class AppCoordinator {
         startCaptureLoop()
         refreshHealth()
         showWelcomeIfNeeded()
-        Task { [sync] in await sync.start() }
+        sync.start()
     }
 
     /// Stops accepting clipboard changes and drops file copies still being read.
@@ -269,15 +268,15 @@ final class AppCoordinator {
 extension AppCoordinator: CaptureSink {
     var fileLimit: Int { preferences.maximumFileSyncBytes }
 
-    func noteCopy(_ contentHash: String) -> UUID { sync.observeDeferredCopy(contentHash) }
+    func noteCopy(_ contentHash: String) async -> CopyTicket { await sync.session.copied(contentHash) }
 
-    func noteRefusedCopy() { sync.noteUnrecordedCopy() }
+    func noteRefusedCopy() async { await sync.session.copied(nil) }
 
     func record(_ item: ClipItem) async -> ClipItem? {
         await store.capture(item) ? item : nil
     }
 
-    func offer(_ item: ClipItem, ticket: UUID) {
-        sync.offerLivePush(item, deferredCopy: ticket)
+    func offer(_ item: ClipItem, ticket: CopyTicket) async {
+        await ticket.offer { [store] device in await store.livePushOffer(of: item, from: device) }
     }
 }

@@ -1,3 +1,4 @@
+import SkrepkaSync
 import SwiftUI
 
 /// The eight characters both devices show, and the question the user answers
@@ -10,9 +11,11 @@ import SwiftUI
 /// clicked through: the code is the largest thing on screen, the confirm button
 /// says what it confirms, and nothing is pre-selected.
 struct PairingSheet: View {
-    let pairing: PendingPairing
-    let confirm: () -> Void
-    let cancel: () -> Void
+    let proposal: SyncProposal
+    let ending: PairingPrompt.Ending?
+    let canAccept: Bool
+    /// Takes the user's answer: true only from the confirm button.
+    let close: (Bool) -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -32,7 +35,7 @@ struct PairingSheet: View {
                 .foregroundStyle(.secondary)
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
-            Text("Device \(pairing.fingerprint)")
+            Text("Device \(proposal.deviceID.fingerprint)")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .textSelection(.enabled)
@@ -46,9 +49,9 @@ struct PairingSheet: View {
     /// another machine started is one they are being *asked* for, and a sheet
     /// that appeared unbidden should say who it appeared for.
     private var title: String {
-        switch pairing.direction {
-        case .outgoing: "Pair with \(pairing.peerName)"
-        case .incoming: "\(pairing.peerName) wants to pair"
+        switch proposal.direction {
+        case .outgoing: "Pair with \(proposal.name)"
+        case .incoming: "\(proposal.name) wants to pair"
         }
     }
 
@@ -72,7 +75,7 @@ struct PairingSheet: View {
     /// One line rather than two groups over two: a user comparing a stacked code
     /// reads the top line and assumes the rest.
     private var code: some View {
-        Text(pairing.code)
+        Text(proposal.code)
             .font(.system(size: 24, weight: .semibold, design: .monospaced))
             .tracking(1.5)
             .lineLimit(1)
@@ -81,7 +84,7 @@ struct PairingSheet: View {
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
             .glassSurface()
-            .accessibilityLabel(Self.spelled(pairing.code))
+            .accessibilityLabel(Self.spelled(proposal.code))
     }
 
     /// Read one character at a time, so VoiceOver does not turn `A3F2` into a
@@ -92,18 +95,22 @@ struct PairingSheet: View {
 
     @ViewBuilder
     private var status: some View {
-        switch pairing.stage {
-        case .waitingForPeer:
+        switch (ending, proposal.stage) {
+        case (.withdrawn, _):
+            SettingsNotice(tone: .warning, message: SyncFailureText.withdrawn(by: proposal.name))
+        case (.failed(let reason), _):
+            SettingsNotice(tone: .warning, message: reason)
+        case (nil, .waitingForPeer):
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Waiting for \(pairing.peerName) to show the same code…")
+                Text("Waiting for \(proposal.name) to show the same code…")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
-        case .awaitingConfirmation:
+        case (nil, .awaitingAnswer):
             Text(
                 """
-                Check that \(pairing.peerName) is showing exactly this code. \
+                Check that \(proposal.name) is showing exactly this code. \
                 If it is not, do not pair.
                 """
             )
@@ -111,23 +118,21 @@ struct PairingSheet: View {
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-        case .ended(let reason):
-            SettingsNotice(tone: .warning, message: reason)
         }
     }
 
     @ViewBuilder
     private var buttons: some View {
-        if case .ended = pairing.stage {
-            Button("Close", action: cancel)
+        if ending != nil {
+            Button("Close") { close(false) }
                 .keyboardShortcut(.defaultAction)
         } else {
             HStack(spacing: 10) {
-                Button("Cancel", action: cancel)
+                Button("Cancel") { close(false) }
                     .keyboardShortcut(.cancelAction)
-                Button("Codes Match — Pair", action: confirm)
+                Button("Codes Match — Pair") { close(true) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!pairing.canConfirm)
+                    .disabled(!canAccept)
             }
         }
     }

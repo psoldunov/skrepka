@@ -23,9 +23,8 @@ import Foundation
 /// that order was once written out by every caller. ``admitCopy(_:isConcealed:at:)``
 /// hears and judges in one call, so there is no order left to get wrong.
 ///
-/// The owner is the coordinator on each platform, one per device, which is what
-/// makes "do not push this back" mean "to anybody": `SyncCoordinator` on the
-/// Mac, already `@MainActor`, and the `Daemon` actor on Linux.
+/// The owner is the device's one ``SyncSession``, which is what makes "do not
+/// push this back" mean "to anybody".
 ///
 /// Whether a *particular peer* takes live pushes is a separate question with a
 /// separate answer — see ``LivePushSetting/isOn`` — because it is per pair and

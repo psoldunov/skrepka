@@ -4,7 +4,7 @@ import SwiftUI
 /// One device in the Sync pane: what it is, what it is doing, and the two
 /// decisions the user can take about it.
 struct PeerRowView: View {
-    let peer: SyncPeerRow
+    let peer: SyncPeer
     let pair: () -> Void
     let unpair: () -> Void
     let setLivePush: (LivePushChoice) -> Void
@@ -16,7 +16,7 @@ struct PeerRowView: View {
             SettingsRow(title: peer.name, subtitle: subtitle, symbol: symbol) {
                 trailing
             }
-            if peer.isPaired {
+            if peer.paired != nil {
                 SettingsRowSeparator()
                 livePushRow
             }
@@ -39,28 +39,27 @@ struct PeerRowView: View {
     /// one of the three is shown, because a row that stacks all of them is a row
     /// nobody reads.
     private var subtitle: String {
-        switch peer.link {
-        case .failed(let reason): reason
+        switch peer.activity.link {
+        case .failed(let error): SyncFailureText.describe(error)
         case .connecting: "Connecting…"
-        case .connected, .idle: settledSubtitle
+        case .connected, .synced, .pushed, nil: settledSubtitle
         }
     }
 
     private var settledSubtitle: String {
-        guard peer.isPaired else {
-            if case .seen(let isAcceptingPairing) = peer.trust, !isAcceptingPairing {
-                return "Not accepting new pairings — \(peer.fingerprint)"
-            }
-            return "On this network — \(peer.fingerprint)"
+        let fingerprint = peer.id.fingerprint
+        guard peer.paired != nil else {
+            return isAcceptingPairing
+                ? "On this network — \(fingerprint)" : "Not accepting new pairings — \(fingerprint)"
         }
-        guard let lastSyncedAt = peer.lastSyncedAt else { return peer.fingerprint }
-        return "\(Self.exchangeSummary(peer)) · \(Self.relative(lastSyncedAt))"
+        guard let lastSyncedAt = peer.activity.lastSyncedAt else { return fingerprint }
+        return "\(Self.exchangeSummary(peer.activity)) · \(Self.relative(lastSyncedAt))"
     }
 
-    private static func exchangeSummary(_ peer: SyncPeerRow) -> String {
-        let received = peer.received == 1 ? "1 item received" : "\(peer.received) items received"
-        guard peer.pushed > 0 else { return received }
-        return "\(received), \(peer.pushed) pushed"
+    private static func exchangeSummary(_ activity: PeerActivity) -> String {
+        let received = activity.received == 1 ? "1 item received" : "\(activity.received) items received"
+        guard activity.pushed > 0 else { return received }
+        return "\(received), \(activity.pushed) pushed"
     }
 
     private static func relative(_ date: Date) -> String {
@@ -69,7 +68,7 @@ struct PeerRowView: View {
 
     @ViewBuilder
     private var trailing: some View {
-        if peer.isPaired {
+        if peer.paired != nil {
             HStack(spacing: 10) {
                 StatusIndicator(state: indicator)
                 Button("Unpair") { isConfirmingUnpair = true }
@@ -100,16 +99,14 @@ struct PeerRowView: View {
     }
 
     private var isAcceptingPairing: Bool {
-        guard case .seen(let accepting) = peer.trust else { return false }
-        return accepting
+        peer.sighting?.advertisement.isAcceptingPairing == true
     }
 
     private var indicator: StatusIndicator.State {
-        switch peer.link {
-        case .connected: .good
-        case .connecting: .neutral
+        switch peer.activity.link {
+        case .connected, .synced, .pushed: .good
+        case .connecting, nil: .neutral
         case .failed: .warning
-        case .idle: .neutral
         }
     }
 

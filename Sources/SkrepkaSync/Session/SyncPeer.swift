@@ -39,6 +39,18 @@ public struct SyncPeer: Sendable, Identifiable {
     }
 }
 
+extension [SyncPeer] {
+    /// Paired devices, then the rest, each by name. Two devices of one name
+    /// keep their places whatever order they were reported in.
+    public var pairedFirst: [SyncPeer] {
+        sorted { first, second in
+            guard (first.paired == nil) == (second.paired == nil) else { return first.paired != nil }
+            let order = first.name.localizedCaseInsensitiveCompare(second.name)
+            return order == .orderedSame ? first.id < second.id : order == .orderedAscending
+        }
+    }
+}
+
 /// A device seen on the network, with its record read.
 public struct PeerSighting: Sendable, Hashable {
     public let peer: DiscoveredPeer
