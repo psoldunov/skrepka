@@ -23,10 +23,8 @@ extension HistoryStoringTests {
         #expect(try await store.tombstones(since: nil).isEmpty)
     }
 
-    /// Eviction is a local decision, so a peer's rows wait for the next local
-    /// copy or sweep.
-    @Test("A repeat copy evicts what a peer's rows pushed over the cap", arguments: HistoryStoreEngine.all)
-    func repeatCopyAppliesRetention(engine: HistoryStoreEngine) async throws {
+    @Test("Peer rows respect the cap before a repeat local copy", arguments: HistoryStoreEngine.all)
+    func syncAppliesRetention(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(
             engine, retention: RetentionPolicy(maximumItems: 1, maximumAge: nil))
         #expect(await store.capture(EngineFixtures.item("mine", at: EngineFixtures.at(1))))
@@ -34,7 +32,7 @@ extension HistoryStoringTests {
             .insert(EngineFixtures.meta("theirs", at: EngineFixtures.at(2))),
             .insert(EngineFixtures.meta("theirs too", at: EngineFixtures.at(3))),
         ])
-        #expect(try await store.summaries().count == 3)
+        #expect(try await store.summaries().map(\.text) == ["theirs too"])
 
         #expect(await store.capture(EngineFixtures.item("mine", at: EngineFixtures.at(4))))
 

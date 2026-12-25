@@ -47,6 +47,14 @@ struct DoctorFactsTests {
         ).problems
     }
 
+    @Test("a peer refusing the pairing is a problem with an actionable remedy")
+    func refusedPairing() {
+        let state = SyncFixtures.state(problems: [.pairingRefused(Self.mac.deviceID, name: "BigMac")])
+        let found = Self.problems(sync: state)
+        #expect(found == [.pairingRefused(name: "BigMac")])
+        #expect(found.first?.remedy.contains("Pair the devices again") == true)
+    }
+
     @Test("a machine where everything works has none, and sync that is off is not a problem")
     func healthy() {
         #expect(Self.problems().isEmpty)

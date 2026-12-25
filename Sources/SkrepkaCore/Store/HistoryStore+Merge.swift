@@ -32,13 +32,17 @@
 
     extension HistoryStore {
         /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
-        /// Returns the pre-merge index and the actions for payload fetch planning.
+        /// - Parameters:
+        ///   - items: The peer's offered rows.
+        ///   - tombstones: The peer's deletions.
+        ///   - receivedAt: The merge and retention clock.
+        /// - Returns: The pre-merge index and retained actions for payload fetch planning.
         @discardableResult
         public func mergeRemote(
             items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
         ) throws -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
             let localItems = try syncIndex(since: nil)
-            let plan = MergeEngine.plan(
+            let raw = MergeEngine.plan(
                 MergeInput(
                     localItems: localItems,
                     localTombstones: try self.tombstones(since: nil),
@@ -47,19 +51,22 @@
                     now: receivedAt
                 )
             )
-            try applyRemote(plan)
+            let plan = try retentionPlan(raw, now: receivedAt)
+            try applyHistoryPlan(plan)
             return (localItems, plan)
         }
 
         /// Applies the actions with one pair of lookups and one save per chunk,
         /// then updates the list projection with the applied delta.
+        /// - Parameter actions: The proposed history writes.
         public func applyRemote(_ actions: [MergeAction]) throws {
-            guard !actions.isEmpty else { return }
+            try applyHistoryPlan(retentionPlan(actions, now: Date()))
+        }
 
-            // Before the plan, not after: a store that only ever receives would
-            // otherwise never prune, because the deletion paths that do it are the
-            // ones it never takes. `MergeEngine` drops expired records before it
-            // plans, so nothing in `actions` is a record this could contradict.
+        /// Commits an already constrained plan.
+        /// - Parameter actions: The retained writes to apply.
+        private func applyHistoryPlan(_ actions: [MergeAction]) throws {
+            guard !actions.isEmpty else { return }
             pruneExpiredTombstones()
 
             var delta = MergeDelta()
@@ -69,12 +76,6 @@
                     try context.save()
                 }
             } catch {
-                // A half-applied chunk is not merely lost work: `mainContext` has
-                // `autosaveEnabled` on, so the inserts already staged would be
-                // committed on the next runloop turn without anything having
-                // decided to commit them. Discarding them leaves the store on a
-                // chunk boundary, which the next plan can re-derive — a merge is
-                // idempotent, so re-running it costs nothing.
                 context.rollback()
                 reload()
                 throw error

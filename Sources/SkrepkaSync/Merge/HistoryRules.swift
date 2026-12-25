@@ -153,12 +153,17 @@ private struct Holdings {
     let localDeviceID: SyncDeviceID?
     let now: Date
 
+    /// Resolves an action against current holdings.
+    /// - Parameter action: The proposed change.
+    /// - Returns: A necessary write, or nil.
     func write(for action: MergeAction) -> HistoryWrite? {
         switch action {
         case .insert(let meta): insert(meta)
         case .bumpCreatedAt(let contentHash, let date): bump(contentHash, to: date)
         case .applyPin(let contentHash, let register): pin(contentHash, register)
         case .deleteLocally(let contentHash): delete(contentHash)
+        case .evictLocally(let hash, let date):
+            clips[hash].flatMap { !$0.isPinned && $0.createdAt <= date ? .delete(contentHash: hash) : nil }
         case .recordTombstone(let tombstone): record(tombstone)
         case .dropTombstone(let contentHash): drop(contentHash)
         }
@@ -227,7 +232,7 @@ extension MergeAction {
         switch self {
         case .insert(let meta): meta.contentHash
         case .bumpCreatedAt(let contentHash, _), .applyPin(let contentHash, _),
-            .deleteLocally(let contentHash):
+            .deleteLocally(let contentHash), .evictLocally(let contentHash, _):
             contentHash
         case .recordTombstone, .dropTombstone: nil
         }
@@ -239,7 +244,7 @@ extension MergeAction {
         case .insert(let meta): meta.contentHash
         case .recordTombstone(let tombstone): tombstone.contentHash
         case .deleteLocally(let contentHash), .dropTombstone(let contentHash): contentHash
-        case .bumpCreatedAt, .applyPin: nil
+        case .bumpCreatedAt, .applyPin, .evictLocally: nil
         }
     }
 }

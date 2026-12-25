@@ -9,6 +9,7 @@ import Foundation
 /// platforms. Applies merge plans faithfully enough for the phase's proof:
 /// inserts, bumps, pins and deletions all land.
 actor FakeHistoryStore: HistoryStoring {
+    private(set) var payloadReads = 0
     private var items: [String: SyncClipMeta]
     private var deletions: [String: Tombstone]
     private var payloads: [String: [RepresentationKey: Data]]
@@ -52,6 +53,7 @@ actor FakeHistoryStore: HistoryStoring {
     /// `HistoryStoring` states the rule for every conformance, and a fake that
     /// broke it would let a test encode the wrong contract.
     func payload(for contentHash: String, key: RepresentationKey) -> Data? {
+        payloadReads += 1
         guard items[contentHash]?.isConcealed != true else { return nil }
         return payloads[contentHash]?[key]
     }
@@ -106,7 +108,7 @@ actor FakeHistoryStore: HistoryStoring {
             items[contentHash] = items[contentHash].map { bumped($0, to: date) }
         case .applyPin(let contentHash, let register):
             items[contentHash] = items[contentHash].map { pinned($0, register) }
-        case .deleteLocally(let contentHash):
+        case .deleteLocally(let contentHash), .evictLocally(let contentHash, _):
             items[contentHash] = nil
             payloads[contentHash] = nil
         case .recordTombstone(let tombstone):

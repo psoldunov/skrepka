@@ -65,4 +65,5 @@ public enum SyncProblem: Sendable {
     /// so, so it stands until the two pair or ``SyncSession/unpair(_:)`` drops
     /// it.
     case oneSidedPairing(SyncDeviceID, name: String)
+    case pairingRefused(SyncDeviceID, name: String)
 }

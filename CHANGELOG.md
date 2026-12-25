@@ -21,6 +21,16 @@ words.
 
 ### Fixed
 
+- **Pairing again restores clipboard sharing immediately.** Returning devices
+  also reconnect without waiting out an old retry delay.
+- **Diagnostics warn when a paired device repeatedly refuses this device.**
+  Pair the devices again, or remove the pairing.
+- **Synced history respects this device's item and age limits.** Older entries
+  that would be discarded are skipped before their data is fetched. Pinned
+  entries still sync, and raising a limit lets older entries arrive again.
+- **A clipboard push being prepared when its sender is unpaired stays cancelled**
+  even if the devices pair again before preparation finishes.
+
 - **Searching on Linux selects the top result.** The picker kept the row that
   was selected before the search, so Return pasted that one.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**

@@ -13,6 +13,8 @@ extension PeerActivity {
 }
 
 extension LinkFailure {
+    /// Classifies a connection error for peer status.
+    /// - Parameter error: The failure returned by the connection.
     public init(_ error: any Error) {
         self =
             switch error {
@@ -20,7 +22,7 @@ extension LinkFailure {
             case let error as PairingError: Self(error)
             case DiscoveryError.localNetworkDenied: .localNetworkDenied
             case is DiscoveryError: .notFound
-            case is NIOSSLError: .insecure
+            case is NIOSSLError, is BoringSSLError: .insecure
             default: DialFailure(error).map(Self.init) ?? .other
             }
     }

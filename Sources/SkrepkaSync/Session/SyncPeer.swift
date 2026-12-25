@@ -1,4 +1,6 @@
 import Foundation
+import NIOCore
+import NIOSSL
 
 /// One other device: paired, in sight, or both.
 public struct SyncPeer: Sendable, Identifiable {
@@ -79,20 +81,57 @@ public struct PeerActivity: Sendable {
     /// Whether the peer has reached this device's listener.
     public var hasDialledIn = false
 
+    private var secureRefusals = 0
+    private var countedFailure = false
+    /// Three separate attempts failed securely without a completed exchange.
+    public var pairingRefused: Bool { secureRefusals >= 3 }
+
     public init() {}
 
-    /// Folds one link report into the counts it moves.
+    /// Folds a link report into its counters.
+    /// - Parameters:
+    ///   - event: The link's latest report.
+    ///   - now: The time of the report.
     mutating func note(_ event: LinkEvent, at now: Date) {
+        let event = handshakeFailure(event)
         link = event
         switch event {
-        case .connecting, .connected, .pushed: break
+        case .connecting: countedFailure = false
+        case .connected, .pushed: break
         case .synced(let learned):
+            secureRefusals = 0
             received += learned
             lastSyncedAt = now
             firstSyncedAt = firstSyncedAt ?? now
-        case .failed: firstSyncedAt = nil
+        case .failed(let error):
+            firstSyncedAt = nil
+            if !countedFailure {
+                secureRefusals = Self.isSecureRefusal(error) ? secureRefusals + 1 : 0
+                countedFailure = true
+            }
         }
     }
+
+    /// Preserves a handshake refusal when its alert raced with the first write.
+    /// - Parameter event: The connection report.
+    /// - Returns: An incomplete handshake for a closed first write, otherwise the report.
+    private func handshakeFailure(_ event: LinkEvent) -> LinkEvent {
+        if case .connecting = link, case .failed(ChannelError.ioOnClosedChannel) = event {
+            return .failed(SyncTLSError.handshakeIncomplete)
+        }
+        return event
+    }
+
+    /// Whether a secure handshake was refused rather than timing out or failing to resolve.
+    /// - Parameter error: The connection failure.
+    /// - Returns: Whether repeated failures warrant checking the pairing.
+    private static func isSecureRefusal(_ error: any Error) -> Bool {
+        switch error {
+        case SyncTLSError.handshakeIncomplete, NIOSSLError.handshakeFailed, BoringSSLError.sslError: true
+        default: false
+        }
+    }
+
 }
 
 /// What this device's own connection to a paired peer last did.

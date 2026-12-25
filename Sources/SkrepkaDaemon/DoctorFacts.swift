@@ -96,7 +96,7 @@ extension SyncProblem {
     var responderError: (any Error)? {
         switch self {
         case .discovery(let error), .publishing(let error, _): error
-        case .listener, .roster, .oneSidedPairing: nil
+        case .listener, .roster, .oneSidedPairing, .pairingRefused: nil
         }
     }
 
@@ -105,7 +105,7 @@ extension SyncProblem {
     var keepsThisDeviceUnseen: Bool {
         switch self {
         case .discovery, .publishing, .listener, .roster: true
-        case .oneSidedPairing: false
+        case .oneSidedPairing, .pairingRefused: false
         }
     }
 }

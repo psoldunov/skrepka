@@ -106,15 +106,21 @@ extension SyncSession {
 
     /// Puts pushed content on the clipboard unless something newer got there
     /// while it was being prepared, its sender was unpaired, or sync went off.
+    /// - Parameters:
+    ///   - meta: The pushed row.
+    ///   - payloads: Its available representations.
+    ///   - sender: The paired sender.
+    ///   - id: The stack that received the push.
     func handOver(
         _ meta: SyncClipMeta,
         _ payloads: [RepresentationKey: Data],
         from sender: SyncDeviceID,
         stack id: SyncStack.ID
     ) async {
-        guard running(id) != nil, !meta.isConcealed, !payloads.isEmpty,
+        guard let pairing = paired[sender]?.pairedAt,
+            running(id) != nil, !meta.isConcealed, !payloads.isEmpty,
             let write = await clipboard(meta, payloads),
-            running(id) != nil, paired[sender] != nil,
+            running(id) != nil, paired[sender]?.pairedAt == pairing,
             gate.claimFetched(meta.contentHash, at: Date())
         else { return }
         await write()
