@@ -1,5 +1,9 @@
 # Phase 2 — Storage, identity, transport, discovery
 
+> **Later change.** `SyncMetaMapping` no longer exists. `HistoryRules`
+> (`Sources/SkrepkaSync/Merge/`) now decides what a plan, a copy or an offer
+> does to a stored row, and each store maps its rows to `ClipState` for it.
+
 **A week. Four pieces of plumbing, grouped because none of them is
 independently demonstrable.**
 

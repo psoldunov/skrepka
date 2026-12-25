@@ -86,7 +86,7 @@ final class ThumbnailCache {
     ///
     /// Kept only while it still pictures what the row holds. A repeat copy of a
     /// selection rewrites both the file list and the stack drawn from it — see
-    /// `HistoryStore.backfillStack`, which replaces rather than keeps for
+    /// `HistoryStore.backfillDetails`, which replaces rather than keeps for
     /// exactly that reason — and the row's id does not change with it, so an
     /// id-only lookup went on drawing the icons of the files the row used to
     /// lead with. The stamp it is checked against is ``ClipSummary/createdAt``,

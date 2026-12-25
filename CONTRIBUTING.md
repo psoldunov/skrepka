@@ -147,6 +147,8 @@ The split between shared logic and platform glue is load-bearing:
   here. This is the default.
 - **`Sources/SkrepkaSync/`** — the sync protocol, wire codec, merge engine and
   TLS transport, on both platforms, with no dependency on `SkrepkaCore`.
+- **`Sources/SkrepkaRules/`** — peer status, firewall advice and setting limits,
+  the same on both platforms. Foundation only.
 - **`Sources/Skrepka/`** — the Mac app: SwiftUI scenes, `NSPanel` glue,
   `NSStatusItem`, hotkey registration, paste synthesis. Only what cannot run
   without a live window server.

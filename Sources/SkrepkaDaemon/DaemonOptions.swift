@@ -67,7 +67,7 @@ public struct DaemonOptions: Sendable {
     /// The sync listener's TCP port as `--port` gave it; the pairing listener
     /// takes the one after. See ``ListenerPorts``.
     ///
-    /// Nil means Skrepka's own pair, ``ListenerPorts/defaultSync`` and the port
+    /// Nil means Skrepka's own pair, ``SkrepkaPorts/sync`` and the port
     /// after it, and it is the only value that may fall back to a free port
     /// when another program holds one. A number is a promise to a firewall rule
     /// somebody wrote for it, so it binds exactly or not at all; `0` asks for

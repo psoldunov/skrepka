@@ -22,7 +22,7 @@ enum PublishRecovery: Sendable, Hashable {
 /// a timer. It means macOS has not yet granted this app the local network, and
 /// the browse is already the thing waiting for that: `NWBrowser` sits in
 /// `.waiting` and returns to `.ready` by itself when the user answers the alert,
-/// which drives `performPublish()` again. A retry loop on top of that would ask
+/// which drives `publish()` again. A retry loop on top of that would ask
 /// the responder the same refused question every few seconds for as long as the
 /// alert is on screen, and each refusal is another chance for macOS to decide it
 /// has already told this app no.

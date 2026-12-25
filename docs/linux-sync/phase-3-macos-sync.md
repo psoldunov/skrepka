@@ -1,5 +1,10 @@
 # Phase 3 — macOS app wiring, and the probe peer
 
+> **Superseded.** `SyncCoordinator` and its extensions were later replaced by
+> one `SyncSession` actor in `Sources/SkrepkaSync/Session/`, which the Mac app,
+> `skrepkad` and the probe all run. `Sources/Skrepka/Sync/SyncModel.swift` feeds
+> the Mac's views from it. The text below is the plan as it was built.
+
 **A week. The last phase that ships anything to a macOS user. Everything after
 it is Linux.**
 

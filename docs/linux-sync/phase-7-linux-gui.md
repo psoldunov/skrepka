@@ -193,6 +193,8 @@ Sources/SkrepkaIPC/                                    interface version 3 (5 to
                                                        later DaemonProxy+Transfers, TransfersDocument
 Sources/SkrepkaDaemon/                                 DaemonService+Picker, Daemon+History,
                                                        BusReplyConnection
+                                                       (files as built; the DaemonService+*
+                                                       split has changed since)
 Sources/SkrepkaCLI/                                    pin, unpin, delete, clear, copy --plain
 packaging/desktop/dev.soldunov.Skrepka.App.desktop     launcher entry, with a Settings action
 packaging/autostart/dev.soldunov.Skrepka.App.desktop   runs --background at login
@@ -463,6 +465,10 @@ and that is a convention question rather than a port.
 > muscle memory. The whole map is one tested function,
 > `PickerKeyMap.command(keysym:modifiers:pageJump:)`, transcribed from the macOS
 > picker's `handle(keyPress:)` so the two cannot drift.
+>
+> **Later change.** The function is now
+> `PickerKeyMap.command(keysym:keycode:modifiers:)`. How far Page Up and Page
+> Down move (eight rows) is decided by `PickerSelection` for both pickers.
 
 > **Revised 2026-09-21, as [D-11](open-questions.md#d-11):** Return puts the
 > clip on the clipboard, closes the picker, then sends Ctrl+V. X11 uses XTest,
@@ -538,7 +544,8 @@ would have had to live in `skrepkad` to sit beside the store the way
   the first 256 KB of the file. The `contentHash` stays the one the `.file`
   kind produced, as the Mac's relabelling keeps it. The same rule now labels a
   peer's bundled file (`SQLiteHistoryStore+BundledPicture.swift`), which
-  used to recognise only the three formats `ImageSignature` knows.
+  used to recognise only the three formats `ImageSignature` knows. (That file
+  is gone; `ImageFileProbe.bundledPicture` in `SkrepkaCore` reads the picture now.)
 - **When a row is drawn, the daemon hands over the picture.** `Preview`
   answers from the entry's own picture, then its bundle's one file, then, for
   a row copied on this device only, the file on disk, read then and there. A
