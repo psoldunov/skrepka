@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaProbe
 import SkrepkaTestSupport
 import Testing
 
@@ -6,20 +7,19 @@ import Testing
 
 @Suite(.temporaryFolders)
 struct PeerLinkBackoffTests {
-    @Test("Reachability evidence preserves backoff after an exchange fails")
-    /// Verifies that a real handshake followed by a storage failure keeps its retry delay.
-    func exchangeFailureKeepsBackoff() async throws {
+    /// Verifies retry timing and accumulation before or after a committed merge.
+    /// - Parameter afterMerge: Whether only payload reads fail, after metadata commits.
+    @Test("Failed exchanges keep accumulating backoff", arguments: [false, true])
+    func exchangeFailureKeepsBackoff(afterMerge: Bool) async throws {
         let (alpha, beta) = try await twoDevices()
         try await alpha.pair(with: beta)
         try await alpha.whenSynced(with: beta)
+        let bytes = Data("retry".utf8)
+        let meta = HistoryStoringContractTests.meta("retry", bytes: bytes, at: Date())
+        _ = try await beta.store.capture(meta, payloads: [HistoryStoringContractTests.key: bytes])
         let held = try #require(await alpha.session.stack?.runtime)
         let sighting = try #require(await alpha.session.state.peer(beta.deviceID)?.sighting)
-        let runtime = SyncRuntime(
-            certificate: held.certificate,
-            pairing: held.pairing,
-            trust: held.trust,
-            store: UnreadableHistoryStore(),
-            group: held.group)
+        let runtime = try Self.failingRuntime(from: held, afterMerge: afterMerge)
         let (attempts, attempted) = AsyncStream<ContinuousClock.Instant>.makeStream()
         let (failures, failed) = AsyncStream<(ContinuousClock.Instant, Bool)>.makeStream()
         let link = PeerLink(
@@ -40,9 +40,28 @@ struct PeerLinkBackoffTests {
         try await Task.sleep(for: .milliseconds(100))
         await link.retryNow()
         let retry = try await attempts.next()
+        let secondFailure = try await failures.next()
+        #expect(await link.retryDelay() == PeerLink.retryDelays[1])
         await link.stop()
+        #expect(secondFailure.1)
         #expect(failure.1)
         #expect(failure.0.duration(to: retry) >= .milliseconds(1800))
+    }
+
+    /// Reuses a device's transport with a history that fails before or after merging.
+    /// - Parameters:
+    ///   - held: The live device's sync services.
+    ///   - afterMerge: Whether metadata commits before payload reads fail.
+    /// - Returns: The runtime to exercise through a real peer link.
+    /// - Throws: Failure to create the metadata store.
+    private static func failingRuntime(from held: SyncRuntime, afterMerge: Bool) throws -> SyncRuntime {
+        let merging = afterMerge ? try ProbeStore(url: TemporaryFolders.path("partial-merge")) : nil
+        return SyncRuntime(
+            certificate: held.certificate,
+            pairing: held.pairing,
+            trust: held.trust,
+            store: UnreadableHistoryStore(merging: merging),
+            group: held.group)
     }
 
     @Test("A successful exchange resets the backoff")
@@ -102,21 +121,32 @@ private actor ResolutionCounter {
 /// A history whose disk operations fail, even though its transport is healthy.
 private struct UnreadableHistoryStore: HistoryStoring {
     struct Failure: Error {}
+    private let merging: ProbeStore?
+
+    /// Selects whether metadata merges commit before payload reads fail.
+    /// - Parameter merging: A backing merge store, or nil to fail the merge itself.
+    init(merging: ProbeStore? = nil) {
+        self.merging = merging
+    }
 
     /// Fails a read for the supplied cursor instead of returning an index.
     /// - Parameter cursor: The requested lower date bound.
     /// - Throws: The simulated disk failure.
     func syncIndex(since cursor: Date?) throws -> [SyncClipMeta] { throw Failure() }
 
-    /// Fails a merge of supplied rows and tombstones at the supplied clock.
+    /// Commits the supplied metadata when configured, otherwise fails the merge.
     /// - Parameters:
     ///   - items: Offered rows.
     ///   - tombstones: Offered deletions.
     ///   - receivedAt: The merge clock.
-    /// - Throws: The simulated disk failure.
+    /// - Returns: The committed metadata actions and previous index.
+    /// - Throws: The simulated disk failure when metadata merging is unavailable.
     func mergeRemote(
         items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
-    ) throws -> (localItems: [SyncClipMeta], actions: [MergeAction]) { throw Failure() }
+    ) async throws -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
+        guard let merging else { throw Failure() }
+        return try await merging.mergeRemote(items: items, tombstones: tombstones, receivedAt: receivedAt)
+    }
 
     /// Fails writes for the supplied merge actions.
     /// - Parameter actions: The requested writes.

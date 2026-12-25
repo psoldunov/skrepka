@@ -23,16 +23,16 @@
         /// Anything that starts writing tombstones from this method is a bug, not
         /// a fix.
         ///
+        /// - Parameter now: The clock used to evaluate the age limit.
         /// - Returns: how many entries it evicted.
         @discardableResult
         public func sweepRetention(now: Date = Date()) -> Int {
+            guard retention.maximumItems != nil || retention.maximumAge != nil else { return 0 }
             let doomed = retention.idsToEvict(from: items, now: now)
             guard !doomed.isEmpty else { return 0 }
             do {
                 try context.delete(model: ClipRecord.self, where: #Predicate { doomed.contains($0.id) })
                 try context.save()
-                // The evicted id set is the delta, so the list is edited rather
-                // than rebuilt — see ``project(upserts:removals:)``.
                 project(removals: doomed)
                 return doomed.count
             } catch {

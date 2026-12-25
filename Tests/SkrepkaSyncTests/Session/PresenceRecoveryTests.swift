@@ -42,6 +42,22 @@ struct PresenceRecoveryTests {
         try await beta.session.setEnabled(false)
     }
 
+    /// Replayed sightings restore a stalled browse and duplicate arrivals remain one peer.
+    @Test("ready can replay an unchanged peer more than once")
+    func replayedPeerIsIdempotent() async throws {
+        let (alpha, beta) = try await twoDevices()
+        let peer = try #require(await alpha.session.state.peer(beta.deviceID)?.sighting?.peer)
+        await alpha.discovery.receive(.stalled(.browsingStalled(reason: "network changed")))
+        try await alpha.when { !$0.problems.isEmpty }
+        await alpha.discovery.receive(.ready)
+        await alpha.discovery.receive(.appeared(peer))
+        await alpha.discovery.receive(.appeared(peer))
+        try await alpha.when { $0.peer(beta.deviceID)?.sighting != nil }
+        #expect(await alpha.session.state.peers.filter { $0.id == beta.deviceID }.count == 1)
+        try await alpha.session.setEnabled(false)
+        try await beta.session.setEnabled(false)
+    }
+
     /// A surviving record must close its pairing window even while browsing is stalled.
     @Test("A stalled browse still updates a surviving pairing advertisement")
     func closesPairingWhileBrowsingIsStalled() async throws {

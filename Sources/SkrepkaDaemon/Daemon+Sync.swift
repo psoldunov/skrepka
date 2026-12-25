@@ -92,7 +92,7 @@ extension Daemon {
 
     // MARK: - What clients hear
 
-    /// Tells clients the history changed each time a peer adds to it.
+    /// Tells clients whenever a peer changes visible history, including removals and metadata.
     func watchReceived() async {
         let states = await session.states()
         receivedWatch = Task { [weak self] in
