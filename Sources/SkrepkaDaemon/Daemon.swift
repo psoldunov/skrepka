@@ -66,6 +66,13 @@ public actor Daemon {
     let intake = CaptureIntake()
     var clipboard: ClipboardBackend.Running?
     var watcher: ClipboardWatcher?
+    /// The number of the last entry a client picked to copy. An older pick,
+    /// still being prepared, no longer writes the clipboard.
+    ///
+    /// A copy made meanwhile does not count, unlike in ``PasteChoices``: here
+    /// the change count also moves for Skrepka's own earlier write, some time
+    /// after it, and would refuse the second of two quick picks.
+    var latestPick = 0
     var captureTask: Task<Void, Never>?
     var sessionRestarts = 0
     /// Whether a clipboard backend has ever started in this process.

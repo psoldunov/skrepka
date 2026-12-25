@@ -22,6 +22,8 @@ extension Daemon {
                 """
             )
         }
+        latestPick += 1
+        let pick = latestPick
         let entry: SQLiteHistoryStore.ClipListing
         let row: PastePlan.Row
         switch await storedRow(selector) {
@@ -39,6 +41,25 @@ extension Daemon {
                 subject: entry.contentHash
             )
         }
+        // `.copy`, unlike a live push's `.handoff`: a copy the user asked for
+        // is a copy, and hoisting it back to the top of the history is what
+        // every clipboard manager does. Not for a file row from another
+        // device, though: what is written is files in this machine's cache,
+        // or their names, and captured back it would be a second row pointing
+        // into a cache that is swept when the first one goes. Nor for a link
+        // or formatted text written as text alone, which would capture back
+        // as a text row.
+        return await write(targets, as: plan.replacesRow ? .handoff : .copy, for: entry, pick: pick)
+    }
+
+    /// Writes a prepared entry to the clipboard, unless the session went away
+    /// or a newer entry was picked while it was being prepared.
+    private func write(
+        _ targets: [String: Data],
+        as write: SelectionWrite,
+        for entry: SQLiteHistoryStore.ClipListing,
+        pick: Int
+    ) async -> ActionDocument {
         // Re-bound here rather than relied on from the guard at the top: the
         // reads above are suspension points, and `performStop()` clears
         // `clipboard` between them. The optional chain this replaces wrote
@@ -53,15 +74,13 @@ extension Daemon {
                 subject: entry.contentHash
             )
         }
-        // `.copy`, unlike a live push's `.handoff`: a copy the user asked for
-        // is a copy, and hoisting it back to the top of the history is what
-        // every clipboard manager does. Not for a file row from another
-        // device, though: what is written is files in this machine's cache,
-        // or their names, and captured back it would be a second row pointing
-        // into a cache that is swept when the first one goes. Nor for a link
-        // or formatted text written as text alone, which would capture back
-        // as a text row.
-        await clipboard.session.setSelection(targets, as: plan.replacesRow ? .handoff : .copy)
+        guard pick == latestPick else {
+            return .refused(
+                "another entry was picked while that one was being prepared, so it was not copied",
+                subject: entry.contentHash
+            )
+        }
+        await clipboard.session.setSelection(targets, as: write)
         return .succeeded(Self.copiedDetail(entry), subject: entry.contentHash)
     }
 
@@ -74,7 +93,7 @@ extension Daemon {
     private func storedRow(_ selector: ClipSelector) async -> StoredRow {
         let listing: [SQLiteHistoryStore.ClipListing]
         do {
-            listing = try await store.listing()
+            listing = try await self.listing(for: selector)
         } catch {
             // Surfaced rather than discarded: an empty listing here reads as
             // "there is nothing in the history yet", which is the one thing
@@ -97,6 +116,15 @@ extension Daemon {
             isForeign: entry.isForeign(to: local)
         )
         return .found(entry, row)
+    }
+
+    /// The entries to ``resolve(_:in:)`` a selector in: all of them for a
+    /// position, and only those a hash names for a hash.
+    func listing(for selector: ClipSelector) async throws -> [SQLiteHistoryStore.ClipListing] {
+        switch selector {
+        case .position: try await store.listing()
+        case .hash(let prefix): try await store.listing(hashPrefix: prefix)
+        }
     }
 
     static func resolve(

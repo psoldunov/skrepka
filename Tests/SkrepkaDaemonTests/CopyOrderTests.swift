@@ -1,0 +1,82 @@
+import Dispatch
+import Foundation
+import SkrepkaCore
+import SkrepkaIPC
+import SkrepkaTestSupport
+import Testing
+
+@testable import SkrepkaDaemon
+@testable import SkrepkaLinuxPlatform
+
+@Suite("Which of two picks the clipboard ends up with", .temporaryFolders)
+struct CopyOrderTests {
+    @Test("a pick still being prepared steps aside for a newer one", .timeLimit(.minutes(1)))
+    func newerPickWins() async throws {
+        var options = DaemonOptions()
+        options.syncEnabled = false
+        options.dataDirectory = TemporaryFolders.path("copy-order")
+        let daemon = try Daemon(options: options, environment: [:])
+        let session = RecordingSession()
+        await daemon.use(session)
+        for text in ["older", "newer"] {
+            let payload = ClipPayload(representations: [PasteboardType.string: Data(text.utf8)])
+            await daemon.store.capture(ClipItem(kind: .text, text: text, payload: payload))
+        }
+
+        let release = DispatchSemaphore(value: 0)
+        let hold = Task { await daemon.store.block(until: release) }
+        let older = Task { await daemon.copy(.position(2)) }
+        while await daemon.latestPick < 1 { await Task.yield() }
+        let newer = Task { await daemon.copy(.position(1)) }
+        while await daemon.latestPick < 2 { await Task.yield() }
+        release.signal()
+        await hold.value
+
+        #expect(await newer.value.ok)
+        #expect(await !older.value.ok)
+        #expect(await session.written == ["newer"])
+    }
+
+    @Test("picks made one after another are all written")
+    func picksInTurn() async throws {
+        var options = DaemonOptions()
+        options.syncEnabled = false
+        options.dataDirectory = TemporaryFolders.path("copy-turn")
+        let daemon = try Daemon(options: options, environment: [:])
+        let session = RecordingSession()
+        await daemon.use(session)
+        let payload = ClipPayload(representations: [PasteboardType.string: Data("text".utf8)])
+        await daemon.store.capture(ClipItem(kind: .text, text: "text", payload: payload))
+
+        for _ in 0..<2 { #expect(await daemon.copy(.position(1)).ok) }
+        #expect(await session.written == ["text", "text"])
+    }
+}
+
+extension Daemon {
+    /// Writes to `session` instead of a real clipboard.
+    fileprivate func use(_ session: any ClipboardSession) {
+        clipboard = ClipboardBackend.Running(
+            session: session, report: SessionProbe().run(environment: [:]))
+    }
+}
+
+extension SQLiteHistoryStore {
+    /// Answers nobody until `release` is signalled.
+    fileprivate func block(until release: DispatchSemaphore) { release.wait() }
+}
+
+/// A clipboard that only remembers the texts written to it.
+private actor RecordingSession: ClipboardSession {
+    private(set) var written: [String] = []
+
+    func start() {}
+    func stop() {}
+    func changeCount() -> Int { written.count }
+    func changeNotifications() -> AsyncStream<Void>? { nil }
+    func read(sourceBundleID _: String?) -> PasteboardRead { .unreadable }
+
+    func setSelection(_ payload: [String: Data]?, as _: SelectionWrite) {
+        written.append(ForeignFileWriteTests.text(payload?["text/plain;charset=utf-8"]))
+    }
+}

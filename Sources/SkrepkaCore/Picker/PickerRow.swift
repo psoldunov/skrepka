@@ -132,9 +132,15 @@ extension PickerRow {
     ///
     /// - Parameters:
     ///   - item: The entry.
+    ///   - lineCount: ``ClipSummary/lineCount``, which costs too much to ask for here.
     ///   - filesStatus: Whether a synced file entry's files came.
     ///   - sourceApp: The name of the app it was copied from.
-    public init(_ item: ClipSummary, filesStatus: SyncedFilesStatus? = nil, sourceApp: String? = nil) {
+    public init(
+        _ item: ClipSummary,
+        lineCount: Int? = nil,
+        filesStatus: SyncedFilesStatus? = nil,
+        sourceApp: String? = nil
+    ) {
         let isFile = item.kind.isFileSystemEntry
         self.init(
             kindName: item.kind.rawValue,
@@ -143,7 +149,7 @@ extension PickerRow {
             fileName: isFile ? String(item.text.prefix { !$0.isNewline }) : "",
             imageSize: item.imageSize,
             byteCount: item.byteCount,
-            lineCount: isFile ? nil : item.lineCount,
+            lineCount: lineCount,
             filesStatus: filesStatus,
             sourceApp: sourceApp,
             hasPreview: item.hasThumbnail,
