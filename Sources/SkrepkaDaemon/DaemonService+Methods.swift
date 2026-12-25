@@ -72,7 +72,8 @@ extension DaemonService {
         ]
     }
 
-    /// Adapts the object server's untyped body to the operation's typed implementation.
+    /// Dispatches a matching request to its implementation. Invalid counts,
+    /// types and unreadable payloads share the same service error.
     private func bind<Input, Reply>(
         _ operation: BusOperation<Input, Reply>,
         _ run: @escaping @Sendable (Input) async throws -> Reply
@@ -82,8 +83,8 @@ extension DaemonService {
             inputArgs: operation.input.fields,
             outputArgs: operation.reply.fields
         ) { context in
-            guard !operation.checksArgumentCount || context.arguments.count == operation.input.fields.count,
-                let input = try operation.input.decode(context.arguments[...])
+            guard context.arguments.count == operation.input.fields.count,
+                let input = try? operation.input.decode(context.arguments[...])
             else { throw ServiceError.badArguments(operation.name) }
             let reply = try await run(input)
             return try operation.reply.encode(reply)

@@ -7,17 +7,15 @@ extension SkrepkaInterface {
         package static let interfaceVersion = BusOperation(
             "InterfaceVersion",
             .empty,
-            reply: .number("version"),
-            checksArgumentCount: false
+            reply: .number("version")
         )
 
         /// ``HistoryDocument`` as JSON, newest first with
         /// pinned entries hoisted. `limit` of 0 means every entry.
         package static let history = BusOperation(
             "History",
-            .number("limit", tolerant: true, fallback: 0),
-            reply: .json("history", HistoryDocument.self),
-            checksArgumentCount: false
+            .number("limit"),
+            reply: .json("history", HistoryDocument.self)
         )
 
         /// Puts one entry on the clipboard.
@@ -25,8 +23,7 @@ extension SkrepkaInterface {
         package static let copy = BusOperation(
             "Copy",
             .selector,
-            reply: .json("result", ActionDocument.self),
-            checksArgumentCount: false
+            reply: .json("result", ActionDocument.self)
         )
 
         /// Records a clip this daemon could not observe —
@@ -36,8 +33,7 @@ extension SkrepkaInterface {
         package static let submit = BusOperation(
             "Submit",
             .json("clip", SubmitRequest.self),
-            reply: .json("result", ActionDocument.self),
-            checksArgumentCount: false
+            reply: .json("result", ActionDocument.self)
         )
 
         /// Registers or refreshes the GNOME Shell extension
@@ -53,8 +49,7 @@ extension SkrepkaInterface {
         package static let peers = BusOperation(
             "Peers",
             .empty,
-            reply: .json("peers", PeersDocument.self),
-            checksArgumentCount: false
+            reply: .json("peers", PeersDocument.self)
         )
 
         /// ``DiagnosticsDocument`` as JSON — what `skrepka doctor`
@@ -62,25 +57,22 @@ extension SkrepkaInterface {
         package static let diagnostics = BusOperation(
             "Diagnostics",
             .empty,
-            reply: .json("diagnostics", DiagnosticsDocument.self),
-            checksArgumentCount: false
+            reply: .json("diagnostics", DiagnosticsDocument.self)
         )
 
         /// Opens the pairing listener for `seconds`, and
         /// advertises its port. Answers ``PairingWindowDocument``.
         package static let openPairing = BusOperation(
             "OpenPairing",
-            .number("seconds", tolerant: true, fallback: 0),
-            reply: .json("window", PairingWindowDocument.self),
-            checksArgumentCount: false
+            .number("seconds"),
+            reply: .json("window", PairingWindowDocument.self)
         )
 
         /// Closes it early. Idempotent.
         package static let closePairing = BusOperation(
             "ClosePairing",
             .empty,
-            reply: .json("result", ActionDocument.self),
-            checksArgumentCount: false
+            reply: .json("result", ActionDocument.self)
         )
 
         /// Dials a discovered peer and runs pairing up
@@ -90,8 +82,7 @@ extension SkrepkaInterface {
         package static let pairWith = BusOperation(
             "PairWith",
             .text("fingerprint"),
-            reply: .json("proposal", PairingProposalDocument.self),
-            checksArgumentCount: false
+            reply: .json("proposal", PairingProposalDocument.self)
         )
 
         /// Answers a proposal — either one
@@ -100,16 +91,14 @@ extension SkrepkaInterface {
         package static let confirmPairing = BusOperation(
             "ConfirmPairing",
             BusBody.text("deviceId").followed(by: .flag("accept")),
-            reply: .json("result", ActionDocument.self),
-            checksArgumentCount: false
+            reply: .json("result", ActionDocument.self)
         )
 
         /// Forgets a paired device.
         package static let unpair = BusOperation(
             "Unpair",
             .text("fingerprint"),
-            reply: .json("result", ActionDocument.self),
-            checksArgumentCount: false
+            reply: .json("result", ActionDocument.self)
         )
 
         /// Records whether what is copied here
@@ -129,8 +118,7 @@ extension SkrepkaInterface {
         package static let syncNow = BusOperation(
             "SyncNow",
             .empty,
-            reply: .json("result", ActionDocument.self),
-            checksArgumentCount: false
+            reply: .json("result", ActionDocument.self)
         )
 
         /// ``HistoryDocument`` holding the entries
@@ -141,7 +129,7 @@ extension SkrepkaInterface {
         /// version 3.
         package static let search = BusOperation(
             "Search",
-            BusBody.text("query").followed(by: .number("limit", tolerant: true)),
+            BusBody.text("query").followed(by: .number("limit")),
             reply: .json("history", HistoryDocument.self)
         )
 
@@ -193,7 +181,7 @@ extension SkrepkaInterface {
         /// Since version 3.
         package static let preview = BusOperation(
             "Preview",
-            BusBody.selector.followed(by: .number("maxBytes", tolerant: true)),
+            BusBody.selector.followed(by: .number("maxBytes")),
             reply: .json("preview", PreviewDocument.self)
         )
 
@@ -210,7 +198,7 @@ extension SkrepkaInterface {
         package static let previewLayer = BusOperation(
             "PreviewLayer",
             BusBody.selector.followed(
-                by: BusBody.number("index", tolerant: true).followed(by: .number("maxBytes", tolerant: true))),
+                by: BusBody.number("index").followed(by: .number("maxBytes"))),
             reply: .json("preview", PreviewDocument.self)
         )
 
@@ -231,7 +219,7 @@ extension SkrepkaInterface {
         /// version 4.
         package static let setSettings = BusOperation(
             "SetSettings",
-            .json("patch", SettingsPatch.self, hidingDecodeErrors: true),
+            .json("patch", SettingsPatch.self),
             reply: .json("result", ActionDocument.self)
         )
 

@@ -3,14 +3,11 @@ package struct BusOperation<Input: Sendable, Reply: Sendable>: Sendable {
     package let name: String
     package let input: BusBody<Input>
     package let reply: BusBody<Reply>
-    package let checksArgumentCount: Bool
 
-    /// Declares the request and reply bodies. Older operations can defer
-    /// arity checks to their codecs to preserve what foreign callers receive.
-    init(_ name: String, _ input: BusBody<Input>, reply: BusBody<Reply>, checksArgumentCount: Bool = true) {
+    /// Declares a named operation and its typed request and reply bodies.
+    init(_ name: String, _ input: BusBody<Input>, reply: BusBody<Reply>) {
         self.name = name
         self.input = input
         self.reply = reply
-        self.checksArgumentCount = checksArgumentCount
     }
 }

@@ -107,8 +107,11 @@ struct DaemonBusTests {
         try await expectMalformedCall(
             connection, member: "Search", body: [.string("private"), .int32(-1)])
 
-        let narrowLimit = try await foreignCall(connection, member: "History", body: [.uint16(1)])
-        #expect(narrowLimit.messageType == .methodReturn)
+        try await expectMalformedCall(connection, member: "History", body: [.uint16(1)])
+        try await expectMalformedCall(connection, member: "History", body: [])
+        try await expectMalformedCall(connection, member: "Copy", body: [.string("1"), .string("2")])
+        try await expectMalformedCall(connection, member: "Peers", body: [.string("extra")])
+        try await expectMalformedCall(connection, member: "Submit", body: [.string("{")])
 
         let xml = try await foreignCall(
             connection, member: "Introspect", interface: "org.freedesktop.DBus.Introspectable")

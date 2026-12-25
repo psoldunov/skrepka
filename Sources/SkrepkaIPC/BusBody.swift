@@ -34,9 +34,8 @@ package struct BusBody<Value: Sendable>: Sendable {
         )
     }
 
-    /// Carries a versioned document in one string. Settings patches hide JSON
-    /// decoder details from foreign callers, as the legacy service did.
-    static func json(_ name: String, _ type: Value.Type, hidingDecodeErrors: Bool = false) -> Self
+    /// Carries a versioned document in one string.
+    static func json(_ name: String, _ type: Value.Type) -> Self
     where Value: SkrepkaDocument {
         field(
             name,
@@ -44,7 +43,6 @@ package struct BusBody<Value: Sendable>: Sendable {
             encode: { .string(try SkrepkaDocumentCoding.encode($0)) },
             decode: {
                 guard case .string(let json) = $0 else { return nil }
-                if hidingDecodeErrors { return try? SkrepkaDocumentCoding.decode(type, from: json) }
                 return try SkrepkaDocumentCoding.decode(type, from: json)
             }
         )
@@ -104,20 +102,15 @@ extension BusBody where Value == CopyStyle {
 }
 
 extension BusBody where Value == UInt32 {
-    /// Carries an unsigned integer. Some legacy requests accept narrower
-    /// integers, and History and OpenPairing default unreadable input to zero.
-    static func number(_ name: String, tolerant: Bool = false, fallback: UInt32? = nil) -> Self {
+    /// Carries a D-Bus unsigned 32-bit integer.
+    static func number(_ name: String) -> Self {
         field(
             name,
             type: "u",
             encode: { .uint32($0) },
             decode: {
-                switch $0 {
-                case .uint32(let value): value
-                case .int32(let value) where tolerant && value >= 0: UInt32(value)
-                case .uint16(let value) where tolerant: UInt32(value)
-                default: fallback
-                }
+                guard case .uint32(let value) = $0 else { return nil }
+                return value
             }
         )
     }
