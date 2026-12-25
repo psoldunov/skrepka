@@ -26,7 +26,7 @@ extension XClipboardSession {
         ownedPayload = payload
         pendingEchoes.took(write, offering: payload.keys)
         ownedByAtom = [:]
-        for (name, bytes) in LinuxRepresentationMap.withTextAliases(payload) {
+        for (name, bytes) in LinuxRepresentationMap.served(payload) {
             ownedByAtom[XInternAtom(display, name, 0)] = bytes
         }
 

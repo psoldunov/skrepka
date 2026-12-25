@@ -10,13 +10,18 @@ import SkrepkaSync
 actor TypedAddresses: PeerDiscovery {
     private let automatic: (any PeerDiscovery)?
     private var typed: [SyncDeviceID: ResolvedPeer] = [:]
-    private var browsers: [AsyncStream<DiscoveryEvent>.Continuation] = []
+    private var browsers: [UUID: AsyncStream<DiscoveryEvent>.Continuation] = [:]
 
-    init() {
+    /// - Parameter automatic: what finds peers by itself, if anything does.
+    init(automatic: (any PeerDiscovery)? = TypedAddresses.platformDiscovery()) {
+        self.automatic = automatic
+    }
+
+    private static func platformDiscovery() -> (any PeerDiscovery)? {
         #if canImport(Network) && canImport(dnssd)
-            automatic = BonjourDiscovery()
+            return BonjourDiscovery()
         #else
-            automatic = nil
+            return nil
         #endif
     }
 
@@ -43,14 +48,16 @@ actor TypedAddresses: PeerDiscovery {
         )
         typed[deviceID] = ResolvedPeer(
             peer: peer, host: host, port: syncPort, advertisement: advertisement)
-        for browser in browsers { browser.yield(.appeared(peer)) }
+        for browser in browsers.values { browser.yield(.appeared(peer)) }
     }
 
     // MARK: - Browsing
 
     func startBrowsing() -> AsyncStream<DiscoveryEvent> {
         let (stream, browser) = AsyncStream<DiscoveryEvent>.makeStream()
-        browsers.append(browser)
+        for known in typed.values { browser.yield(.appeared(known.peer)) }
+        let id = UUID()
+        browsers[id] = browser
         guard let automatic else {
             browser.yield(.ready)
             return stream
@@ -63,6 +70,8 @@ actor TypedAddresses: PeerDiscovery {
             } catch {
                 browser.yield(.failed(.browsingFailed(reason: String(describing: error))))
             }
+            browser.finish()
+            browsers[id] = nil
         }
         return stream
     }
@@ -104,8 +113,8 @@ actor TypedAddresses: PeerDiscovery {
     }
 
     func stopEverything() async {
-        for browser in browsers { browser.finish() }
-        browsers = []
+        for browser in browsers.values { browser.finish() }
+        browsers = [:]
         await automatic?.stopEverything()
     }
 }

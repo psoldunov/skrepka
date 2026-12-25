@@ -266,16 +266,17 @@ final class HeadlessSession {
     }
 
     /// Reads the clipboard back with the same outside tool.
-    func paste(mimeType: String? = nil) -> String? {
+    func paste(mimeType: String? = nil, encoding: String.Encoding = .utf8) -> String? {
         switch kind {
         case .sway:
             var arguments = ["--no-newline"]
             if let mimeType { arguments += ["--type", mimeType] }
-            return capture("wl-paste", arguments: arguments)
+            return capture("wl-paste", arguments: arguments, encoding: encoding)
         case .xvfb:
             return capture(
                 "xclip",
-                arguments: ["-selection", "clipboard", "-o", "-t", mimeType ?? "UTF8_STRING"]
+                arguments: ["-selection", "clipboard", "-o", "-t", mimeType ?? "UTF8_STRING"],
+                encoding: encoding
             )
         }
     }

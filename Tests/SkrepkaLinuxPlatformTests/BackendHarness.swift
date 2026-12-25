@@ -104,11 +104,12 @@ enum BackendHarness {
         reader: some HeadlessReader
     ) async throws {
         let before = await reader.changeCount()
-        let text = "naïve 日本語"
+        let text = "naïve café"
         await reader.setSelection(["text/plain;charset=utf-8": Data(text.utf8)], as: .copy)
         #expect(await pasteUntil(text, from: session, mimeType: "text/plain;charset=utf-8") == text)
         #expect(session.paste(mimeType: "UTF8_STRING") == text)
         #expect(session.paste(mimeType: "text/plain") == text)
+        #expect(session.paste(mimeType: "STRING", encoding: .isoLatin1) == text)
 
         #expect(await reader.changeCount() == before + 1)
         guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
@@ -117,6 +118,11 @@ enum BackendHarness {
         }
         #expect(snapshot.representations == [PasteboardType.string: Data(text.utf8)])
         #expect(snapshot.declaredTypes == ["text/plain;charset=utf-8", PasteboardType.string])
+
+        let balloon = "naïve 🎈"
+        await reader.setSelection(["text/plain;charset=utf-8": Data(balloon.utf8)], as: .copy)
+        #expect(await pasteUntil(balloon, from: session, mimeType: "UTF8_STRING") == balloon)
+        #expect(session.paste(mimeType: "STRING", encoding: .isoLatin1) == nil)
     }
 
     /// Pastes until another application reads `expected`, or gives up.

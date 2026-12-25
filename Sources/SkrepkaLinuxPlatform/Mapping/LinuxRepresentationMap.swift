@@ -89,7 +89,7 @@ public enum LinuxRepresentationMap {
     /// application that only knows `UTF8_STRING` is exactly the one that cannot
     /// ask for the MIME spelling. Harmless on Wayland, where a MIME-shaped
     /// string is simply an unusual MIME type nobody asks for.
-    public static func targets(forPasteboardType identifier: String) -> [String] {
+    static func targets(forPasteboardType identifier: String) -> [String] {
         guard let canonical = RepresentationKeyMap.canonical(forUTI: identifier),
             let entry = RepresentationKeyMap.entries.first(where: { $0.canonical == canonical })
         else { return [] }
@@ -101,15 +101,18 @@ public enum LinuxRepresentationMap {
         return entry.linuxTargets + atoms
     }
 
-    /// A payload as a session serves it: its UTF-8 text also under the names
-    /// an application that does not know the MIME one asks for.
+    /// A payload as a session serves it: its UTF-8 text also under every other
+    /// name in ``targets(forPasteboardType:)`` whose encoding can carry it.
     ///
-    /// The names `wl-copy` gives text, on both protocols, less two. `STRING`
-    /// is Latin-1 by ICCCM and `TEXT` leaves the encoding to a reply type of
-    /// its own, so the same bytes are wrong under either.
-    static func withTextAliases(_ payload: [String: Data]) -> [String: Data] {
-        guard let text = payload["text/plain;charset=utf-8"] else { return payload }
-        return payload.merging(["text/plain": text, "UTF8_STRING": text]) { given, _ in given }
+    /// A name the payload already has keeps its bytes, and text that is not
+    /// valid UTF-8 gets no other names.
+    static func served(_ payload: [String: Data]) -> [String: Data] {
+        guard let bytes = payload["text/plain;charset=utf-8"],
+            let text = String(validating: bytes, as: UTF8.self)
+        else { return payload }
+        let names = targets(forPasteboardType: PasteboardType.string)
+        let aliases = names.compactMap { name in encoded(text, forTarget: name).map { (name, $0) } }
+        return payload.merging(aliases) { given, _ in given }
     }
 
     /// What the snapshot should declare, given the targets a clipboard offered.
@@ -206,7 +209,7 @@ public enum LinuxRepresentationMap {
     /// to drop that target from the payload rather than to serve bytes that
     /// decode to something else. Dropping it costs an X11 client that knows
     /// only `STRING` the clip; serving it costs every such client a corrupt one.
-    public static func encoded(_ text: String, forTarget target: String) -> Data? {
+    static func encoded(_ text: String, forTarget target: String) -> Data? {
         switch target {
         case "STRING":
             // `allowLossyConversion` defaults to false, so this is nil for
