@@ -3,14 +3,26 @@ import SkrepkaIPC
 import SkrepkaSync
 
 extension DaemonService {
-    /// Publishes methods in legacy introspection order.
-    func exportedObject() -> DBusObjectServer.ExportedObject {
-        DBusObjectServer.ExportedObject(
+    /// The bound wire object and the waiting-call names derived from its declarations.
+    struct ExportPlan {
+        let object: DBusObjectServer.ExportedObject
+        let waiting: Set<String>
+    }
+
+    private struct BoundMethod {
+        let method: DBusObjectServer.Method
+        let mayWait: Bool
+    }
+
+    /// Builds the object and dispatch policy from the bound IPC declarations.
+    func exportPlan() -> ExportPlan {
+        let bound = methods
+        let object = DBusObjectServer.ExportedObject(
             path: SkrepkaInterface.objectPath,
             interfaces: [
                 DBusObjectServer.Interface(
                     name: SkrepkaInterface.name,
-                    methods: methods,
+                    methods: bound.map(\.method),
                     signals: [
                         SkrepkaInterface.Signal.historyChanged.exported,
                         SkrepkaInterface.Signal.pairingRequested.exported,
@@ -19,10 +31,11 @@ extension DaemonService {
                 )
             ]
         )
+        return ExportPlan(object: object, waiting: Set(bound.filter(\.mayWait).map { $0.method.name }))
     }
 
     /// Binds each wire declaration to the daemon method that implements it.
-    private var methods: [DBusObjectServer.Method] {
+    private var methods: [BoundMethod] {
         let daemon = daemonReference
         return [
             bind(SkrepkaInterface.Member.interfaceVersion) { _ in SkrepkaInterface.version },
@@ -77,8 +90,8 @@ extension DaemonService {
     private func bind<Input, Reply>(
         _ operation: BusOperation<Input, Reply>,
         _ run: @escaping @Sendable (Input) async throws -> Reply
-    ) -> DBusObjectServer.Method {
-        DBusObjectServer.Method(
+    ) -> BoundMethod {
+        let method = DBusObjectServer.Method(
             name: operation.name,
             inputArgs: operation.input.fields,
             outputArgs: operation.reply.fields
@@ -89,5 +102,6 @@ extension DaemonService {
             let reply = try await run(input)
             return try operation.reply.encode(reply)
         }
+        return BoundMethod(method: method, mayWait: operation.mayWait)
     }
 }

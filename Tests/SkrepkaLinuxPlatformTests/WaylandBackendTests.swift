@@ -182,7 +182,7 @@ struct WaylandBackendTests {
             await reader.setSelection(["text/plain;charset=utf-8": Data("mine".utf8)], as: .copy)
             #expect(await BackendHarness.waitForChange(past: before, on: reader) != nil)
 
-            guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
+            guard case .ownWrite(let snapshot) = await reader.read(sourceBundleID: nil) else {
                 Issue.record("expected readable contents")
                 return
             }

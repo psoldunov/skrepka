@@ -276,7 +276,7 @@ final class DataControlSession: DataControlSessionEvents {
     }
 
     private func ownedSnapshot() -> PasteboardRead {
-        .contents(
+        .ownWrite(
             LinuxSnapshotBuilder.snapshot(
                 offeredTargets: ownedPayload.keys.sorted(),
                 payloads: ownedPayload,

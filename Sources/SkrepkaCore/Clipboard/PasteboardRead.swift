@@ -7,6 +7,8 @@ import Foundation
 /// look" — and the second one was being dropped on the floor.
 public enum PasteboardRead: Sendable, Hashable {
     case contents(PasteboardSnapshot)
+    /// A reported write made by Skrepka, still eligible for history.
+    case ownWrite(PasteboardSnapshot)
     /// The change counter moved but the pasteboard handed back no item.
     ///
     /// Usually a denied read: macOS gates programmatic access to the general

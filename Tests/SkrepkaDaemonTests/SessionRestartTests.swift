@@ -1,15 +1,12 @@
 import Foundation
+import SkrepkaIPC
 import SkrepkaLinuxPlatform
 import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
-/// When a daemon that has never captured stops rebuilding its clipboard
-/// session, and when it keeps going.
-///
-/// A refusal gives up after the delay list; a backend that only ran out of
-/// time does not, because the next attempt may well get its first read in.
+/// Clipboard sessions keep retrying until the daemon stops.
 @Suite("Rebuilding the clipboard session", .temporaryFolders)
 struct SessionRestartTests {
     /// A started daemon with nothing to watch, so no retry is running yet.
@@ -22,35 +19,52 @@ struct SessionRestartTests {
         return daemon
     }
 
-    @Test("a backend that timed out is retried past the delay list, even before any capture")
-    func timeoutKeepsRetrying() async throws {
+    @Test("an answering unsupported compositor does not schedule another probe")
+    func unsupportedDesktopDoesNotRetry() async throws {
         let daemon = try await Self.idleDaemon()
+        let report = SessionProbe.decide(
+            waylandGlobals: ["wl_compositor", "wl_seat"],
+            waylandDisplay: "wayland-0",
+            x11Display: nil,
+            desktop: "GNOME"
+        )
+        await daemon.clipboardUnavailable(report, attempt: 0)
         #expect(await daemon.captureTask == nil)
-        await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count, isTransient: true)
+        await daemon.stop()
+    }
+
+    @Test(
+        "a display that is late starts retries and is named truthfully in doctor",
+        arguments: [["DISPLAY": ":65432"], ["WAYLAND_DISPLAY": "/nonexistent/skdaem-wayland"]])
+    func lateDisplayIsRetried(_ environment: [String: String]) async throws {
+        var options = DaemonOptions()
+        options.syncEnabled = false
+        options.dataDirectory = TemporaryFolders.path("late-display")
+        let daemon = try Daemon(options: options, environment: environment)
+        try await daemon.start()
+        let report = await daemon.sessionSection()
+        #expect(report.x11Display == environment["DISPLAY"])
+        #expect(report.waylandDisplay == environment["WAYLAND_DISPLAY"])
+        #expect(report.problem?.contains("No clipboard display is answering") == true)
         #expect(await daemon.captureTask != nil)
         await daemon.stop()
     }
 
-    @Test("any other failure still gives up after the delay list when nothing was captured")
-    func refusalGivesUp() async throws {
+    @Test("a backend that timed out is retried past the delay list, even before any capture")
+    func timeoutKeepsRetrying() async throws {
         let daemon = try await Self.idleDaemon()
-        await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count)
         #expect(await daemon.captureTask == nil)
+        await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count)
+        #expect(await daemon.captureTask != nil)
         await daemon.stop()
     }
 
-    @Test("only a timeout is transient, bare or wrapped as the backend's failure")
-    func classifiesTimeouts() {
-        let report = SessionProbe().run(environment: [:])
-        #expect(Daemon.isTransient(LinuxSessionStartError.timedOut))
-        #expect(
-            Daemon.isTransient(
-                ClipboardBackend.StartError.backendFailed(report, LinuxSessionStartError.timedOut)))
-        #expect(!Daemon.isTransient(ClipboardBackend.StartError.unsupportedSession(report)))
-        #expect(
-            !Daemon.isTransient(LinuxSessionStartError.sessionFailed("This X server has no XFIXES extension"))
-        )
-        #expect(!Daemon.isTransient(LinuxSessionStartError.outOfFileDescriptors))
-        #expect(!Daemon.isTransient(CancellationError()))
+    @Test("a failed backend keeps retrying past the delay list")
+    func refusalKeepsRetrying() async throws {
+        let daemon = try await Self.idleDaemon()
+        await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count)
+        #expect(await daemon.captureTask != nil)
+        await daemon.stop()
     }
+
 }

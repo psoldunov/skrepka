@@ -66,22 +66,10 @@ public actor Daemon {
     let intake = CaptureIntake()
     var clipboard: ClipboardBackend.Running?
     var watcher: ClipboardWatcher?
-    /// The number of the last entry a client picked to copy. An older pick,
-    /// still being prepared, no longer writes the clipboard.
-    ///
-    /// A copy made meanwhile does not count, unlike in ``PasteChoices``: here
-    /// the change count also moves for Skrepka's own earlier write, some time
-    /// after it, and would refuse the second of two quick picks.
+    /// Picks and real copies outdate a pick still being prepared; own writes do not.
     var latestPick = 0
     var captureTask: Task<Void, Never>?
     var sessionRestarts = 0
-    /// Whether a clipboard backend has ever started in this process.
-    ///
-    /// What tells "the compositor went away and will come back" apart from
-    /// "this machine has no display" — see
-    /// ``scheduleSessionRestart(attempt:isTransient:)``, where the two get
-    /// different retry policies.
-    var hasEverCaptured = false
     var lastCapturedAt: Date?
     /// What capture probes: ``environment``, with the display filled in from
     /// the systemd user manager when this process started before the desktop
