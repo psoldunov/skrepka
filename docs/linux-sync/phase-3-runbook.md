@@ -51,12 +51,13 @@ When a push's representations total more than `SyncLimits.livePushInlineLimit`
 (256 KB), it crosses the wire as metadata alone, which is the case for most
 images. The receiver adds the entry to its history, then fetches the bytes over
 its own link to the sender and writes them to the clipboard. `FetchOnPushTests`
-covers this.
+covers the fetch, and `SyncSessionLivePushTests` covers the clipboard write.
 
-The bytes have to arrive within 60 seconds of the push
-(`PeerLink.pushFetchWindow`), or within that time of the newest one if several
-arrive together. Later than that they still go into the history, but the
-clipboard is left alone. A copy made on the receiver in the meantime also wins.
+Only the newest push can still reach the clipboard: `PeerLink.fetchPushed`
+replaces the one waiting before it. Its bytes have to arrive within 60 seconds of
+the push (`PeerLink.pushFetchWindow`). Bytes that arrive later, or that belong to
+a replaced push, still go into the history, but the clipboard is left alone. A
+copy made on the receiver in the meantime also wins.
 
 ## What the automated half does not prove
 

@@ -208,6 +208,11 @@ extension AvahiDiscovery {
         } catch {
             throw DiscoveryError.advertisingFailed(reason: describe(error))
         }
+        // ``reportLoss(_:)`` may have given the group up during the call.
+        guard entryGroupPath == path else {
+            throw DiscoveryError.advertisingLost(
+                reason: "the record was withdrawn while it was being updated")
+        }
         published = descriptor
     }
 

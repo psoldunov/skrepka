@@ -1,5 +1,6 @@
 import Foundation
 import NIOCore
+import SkrepkaIPC
 import SkrepkaSync
 import Testing
 
@@ -68,6 +69,20 @@ struct MDNSAnnouncerTests {
         await announcer.receive(try Self.rival(for: "steamdeck #\(last)", fromPort: 5353), on: 0)
         let loss = try await MDNSSocketSmokeTests.first(from: announcer.losses) { _ in true }
         #expect(loss == .namesTaken(attempts: last))
+        #expect(await announcer.registration == nil)
+    }
+
+    @Test("an update of a responder given up meanwhile is a loss, not a published record")
+    func updateOfALostResponder() async throws {
+        let announcer = MDNSAnnouncer()
+        try await announcer.assume(Self.descriptor(), attempt: 1)
+        let discovery = AvahiDiscovery(session: BusSession(bus: .system, address: "/nonexistent/no-bus"))
+        await #expect {
+            try await discovery.updateBySelf(Self.descriptor(), on: announcer)
+        } throws: {
+            if case DiscoveryError.advertisingLost = $0 { true } else { false }
+        }
+        #expect(await discovery.published == nil)
         #expect(await announcer.registration == nil)
     }
 

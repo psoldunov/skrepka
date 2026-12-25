@@ -48,6 +48,8 @@ actor Presence {
     /// again.
     private var published: ServiceDescriptor?
     private var isPublishing = false
+    /// The record's loss while its update was being confirmed.
+    private var lossWhilePublishing: DiscoveryError?
     private var failedAttempts = 0
     private var retry: Task<Void, Never>?
 
@@ -220,8 +222,8 @@ actor Presence {
         publish()
     }
 
-    /// Brings the published record to ``wanted``, one update at a time, asking
-    /// again when the record was lost while its update was being confirmed.
+    /// Brings the published record to ``wanted``, one update at a time. A
+    /// record lost while its update was being confirmed is a failed attempt.
     private func publish() {
         retry?.cancel()
         guard snapshot.isReady, !isStopped, !isPublishing, let discovery else { return }
@@ -230,13 +232,14 @@ actor Presence {
             defer { isPublishing = false }
             while !isStopped, let wanted, wanted != published {
                 published = wanted
+                lossWhilePublishing = nil
                 do {
                     try await discovery.updateAdvertisement(wanted)
+                    guard !isStopped else { return await discovery.stopAdvertising() }
+                    if let lossWhilePublishing { throw lossWhilePublishing }
                 } catch {
                     return publishingFailed(error)
                 }
-                guard !isStopped else { return await discovery.stopAdvertising() }
-                guard published != nil else { continue }
                 failedAttempts = 0
                 snapshot.isPublished = true
                 snapshot.publishFailure = nil
@@ -267,12 +270,10 @@ actor Presence {
     }
 
     /// Takes note of a record that was up and is not any more. One already known
-    /// to be down is not counted twice, and an update under way answers for the
-    /// record itself.
+    /// to be down is not counted twice, and one lost during an update is left for
+    /// ``publish()`` to report once that returns.
     private func lost(_ error: DiscoveryError) {
         guard published != nil else { return }
-        guard isPublishing else { return publishingFailed(error) }
-        published = nil
-        log("Lost this device's record while updating it: \(error)")
+        if isPublishing { lossWhilePublishing = error } else { publishingFailed(error) }
     }
 }
