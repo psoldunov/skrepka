@@ -53,7 +53,7 @@ fi
 # Version: what the staged daemon says it is
 # --------------------------------------------------------------------------
 
-# Asked of the binary rather than read from DaemonVersion.swift, so a package
+# Asked of the binary rather than read from Sources/SkrepkaIPC/DaemonVersion.swift, so a package
 # can only ever claim the version of the build inside it. It is x86_64, so it
 # runs in the amd64 image scripts/build-deck.sh just built with.
 VERSION_LINE="$(SKREPKA_LINUX_ARCH=amd64 scripts/linux.sh "${STAGE}/bin/skrepkad" --version)"

@@ -64,11 +64,7 @@ extension Daemon {
                     "remedy": .string(Self.remedy(for: report)),
                 ]
             )
-            if isWaitingForDisplay {
-                waitForDisplay(attempt: 0)
-            } else if report.waylandDisplay != nil || report.x11Display != nil {
-                scheduleSessionRestart(attempt: 0)
-            }
+            clipboardUnavailable(report, attempt: 0)
         } catch ClipboardBackend.StartError.backendFailed(let report, let error) {
             sessionReport = report
             logger.error(
@@ -79,6 +75,17 @@ extension Daemon {
                 ]
             )
             scheduleSessionRestart(attempt: 0)
+        }
+    }
+
+    /// Schedules another display check for `report` at `attempt`, if one can help.
+    func clipboardUnavailable(_ report: SessionProbe.Report, attempt: Int) {
+        if isWaitingForDisplay {
+            waitForDisplay(attempt: attempt)
+        } else if report.displayWaitMessage != nil {
+            scheduleSessionRestart(attempt: attempt)
+        } else {
+            captureTask = nil
         }
     }
 
@@ -136,12 +143,6 @@ extension Daemon {
     private func restartSession(attempt: Int) async {
         guard !isStopping else { return }
         logger.debug("retrying the clipboard session", metadata: ["attempt": .stringConvertible(attempt)])
-        let probe = SessionProbe().run(environment: sessionEnvironment)
-        sessionReport = probe
-        guard probe.backend != nil else {
-            scheduleSessionRestart(attempt: attempt + 1)
-            return
-        }
         do {
             let running = try await ClipboardBackend.start(environment: sessionEnvironment)
             sessionReport = running.report
@@ -155,7 +156,13 @@ extension Daemon {
                 ]
             )
             startCaptureLoop(over: running)
+        } catch ClipboardBackend.StartError.unsupportedSession(let report) {
+            sessionReport = report
+            clipboardUnavailable(report, attempt: attempt + 1)
         } catch {
+            if case ClipboardBackend.StartError.backendFailed(let report, _) = error {
+                sessionReport = report
+            }
             scheduleSessionRestart(attempt: attempt + 1)
         }
     }

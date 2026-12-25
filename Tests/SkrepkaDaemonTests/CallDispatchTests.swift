@@ -11,13 +11,17 @@ struct CallDispatchTests {
         let (release, resume) = AsyncStream<Void>.makeStream()
         let dispatch = CallDispatch<Int>()
         let delivered = CallGateTests.Delivered()
+        let (finished, completion) = AsyncStream<Void>.makeStream()
         await dispatch.receive(1, orderedAs: nil) { _ in
             entry.finish()
             for await _ in release {}
         }
         for await _ in entered {}
-        await dispatch.receive(2, orderedAs: "client") { await delivered.append($0) }
-        await dispatch.drainOrdered()
+        await dispatch.receive(2, orderedAs: "client") {
+            await delivered.append($0)
+            completion.finish()
+        }
+        for await _ in finished {}
         #expect(await delivered.calls == [2])
         resume.finish()
         await dispatch.stop()
@@ -29,16 +33,20 @@ struct CallDispatchTests {
         let (release, resume) = AsyncStream<Void>.makeStream()
         let dispatch = CallDispatch<Int>()
         let delivered = CallGateTests.Delivered()
+        let (finished, completion) = AsyncStream<Void>.makeStream()
         await dispatch.receive(1, orderedAs: "client") { value in
             entry.finish()
             for await _ in release {}
             await delivered.append(value)
         }
         for await _ in entered {}
-        await dispatch.receive(2, orderedAs: "client") { await delivered.append($0) }
+        await dispatch.receive(2, orderedAs: "client") {
+            await delivered.append($0)
+            completion.finish()
+        }
         #expect(await delivered.calls.isEmpty)
         resume.finish()
-        await dispatch.drainOrdered()
+        for await _ in finished {}
         #expect(await delivered.calls == [1, 2])
         await dispatch.stop()
     }

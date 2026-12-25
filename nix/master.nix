@@ -29,7 +29,7 @@ let
 
   # DaemonVersion.current, the version every release bumps and
   # `skrepkad --version` reports.
-  daemonVersionPath = "Sources/SkrepkaDaemon/DaemonVersion.swift";
+  daemonVersionPath = "Sources/SkrepkaIPC/DaemonVersion.swift";
   daemonVersionMatches = lib.filter (match: match != null) (
     map (builtins.match ''.*static let current = "([^"]+)".*'') (
       lib.splitString "\n" (builtins.readFile (../. + "/${daemonVersionPath}"))

@@ -24,12 +24,6 @@ actor CallDispatch<Call: Sendable> {
         if let key { ordered[key] = (id, task) }
     }
 
-    /// Waits for the quick calls scheduled before this invocation to finish.
-    func drainOrdered() async {
-        let tasks = ordered.values.map(\.task)
-        for task in tasks { await task.value }
-    }
-
     /// Cancels outstanding handlers when their service is unexported.
     func stop() {
         for task in running.values { task.cancel() }

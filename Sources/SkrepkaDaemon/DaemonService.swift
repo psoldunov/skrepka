@@ -68,13 +68,13 @@ public actor DaemonService {
             connection: BusReplyConnection(writer: connection),
             logger: logger
         )
-        await server.export(exportedObject())
+        let plan = exportPlan()
+        await server.export(plan.object)
         self.server = server
         startSignalPumps(on: connection)
-        await calls.open { [weak server, dispatch] message in
+        await calls.open { [weak server, dispatch, waiting = plan.waiting] message in
             let server = server
-            let waits = ["PairWith", "OpenPairing", "ConfirmPairing", "SyncNow", "Preview", "PreviewLayer"]
-            let key = waits.contains(message.member ?? "") ? nil : message.sender
+            let key = waiting.contains(message.member ?? "") ? nil : message.sender
             await dispatch.receive(message, orderedAs: key) { message in
                 await server?.handle(message: message)
             }

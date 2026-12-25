@@ -19,6 +19,20 @@ struct SessionRestartTests {
         return daemon
     }
 
+    @Test("an answering unsupported compositor does not schedule another probe")
+    func unsupportedDesktopDoesNotRetry() async throws {
+        let daemon = try await Self.idleDaemon()
+        let report = SessionProbe.decide(
+            waylandGlobals: ["wl_compositor", "wl_seat"],
+            waylandDisplay: "wayland-0",
+            x11Display: nil,
+            desktop: "GNOME"
+        )
+        await daemon.clipboardUnavailable(report, attempt: 0)
+        #expect(await daemon.captureTask == nil)
+        await daemon.stop()
+    }
+
     @Test(
         "a display that is late starts retries and is named truthfully in doctor",
         arguments: [["DISPLAY": ":65432"], ["WAYLAND_DISPLAY": "/nonexistent/skdaem-wayland"]])
