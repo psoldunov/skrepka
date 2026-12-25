@@ -60,24 +60,25 @@ struct PublishRetryPolicyTests {
         )
     }
 
-    @Test("The schedule runs out rather than going round again")
-    func theScheduleIsBounded() {
+    /// A responder can become available after any number of failed attempts.
+    @Test("The last delay repeats until sharing is stopped")
+    func theScheduleContinues() {
         let error = DiscoveryError.advertisingLost(reason: "the registration was torn down")
         #expect(
             PublishRetryPolicy.recovery(from: error, afterAttempts: PublishRetryPolicy.delays.count)
-                == .giveUp
+                == .retry(after: .seconds(15))
         )
         #expect(
-            PublishRetryPolicy.recovery(from: error, afterAttempts: 99) == .giveUp
+            PublishRetryPolicy.recovery(from: error, afterAttempts: 99) == .retry(after: .seconds(15))
         )
     }
 
     /// A negative count is nobody's plan, but the answer to one must not be an
     /// index out of range on the main actor.
-    @Test("A nonsensical attempt count gives up rather than trapping")
-    func negativeAttemptsGiveUp() {
+    @Test("A negative count starts at the first delay")
+    func negativeAttemptsStartAtFirstDelay() {
         #expect(
-            PublishRetryPolicy.recovery(from: Transient(), afterAttempts: -1) == .giveUp
+            PublishRetryPolicy.recovery(from: Transient(), afterAttempts: -1) == .retry(after: .seconds(1))
         )
     }
 }

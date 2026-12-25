@@ -85,6 +85,31 @@ struct AvahiRecordWatchTests {
         #expect(settled.changedPeer(after).instanceName == "Philipp's Mac")
     }
 
+    /// Avahi reuses the cached closed record without another ItemNew.
+    @Test("Closing within the cache-flush grace period restores the surviving record")
+    func closesBeforeOldRecordExpires() throws {
+        let closed = try Self.rdata(pairingPort: nil)
+        let open = try Self.rdata(pairingPort: 50505)
+        let (first, _) = PeerRecordWatch(peer: Self.peer).arriving(closed)
+        let (second, _) = first.arriving(open)
+        let settled = second.leaving(open)
+        #expect(settled.current == closed)
+        #expect(settled.reported?.isAcceptingPairing == false)
+    }
+
+    /// One interface expiring must not restore an older record still present on another.
+    @Test("Identical records on different interfaces expire separately")
+    func countsRecordSources() throws {
+        let closed = try Self.rdata(pairingPort: nil)
+        let open = try Self.rdata(pairingPort: 50505)
+        let (first, _) = PeerRecordWatch(peer: Self.peer).arriving(closed, on: 2)
+        let (second, _) = first.arriving(open, on: 2)
+        let (third, _) = second.arriving(open, on: 3)
+        let fourth = third.leaving(open, on: 2)
+        #expect(fourth.reported?.isAcceptingPairing == true)
+        #expect(fourth.leaving(open, on: 3).reported?.isAcceptingPairing == false)
+    }
+
     @Test("the same record twice is not news")
     func ignoresRepeats() throws {
         let open = try Self.rdata(pairingPort: 50505)

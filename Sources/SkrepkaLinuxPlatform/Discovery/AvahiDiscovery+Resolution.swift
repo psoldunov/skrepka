@@ -23,7 +23,10 @@ extension AvahiDiscovery {
         let failures = try await signals(
             interface: AvahiNames.Interface.serviceResolver, member: AvahiNames.Resolver.failure)
 
-        let path = try await newResolver(for: browsed.standing(peer))
+        guard let standing = browsed.standing(peer) else {
+            throw DiscoveryError.resolutionFailed(peer: peer.instanceName, reason: "no longer on the network")
+        }
+        let path = try await newResolver(for: standing)
         defer {
             Task { [weak self] in
                 await self?.free(
