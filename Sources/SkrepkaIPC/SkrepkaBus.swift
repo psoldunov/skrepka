@@ -69,10 +69,18 @@ public enum SkrepkaBus {
     /// Throws ``IPCError/timedOut(member:after:)`` where something owns the
     /// name and does not answer inside ``callTimeout`` — a third failure again,
     /// and the one where telling the user to enable the unit is wrong.
+    ///
+    /// The connection logs errors only. It is the CLI's, so whatever the D-Bus
+    /// library logs lands in somebody's terminal, and it warns about things
+    /// that are nobody's concern there, such as a peer introspecting us.
+    ///
+    /// - Parameter body: The calls to make.
+    /// - Returns: What `body` returns.
     public static func withDaemon<R: Sendable>(
-        logger: Logger = Logger(label: "skrepka.ipc"),
         _ body: @Sendable @escaping (DaemonProxy) async throws -> R
     ) async throws -> R {
+        var logger = Logger(label: "skrepka.ipc")
+        logger.logLevel = .error
         do {
             return try await DBusClient.withSessionBus(
                 auth: authentication(),
@@ -94,7 +102,7 @@ public enum SkrepkaBus {
     }
 
     /// A proxy on a session that outlives one call — the shape a window needs,
-    /// where ``withDaemon(logger:_:)`` is the CLI's.
+    /// where ``withDaemon(_:)`` is the CLI's.
     ///
     /// Call it per request rather than keeping the proxy: ``BusSession`` hands
     /// out a connection that is fresh when fetched, and the session goes into

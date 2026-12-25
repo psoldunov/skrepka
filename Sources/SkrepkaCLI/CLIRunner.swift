@@ -39,7 +39,7 @@ public enum CLIRunner {
     }
 
     /// One command, one connection, exit — which is the shape
-    /// ``SkrepkaBus/withDaemon(logger:_:)`` offers and the right one for a CLI.
+    /// ``SkrepkaBus/withDaemon(_:)`` offers and the right one for a CLI.
     private static func connect(_ options: CLIOptions) async -> Int32 {
         do {
             return try await SkrepkaBus.withDaemon { proxy in

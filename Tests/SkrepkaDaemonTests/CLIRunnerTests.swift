@@ -9,7 +9,7 @@ import Testing
 /// did not, `2` the command line was wrong.
 ///
 /// Only the paths that need no bus are here. Everything that reaches
-/// ``SkrepkaBus/withDaemon(logger:_:)`` needs a session bus and a running
+/// ``SkrepkaBus/withDaemon(_:)`` needs a session bus and a running
 /// daemon, and a test that passes on a developer's desktop and fails in a build
 /// container is worse than no test — the exit codes for those paths are pinned
 /// through ``CLIOutcome`` instead, which is where the decision actually lives.

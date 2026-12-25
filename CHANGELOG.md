@@ -61,6 +61,7 @@ words.
   GNOME is set not to focus new windows.**
 - **Closing Settings on Linux no longer refuses a pairing made with
   `skrepka pair`** with a device that had asked to pair earlier.
+- **`skrepka` no longer prints D-Bus library warnings into your terminal.**
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.
 - **A Mac that nobody copies on still removes old entries.** The age limit was
