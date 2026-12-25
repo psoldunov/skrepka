@@ -88,9 +88,11 @@ actor FakeDiscovery: PeerDiscovery {
 
     /// Ends the browse for good, which only another ``startBrowsing()`` gets
     /// past. What leaves the network meanwhile is missed.
-    func failBrowsing() async {
+    ///
+    /// - Parameter sayingWhy: whether `.failed` comes before the end.
+    func failBrowsing(sayingWhy: Bool = true) async {
         await network.leave(self)
-        events?.yield(.failed(.browsingFailed(reason: "a test ended it")))
+        if sayingWhy { events?.yield(.failed(.browsingFailed(reason: "a test ended it"))) }
         events?.finish()
         events = nil
     }

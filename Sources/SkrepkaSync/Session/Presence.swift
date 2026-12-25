@@ -39,6 +39,9 @@ actor Presence {
     private var readCount = 0
     /// The newest read each record has been taken from, by instance name.
     private var newestRead: [String: Int] = [:]
+    /// The last read an ended browse started. Its answer, and every one before
+    /// it, is about a peer that may have left unseen.
+    private var lastVoidRead = 0
 
     private var wanted: ServiceDescriptor?
     /// What the responder last confirmed, or nil when it has to be asked again.
@@ -68,6 +71,9 @@ actor Presence {
     }
 
     /// One browse, from opening whatever is not open yet to the end of its events.
+    ///
+    /// However it ends, what it found goes with it: the next one reports
+    /// whoever is still there, and never who left in between.
     private func browse(_ open: @Sendable () async throws -> any PeerDiscovery) async {
         do {
             if discovery == nil {
@@ -82,6 +88,10 @@ actor Presence {
         } catch {
             browsingFailed(error)
         }
+        unread = []
+        newestRead = [:]
+        lastVoidRead = readCount
+        snapshot.sightings = [:]
     }
 
     /// Waits as long as ``PublishRetryPolicy/delays`` says, staying at the last
@@ -143,9 +153,6 @@ actor Presence {
             snapshot.browseFailure = error
             log("Cannot see the network: \(error)")
         case .failed(let error):
-            // The next browse reports whoever is still there.
-            unread = []
-            snapshot.sightings = [:]
             browsingFailed(error)
         }
     }
@@ -173,8 +180,8 @@ actor Presence {
     ///
     /// Avahi reports one peer once per interface, and any of those may be the
     /// one that resolves, so reads run side by side. An answer is dropped only
-    /// when the peer has gone since, or a later read has answered or arrived
-    /// with the browse.
+    /// when the peer has gone or the browse has ended since, or a later read
+    /// has answered or arrived with the browse.
     private func read(_ peer: DiscoveredPeer) {
         guard let discovery else { return }
         readCount += 1
@@ -182,7 +189,7 @@ actor Presence {
         Task {
             do {
                 let advertisement = try await discovery.resolve(peer).advertisement
-                guard number > newestRead[peer.instanceName] ?? 0 else { return }
+                guard number > newestRead[peer.instanceName] ?? lastVoidRead else { return }
                 newestRead[peer.instanceName] = number
                 record(advertisement, of: peer)
             } catch {

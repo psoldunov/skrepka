@@ -2,6 +2,7 @@ import Foundation
 import SkrepkaTestSupport
 import Testing
 
+@testable import SkrepkaProbe
 @testable import SkrepkaSync
 
 /// Being found: the record goes up, comes back, and goes away.
@@ -113,6 +114,47 @@ struct SyncSessionPublishingTests {
         try await alpha.when { !$0.problems.isEmpty }
         try await alpha.when { $0.problems.isEmpty && $0.peer(beta.deviceID) == nil }
         #expect(await alpha.discovery.browses == 2)
+    }
+
+    @Test("A resolve that outlives its browse does not bring back who left", arguments: [true, false])
+    func voidsResolvesOfAnEndedBrowse(sayingWhy: Bool) async throws {
+        let network = FakeNetwork()
+        let beta = try SessionDevice("beta", on: network)
+        try await beta.session.setEnabled(true)
+        try await beta.when { $0.isPublished }
+        let alpha = try SessionDevice("alpha", on: network, carriesRecords: false)
+        let slow = Checkpoint()
+        await alpha.discovery.slowResolving(at: slow)
+        try await alpha.session.setEnabled(true)
+        await slow.reached()
+
+        await alpha.discovery.failBrowsing(sayingWhy: sayingWhy)
+        try await beta.session.setEnabled(false)
+        await slow.open()
+        let gamma = try SessionDevice("gamma", on: network)
+        try await gamma.session.setEnabled(true)
+        try await alpha.when { $0.peer(gamma.deviceID)?.sighting != nil }
+        #expect(await alpha.session.state.peer(beta.deviceID) == nil)
+    }
+
+    @Test("The probe's browse ends with the one behind it, and the next reports the typed peers again")
+    func typedPeersOutliveABrowse() async throws {
+        let automatic = FakeDiscovery(on: FakeNetwork())
+        let addresses = TypedAddresses(automatic: automatic)
+        let typed = try DeviceCertificate.generate().deviceID
+        await addresses.place(typed, at: LoopbackHarness.host, syncPort: 1, pairingPort: nil)
+        for _ in 1...2 {
+            let events = await addresses.startBrowsing()
+            let sighted = try await Deadline.run(.seconds(20), expiry: HarnessTimeout()) {
+                var sighted: [String] = []
+                for await event in events {
+                    if case .appeared(let peer) = event { sighted.append(peer.instanceName) }
+                    if case .ready = event { await automatic.failBrowsing() }
+                }
+                return sighted
+            }
+            #expect(sighted == [typed.fingerprint])
+        }
     }
 
     /// A device with no peers that finds the network through `discovery`.

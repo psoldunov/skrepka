@@ -103,12 +103,14 @@ final class XClipboardSession {
 
     // MARK: Owning
 
-    /// What Skrepka serves while it owns `CLIPBOARD`, keyed by target name.
+    /// What Skrepka was given to put on the clipboard, keyed by target name,
+    /// and what a capture of its own selection holds.
     var ownedPayload: [String: Data] = [:]
     /// Skrepka's own ownership changes the server has not reported back yet.
     var pendingEchoes = PendingEchoes()
-    /// The same, resolved to atoms, so a `SelectionRequest` is a lookup rather
-    /// than a round trip per request.
+    /// What Skrepka serves for it (see ``LinuxRepresentationMap/served(_:)``),
+    /// keyed by atom so a `SelectionRequest` is a lookup rather than a round
+    /// trip.
     var ownedByAtom: [Atom: Data] = [:]
     /// When ownership was taken. ICCCM §2.2 says a request whose timestamp
     /// falls outside the ownership period must be refused.

@@ -141,7 +141,7 @@ extension HeadlessSession {
         return spawned.process.wait() == 0
     }
 
-    func capture(_ tool: String, arguments: [String]) -> String? {
+    func capture(_ tool: String, arguments: [String], encoding: String.Encoding = .utf8) -> String? {
         guard let path = Self.which(tool) else { return nil }
         guard
             let spawned = try? Subprocess.spawn(
@@ -164,7 +164,7 @@ extension HeadlessSession {
         }
         close(descriptor)
         guard spawned.process.wait() == 0 else { return nil }
-        return String(bytes: output, encoding: .utf8)
+        return String(bytes: output, encoding: encoding)
     }
 
     /// Polls a condition to a deadline.

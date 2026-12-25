@@ -53,7 +53,8 @@ extension DataControlSession {
         binding.attachSourceListener(source, session: opaqueSelf)
         // Sorted so the advertised order is the same on every run, which is
         // what makes `isOwnOffer(targets:)` and the tests deterministic.
-        let offered = LinuxRepresentationMap.withTextAliases(payload).keys.sorted()
+        servedPayload = LinuxRepresentationMap.served(payload)
+        let offered = servedPayload.keys.sorted()
         for target in offered {
             binding.offer(source: source, mimeType: target)
         }
@@ -76,6 +77,7 @@ extension DataControlSession {
         binding.destroySource(source)
         ownedSource = nil
         ownedPayload = [:]
+        servedPayload = [:]
     }
 
     func teardown() {

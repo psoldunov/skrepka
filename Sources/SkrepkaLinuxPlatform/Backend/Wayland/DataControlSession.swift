@@ -102,8 +102,12 @@ final class DataControlSession: DataControlSessionEvents {
     // MARK: Selection ownership
 
     var ownedSource: OpaquePointer?
-    /// What ``ownedSource`` serves, keyed by MIME target.
+    /// What Skrepka was given to put on the clipboard, keyed by MIME target,
+    /// and what a capture of its own selection holds.
     var ownedPayload: [String: Data] = [:]
+    /// What ``ownedSource`` serves for it; see
+    /// ``LinuxRepresentationMap/served(_:)``.
+    var servedPayload: [String: Data] = [:]
     /// Skrepka's own writes the compositor has not reported back yet.
     var pendingEchoes = PendingEchoes()
     var outbound: [OutboundTransfer] = []
@@ -221,7 +225,7 @@ final class DataControlSession: DataControlSessionEvents {
     }
 
     func sourceWasAskedToSend(mimeType: String, fileDescriptor: Int32) {
-        guard let bytes = LinuxRepresentationMap.withTextAliases(ownedPayload)[mimeType] else {
+        guard let bytes = servedPayload[mimeType] else {
             // Asked for something never offered. Closing is the only correct
             // answer: the requestor reads to EOF, and leaving it open hangs it.
             close(fileDescriptor)
