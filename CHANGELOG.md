@@ -60,7 +60,7 @@ words.
 - **On GNOME, the shortcut and the tray give the picker the keyboard even when
   GNOME is set not to focus new windows.**
 - **Closing Settings on Linux no longer refuses a pairing made with
-  `skrepka pair`** with a device that had asked to pair earlier.
+  `skrepka pair`** with a device whose earlier pairing request had ended.
 - **`skrepka` no longer prints D-Bus library warnings into your terminal.**
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.

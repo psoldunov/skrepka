@@ -44,6 +44,7 @@ public actor DaemonLink {
 
     private let connect: Connect
     private let report: Report
+    private let now: @Sendable () -> Date
     private let commands: AsyncStream<Command>
     private nonisolated let sink: AsyncStream<Command>.Continuation
     /// Commands queued or running. Behind a `Mutex` rather than on the actor
@@ -52,20 +53,18 @@ public actor DaemonLink {
     private var consumer: Task<Void, Never>?
     private var polling: Task<Void, Never>?
     private var watching: Task<Void, Never>?
-    /// Whether the pairing window is one this link opened and nobody has
-    /// closed since — the one the window has to close when it goes away.
-    private var ownsPairingWindow = false
-    /// Devices this link dialled whose code nobody has answered through it.
-    private var dialled: Set<String> = []
-    /// Peers that dialled in and still wait, as last heard: the signal adds one,
-    /// and each read of the peer list replaces them all. One answered or
-    /// expired elsewhere must go, because the same device may since be pairing
-    /// with `skrepka pair`, which this window must not refuse.
-    private var dialledIn: Set<String> = []
+    private var debts = PairingDebts()
 
-    public init(connect: @escaping Connect, report: @escaping Report) {
+    /// A link that reaches the daemon through `connect` and tells `report` what
+    /// it learns, reading the time from `now`.
+    public init(
+        connect: @escaping Connect,
+        report: @escaping Report,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.connect = connect
         self.report = report
+        self.now = now
         (commands, sink) = AsyncStream<Command>.makeStream()
     }
 
@@ -170,7 +169,7 @@ public actor DaemonLink {
         }
         // Settled before it is reported, so whoever reads the report and asks
         // for a refresh finds the queue already empty.
-        settle(after: event)
+        debts = debts.settling(event)
         backlog.withLock { $0 -= 1 }
         report(event)
         return false
@@ -178,48 +177,22 @@ public actor DaemonLink {
 
     /// Undoes what this link still owes the daemon. Best effort, and a failure
     /// is uninteresting: the daemon closes the pairing window when it expires,
-    /// and refuses a code nobody answers when that runs out. A proposal that
-    /// has already expired is refused anyway, at the cost of one call.
+    /// and refuses a code nobody answers when that runs out.
     private func windUp() async {
         polling?.cancel()
         watching?.cancel()
         sink.finish()
-        let unanswered = dialled.union(dialledIn)
-        guard ownsPairingWindow || !unanswered.isEmpty, let daemon = try? await connect() else { return }
-        for deviceID in unanswered.sorted() {
+        let unanswered = debts.unanswered(at: now())
+        guard debts.ownsPairingWindow || !unanswered.isEmpty,
+            let daemon = try? await connect()
+        else { return }
+        for deviceID in unanswered {
             _ = try? await daemon.confirmPairing(deviceID: deviceID, accept: false)
         }
-        if ownsPairingWindow {
+        if debts.ownsPairingWindow {
             _ = try? await daemon.closePairing()
         }
-        dialled = []
-        dialledIn = []
-        ownsPairingWindow = false
-    }
-
-    /// Keeps what this link has to undo on the way out in step with `event`. A
-    /// window that expired, or that somebody else closed, is no longer its own.
-    private func settle(after event: SyncEvent) {
-        switch event {
-        case .finished(.openPairingWindow, .opened, _):
-            ownsPairingWindow = true
-        case .finished(.closePairingWindow, .answered(let document), _) where document.ok:
-            ownsPairingWindow = false
-        case .finished(.pair, .proposed(let proposal), _):
-            dialled.insert(proposal.deviceID)
-        case .finished(.answer(let deviceID, _), _, _):
-            dialled.remove(deviceID)
-            dialledIn.remove(deviceID)
-        default:
-            break
-        }
-        switch event {
-        case .refreshed(let document), .finished(_, _, refreshed: .some(let document)):
-            if document.pairingPort == nil { ownsPairingWindow = false }
-            dialledIn = document.pairingRequests.map { Set($0.map(\.deviceID)) } ?? dialledIn
-        default:
-            break
-        }
+        debts = PairingDebts()
     }
 
     // MARK: - The calls
@@ -287,12 +260,9 @@ public actor DaemonLink {
     }
 
     /// Reports a proposal, and remembers one a peer started until it is
-    /// answered. An outgoing one on the signal is another client's dial —
-    /// `skrepka pair --peer` — and not this link's to refuse.
+    /// answered.
     private func forward(_ proposal: PairingProposalDocument) {
-        if proposal.direction == PairingProposalDocument.Direction.incoming {
-            dialledIn.insert(proposal.deviceID)
-        }
+        debts = debts.hearing(proposal)
         report(.pairingRequested(proposal))
     }
 }
