@@ -6,20 +6,20 @@ import SkrepkaSync
 /// Two teardowns: ``AvahiDiscovery/dropAdvertisement()`` **waits for the
 /// `Free`** and ``AvahiDiscovery/stopAdvertising()`` cannot. Every caller of the
 /// first publishes again immediately, and a `Free` still in flight when
-/// `EntryGroupNew` runs means two entry groups for one service name. Nothing
-/// follows the second at once, so it has nothing to race and stays best-effort —
-/// which is as well, because `PeerDiscovery` declares it neither `async` nor
-/// `throws`.
+/// `EntryGroupNew` runs means two entry groups for one service name. The second
+/// ends a record for good or clears up after a lost one, and stays best-effort:
+/// `PeerDiscovery` declares it neither `async` nor `throws`.
 extension AvahiDiscovery {
     /// Withdraws the advertisement. Idempotent, and does not throw.
     ///
     /// `PeerDiscovery` declares this neither `async` nor `throws`
     /// (`Sources/SkrepkaSync/Discovery/PeerDiscovery.swift:90`), so the `Free`
-    /// here cannot be awaited and is sent best-effort. That is the right trade
-    /// at this call site and only at this one: nothing follows a final
-    /// withdrawal, so there is no new entry group for the old one to race, and
-    /// blocking a shutdown on a round trip to a daemon that may itself be going
-    /// away is worse than letting the connection close withdraw the record.
+    /// here cannot be awaited and is sent best-effort. Nothing follows a final
+    /// withdrawal, and blocking a shutdown on a round trip to a daemon that may
+    /// itself be going away is worse than letting the connection close withdraw
+    /// the record. After ``reportLoss(_:)`` a publish may follow, usually once
+    /// the retry delay has passed; a group freed then is one avahi has already
+    /// reported as no longer established.
     /// The **replacement** paths use ``dropAdvertisement()``, which waits.
     public func stopAdvertising() {
         if let announcer = takeAnnouncer() {

@@ -157,6 +157,8 @@ actor FakeDiscovery: PeerDiscovery {
         guard losesNextConfirmed else { return }
         losesNextConfirmed = false
         await loseAdvertisement()
+        // Long enough for the loss to be heard before this answers.
+        try await Task.sleep(for: .milliseconds(100))
     }
 
     func advertisementFailures() -> AsyncStream<DiscoveryError> {

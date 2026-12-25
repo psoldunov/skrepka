@@ -24,7 +24,11 @@ struct CopyOrderTests {
         }
 
         let release = DispatchSemaphore(value: 0)
-        let hold = Task { await daemon.store.block(until: release) }
+        let (held, holding) = AsyncStream<Void>.makeStream()
+        let hold = Task(executorPreference: OwnThread()) {
+            await daemon.store.block(announcing: holding, until: release)
+        }
+        for await _ in held {}
         let older = Task { await daemon.copy(.position(2)) }
         while await daemon.latestPick < 1 { await Task.yield() }
         let newer = Task { await daemon.copy(.position(1)) }
@@ -62,8 +66,24 @@ extension Daemon {
 }
 
 extension SQLiteHistoryStore {
-    /// Answers nobody until `release` is signalled.
-    fileprivate func block(until release: DispatchSemaphore) { release.wait() }
+    /// Answers nobody until `release` is signalled, and finishes `holding` once
+    /// that is so.
+    fileprivate func block(
+        announcing holding: AsyncStream<Void>.Continuation, until release: DispatchSemaphore
+    ) {
+        holding.finish()
+        release.wait()
+    }
+}
+
+/// Runs a task that blocks on a thread outside the pool every other task shares.
+private final class OwnThread: TaskExecutor {
+    private let queue = DispatchQueue(label: "copy-order")
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let job = UnownedJob(job)
+        queue.async { job.runSynchronously(on: self.asUnownedTaskExecutor()) }
+    }
 }
 
 /// A clipboard that only remembers the texts written to it.

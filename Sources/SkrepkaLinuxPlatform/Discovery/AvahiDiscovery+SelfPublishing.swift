@@ -83,11 +83,19 @@ extension AvahiDiscovery {
 
     /// A TXT-only change, re-announced by the responder rather than by avahi.
     func updateBySelf(_ descriptor: ServiceDescriptor, on announcer: MDNSAnnouncer) async throws {
+        let registration: ServiceRegistration
         do {
-            registrationValue = try await announcer.update(descriptor)
+            registration = try await announcer.update(descriptor)
         } catch {
             throw DiscoveryError.advertisingFailed(reason: "\(error)")
         }
+        guard self.announcer === announcer else {
+            // An update restarts a responder that had already been stopped.
+            await announcer.stop()
+            throw DiscoveryError.advertisingLost(
+                reason: "the record was withdrawn while it was being updated")
+        }
+        registrationValue = registration
         published = descriptor
     }
 
