@@ -20,6 +20,7 @@ enum AvahiSignals {
     /// One `ItemNew` or `ItemRemove`.
     struct BrowseItem: Sendable, Hashable {
         let interfaceIndex: Int32
+        // periphery:ignore - read by the synthesized Equatable, which tells IPv4 and IPv6 reports apart
         let networkProtocol: Int32
         let name: String
         let serviceType: String

@@ -217,6 +217,7 @@ extension AvahiDiscovery {
         isBrowseReady = false
         // Gone with the daemon, like the service browser: nothing to free.
         forgetRecordWatches()
+        browsed.startAgain()
         startBrowse()
     }
 

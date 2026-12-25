@@ -53,14 +53,14 @@ public actor AvahiDiscovery: PeerDiscovery {
     ///
     /// Beside `BonjourDiscovery.registrationTimeout`, and the same ten seconds:
     /// a `Commit` avahi accepts and never reports on would otherwise hang
-    /// ``startAdvertising(_:)`` for ever, because the answer is a signal and a
+    /// ``updateAdvertisement(_:)`` for ever, because the answer is a signal and a
     /// signal that never comes is indistinguishable from one that is late.
     static let registrationTimeout: Duration = .seconds(10)
 
     let session: BusSession
     let logger: Logger
 
-    /// The advertisement, once ``startAdvertising(_:)`` has confirmed it.
+    /// The advertisement, once avahi has confirmed it.
     var published: ServiceDescriptor?
     var entryGroupPath: String?
     var entryGroupTask: Task<Void, Never>?
@@ -74,15 +74,13 @@ public actor AvahiDiscovery: PeerDiscovery {
     /// so a stream taken later is told the browse is already running rather
     /// than waiting for a `ready` that has been and gone.
     var isBrowseReady = false
+    /// What the service browser has reported, across an avahi restart too.
+    var browsed = BrowsedPeers()
 
     /// One TXT record browser per sighted instance, keyed by instance name —
     /// the change feed a one-shot resolve cannot be. See
     /// `AvahiDiscovery+RecordWatch.swift`.
     var recordWatches: [String: PeerRecordWatch] = [:]
-    /// Which `(interface, protocol)` pairs the service browser has reported an
-    /// instance on, so its record browser outlives an `ItemRemove` for one of
-    /// several.
-    var recordWatchSightings: [String: Set<String>] = [:]
     /// Record-browser object path to instance name.
     var recordWatchPaths: [String: String] = [:]
     /// Signals for a record browser whose `RecordBrowserNew` reply has not been
@@ -148,8 +146,6 @@ public actor AvahiDiscovery: PeerDiscovery {
         self.session = session
         self.logger = logger
     }
-
-    public var registration: ServiceRegistration? { registrationValue }
 
     /// Whether `avahi-daemon` is reachable, and what version it is.
     ///

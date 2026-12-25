@@ -15,7 +15,7 @@ extension DiagnosticsProblem {
         case .notPublished, .notVisible: "Other devices can't find this one"
         case .listenerFailed: "Other devices can't connect"
         case .rosterUnreadable: "Paired devices can't be read"
-        case .oneSidedPairing(let name): "Pairing with \(name) did not finish"
+        case .oneSidedPairing(let name, _): "Pairing with \(name) did not finish"
         case .peersSilent: "Paired devices can't connect back"
         case .portTaken(_, let wanted, _): "Port \(wanted) is taken"
         case .peersAbsent(let names): names.count == 1 ? "A paired device is away" : "Paired devices are away"
@@ -61,7 +61,7 @@ extension DiagnosticsProblem {
             "Skrepka could not open a port for other devices to connect to."
         case .rosterUnreadable:
             "Skrepka could not read the devices you have paired with, so none of them can sync."
-        case .oneSidedPairing(let name):
+        case .oneSidedPairing(let name, _):
             "\(name) may list this device as paired, but this device did not save the pairing."
         case .peersSilent(let names, _):
             """
@@ -121,8 +121,10 @@ extension DiagnosticsProblem {
             "A firewall here is the usual cause: allow UDP 5353."
         case .rosterUnreadable:
             "Restart Skrepka to try again."
-        case .oneSidedPairing:
+        case .oneSidedPairing(_, clearedBy: nil):
             "Pair again, or unpair this device there."
+        case .oneSidedPairing(_, let command?):
+            "Pair again, or unpair this device there and run `\(command)` here."
         case .peersSilent(_, let remedy):
             "A firewall here is the usual cause. \(remedy)"
         case .portTaken(_, let wanted, _):

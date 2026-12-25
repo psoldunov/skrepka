@@ -4,20 +4,6 @@ import Logging
 import SkrepkaSync
 
 extension AvahiDiscovery {
-    /// Publishes this device, and returns once avahi has confirmed the entry
-    /// group is established.
-    ///
-    /// Waits for `StateChanged(established)` rather than returning after
-    /// `Commit`, because the protocol says ``registration`` is readable
-    /// afterwards and a committed group has not necessarily been accepted: a
-    /// name may be taken, in which case the publish moves to the next name and
-    /// tries again, and the name it settles on is only knowable once it has
-    /// settled. See `AvahiDiscovery+Collision.swift`.
-    public func startAdvertising(_ descriptor: ServiceDescriptor) async throws {
-        guard published == nil else { throw DiscoveryError.alreadyAdvertising }
-        try await publish(descriptor)
-    }
-
     /// Does the least the change needs, and publishes outright when nothing is.
     ///
     /// The cheap implementation — withdraw and republish — takes the device off
@@ -55,6 +41,14 @@ extension AvahiDiscovery {
 
     // MARK: - The entry group
 
+    /// Publishes this device, and returns once avahi has confirmed the entry
+    /// group is established.
+    ///
+    /// Waits for `StateChanged(established)` rather than returning after
+    /// `Commit`, because a committed group has not necessarily been accepted: a
+    /// name may be taken, in which case the publish moves to the next name and
+    /// tries again, and the name it settles on is only knowable once it has
+    /// settled. See `AvahiDiscovery+Collision.swift`.
     func publish(_ descriptor: ServiceDescriptor) async throws {
         let record: TXTRecord
         do {
@@ -118,10 +112,10 @@ extension AvahiDiscovery {
     ///
     /// **The path is cleared**, because it is only meaningful for a group this
     /// instance is holding. Left set after a failed publish it is worse than
-    /// stale: ``startAdvertising(_:)`` guards on `published`, which a failed
-    /// publish never assigns, so the next attempt walks past that guard into
-    /// ``publish(_:)`` and overwrites `entryGroupPath` — orphaning this group
-    /// with no path left to free it by.
+    /// stale: a failed publish never assigns `published`, so the next
+    /// ``updateAdvertisement(_:)`` goes straight to ``publish(_:)`` and
+    /// overwrites `entryGroupPath` — orphaning this group with no path left to
+    /// free it by.
     ///
     /// **`Free` is sent**, because avahi reclaims an abandoned group when the
     /// client disconnects and not before — a bound that means nothing to a

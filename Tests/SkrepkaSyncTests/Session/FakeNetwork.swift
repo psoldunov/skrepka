@@ -132,12 +132,6 @@ actor FakeDiscovery: PeerDiscovery {
 
     // MARK: - PeerDiscovery
 
-    var registration: ServiceRegistration? { nil }
-
-    func startAdvertising(_ descriptor: ServiceDescriptor) async throws {
-        try await updateAdvertisement(descriptor)
-    }
-
     func updateAdvertisement(_ descriptor: ServiceDescriptor) async throws {
         publishAttempts += 1
         await slowPublish?.pass()

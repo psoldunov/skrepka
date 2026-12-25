@@ -58,24 +58,22 @@ extension AvahiDiscovery {
 
     // MARK: - Following the service browser
 
-    /// The service browser reported `peer` on one interface and protocol.
-    func noteSighting(_ item: AvahiSignals.BrowseItem) {
-        let key = "\(item.interfaceIndex)/\(item.networkProtocol)"
-        let isNew = recordWatches[item.name] == nil
-        recordWatchSightings[item.name, default: []].insert(key)
-        guard isNew else { return }
-        recordWatches[item.name] = PeerRecordWatch(peer: item.peer)
-        browseTasks.append(Task { [weak self] in await self?.openRecordBrowser(for: item) })
+    /// Follows the record of the peer `item` is about for as long as the
+    /// service browser reports it anywhere, and under a report that stands.
+    func followRecord(of item: AvahiSignals.BrowseItem) {
+        guard let peer = browsed.peer(named: item.name) else { return stopFollowing(item.name) }
+        guard let watch = recordWatches[item.name] else {
+            recordWatches[item.name] = PeerRecordWatch(peer: peer)
+            browseTasks.append(Task { [weak self] in await self?.openRecordBrowser(for: item) })
+            return
+        }
+        recordWatches[item.name] = PeerRecordWatch(
+            peer: peer, current: watch.current, reported: watch.reported)
     }
 
-    /// The service browser withdrew `peer` from one interface and protocol.
-    func noteDeparture(_ item: AvahiSignals.BrowseItem) {
-        let key = "\(item.interfaceIndex)/\(item.networkProtocol)"
-        recordWatchSightings[item.name]?.remove(key)
-        guard recordWatchSightings[item.name]?.isEmpty ?? true else { return }
-        recordWatchSightings[item.name] = nil
-        recordWatches[item.name] = nil
-        for (path, instance) in recordWatchPaths where instance == item.name {
+    private func stopFollowing(_ name: String) {
+        recordWatches[name] = nil
+        for (path, instance) in recordWatchPaths where instance == name {
             recordWatchPaths[path] = nil
             freeRecordBrowser(at: path)
         }
@@ -188,7 +186,6 @@ extension AvahiDiscovery {
     /// daemon has already gone, taking the objects with it.
     func forgetRecordWatches() {
         recordWatches = [:]
-        recordWatchSightings = [:]
         recordWatchPaths = [:]
         unclaimedRecordSignals = []
     }

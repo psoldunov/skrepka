@@ -12,11 +12,6 @@ public enum DiscoveryError: Error, Sendable, Hashable, CustomStringConvertible {
     /// `avahi-daemon`, or one that refused the connection.
     case responderUnavailable(reason: String)
 
-    /// ``PeerDiscovery/startAdvertising(_:)`` was called while an
-    /// advertisement was already published. Stop the first one; two records for
-    /// one device is a peer that appears twice.
-    case alreadyAdvertising
-
     /// The record could not be published.
     case advertisingFailed(reason: String)
 
@@ -67,8 +62,6 @@ public enum DiscoveryError: Error, Sendable, Hashable, CustomStringConvertible {
         switch self {
         case .responderUnavailable(let reason):
             "no mDNS responder available: \(reason)"
-        case .alreadyAdvertising:
-            "already advertising"
         case .advertisingFailed(let reason):
             "could not publish the service: \(reason)"
         case .advertisingLost(let reason):

@@ -97,6 +97,13 @@ struct PairingMemberTests {
         #expect(document.name == "Evil[2J Mac")
     }
 
+    @Test("the peer list carries the requests that wait here, and not this device's own")
+    func waitingRequests() {
+        let asked = SyncFixtures.proposal(from: "a Mac")
+        let own = SyncFixtures.proposal(from: "a laptop", .outgoing)
+        #expect(Daemon.waitingRequests(in: SyncFixtures.state(proposals: [own, asked])) == [asked])
+    }
+
     @Test("a device known only by its fingerprint has no name")
     func fingerprintIsNoName() {
         #expect(Daemon.document(SyncFixtures.proposal(from: "a Mac", .outgoing)).name == nil)

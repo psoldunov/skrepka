@@ -20,13 +20,7 @@
             flags: DNSServiceFlags,
             errorCode: DNSServiceErrorType = DNSServiceErrorType(kDNSServiceErr_NoError)
         ) -> BonjourDiscovery.RegistrationReply {
-            BonjourDiscovery.RegistrationReply(
-                flags: flags,
-                errorCode: errorCode,
-                name: "mac",
-                serviceType: "_skrepka._tcp.",
-                domain: "local."
-            )
+            BonjourDiscovery.RegistrationReply(flags: flags, errorCode: errorCode)
         }
 
         @Test("Add set is a registration; Add clear is a deregistration")

@@ -103,11 +103,11 @@ struct AvahiDiscoveryTests {
             platform: .linux
         )
         await #expect(throws: DiscoveryError.self) {
-            try await discovery.startAdvertising(descriptor)
+            try await discovery.updateAdvertisement(descriptor)
         }
-        // Nothing half-published. A registration readable after a failed
-        // publish would have the daemon advertise a port it never bound.
-        #expect(await discovery.registration == nil)
+        // Nothing half-published: the next attempt has to publish outright
+        // rather than update a record that is not there.
+        #expect(await discovery.published == nil)
         await discovery.stopEverything()
     }
 
@@ -161,7 +161,7 @@ struct AvahiDiscoveryTests {
         let discovery = AvahiDiscovery(session: Self.deadSession())
         await discovery.stopEverything()
         await discovery.stopEverything()
-        #expect(await discovery.registration == nil)
+        #expect(await discovery.published == nil)
     }
 
     /// The check that a `Server.StateChanged` came from avahi, on the two

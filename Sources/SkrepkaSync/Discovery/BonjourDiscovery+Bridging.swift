@@ -18,9 +18,6 @@
             /// reported with the same flag not set.
             let flags: DNSServiceFlags
             let errorCode: DNSServiceErrorType
-            let name: String
-            let serviceType: String
-            let domain: String
 
             /// dns_sd.h:230-232 asks for the bit rather than the whole field:
             /// "code that tests `if (flags == kDNSServiceFlagsAdd)` will fail
@@ -41,18 +38,11 @@
         /// Non-capturing on purpose: a dns_sd callback is a C function pointer,
         /// and the sink reached through `context` is the only channel back.
         static let registrationReply: DNSServiceRegisterReply =
-            { _, flags, errorCode, name, serviceType, domain, context in
+            { _, flags, errorCode, _, _, _, context in
                 guard let sink = DNSServiceReplySink<RegistrationReply>.sink(for: context) else {
                     return
                 }
-                sink.continuation.yield(
-                    RegistrationReply(
-                        flags: flags,
-                        errorCode: errorCode,
-                        name: BonjourDiscovery.string(name),
-                        serviceType: BonjourDiscovery.string(serviceType),
-                        domain: BonjourDiscovery.string(domain)
-                    ))
+                sink.continuation.yield(RegistrationReply(flags: flags, errorCode: errorCode))
             }
 
         static let resolutionReply: DNSServiceResolveReply =

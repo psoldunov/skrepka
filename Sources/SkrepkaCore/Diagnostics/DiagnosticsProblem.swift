@@ -35,7 +35,9 @@ public enum DiagnosticsProblem: Sendable, Hashable {
     case notVisible
     case listenerFailed(reason: String)
     case rosterUnreadable(reason: String)
-    case oneSidedPairing(name: String)
+    /// `clearedBy` is the command that drops the warning, on a surface that has
+    /// no button for it.
+    case oneSidedPairing(name: String, clearedBy: String? = nil)
     case peersSilent([String], remedy: String)
     case portTaken(use: String, wanted: Int, bound: Int)
     case peersAbsent([String])

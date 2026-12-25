@@ -4,8 +4,9 @@
     import dnssd
 
     extension BonjourDiscovery {
-        public func startAdvertising(_ descriptor: ServiceDescriptor) async throws {
-            guard registrationRef == nil else { throw DiscoveryError.alreadyAdvertising }
+        /// Registers this device, and returns once the responder has confirmed
+        /// it. Only for when nothing is registered.
+        private func publish(_ descriptor: ServiceDescriptor) async throws {
             let txtRecord = try descriptor.txtRecord().dnsSDWireFormat
 
             let sink = DNSServiceReplySink<RegistrationReply>()
@@ -37,15 +38,15 @@
             registrationContext = context
             advertised = descriptor
 
-            try await confirmRegistration(from: sink, port: descriptor.port)
-            watchRegistration(sink, port: descriptor.port)
+            try await confirmRegistration(from: sink)
+            watchRegistration(sink)
         }
 
         public func updateAdvertisement(_ descriptor: ServiceDescriptor) async throws {
             guard let reference = registrationRef, let published = advertised else {
                 // Nothing is published, so the least this change needs is the
                 // whole registration.
-                try await startAdvertising(descriptor)
+                try await publish(descriptor)
                 return
             }
             switch AdvertisementChange.between(published: published, wanted: descriptor) {
@@ -55,7 +56,7 @@
                 try replaceTextRecord(with: descriptor, on: reference)
             case .republish:
                 stopAdvertising()
-                try await startAdvertising(descriptor)
+                try await publish(descriptor)
             }
         }
 
@@ -110,7 +111,7 @@
         }
 
         /// The `DNSServiceRegister` call itself, lifted out so
-        /// ``startAdvertising(_:)`` reads as the sequence of checks it is.
+        /// ``publish(_:)`` reads as the sequence of checks it is.
         private static func register(
             _ descriptor: ServiceDescriptor,
             txtRecord: Data,
@@ -143,20 +144,13 @@
             return (status, reference)
         }
 
-        /// Waits for the responder's answer, which is also the only place the
-        /// granted instance name appears.
+        /// Waits for the responder's answer.
         private func confirmRegistration(
-            from sink: DNSServiceReplySink<RegistrationReply>,
-            port: UInt16
+            from sink: DNSServiceReplySink<RegistrationReply>
         ) async throws {
             switch await sink.first(timeout: Self.registrationTimeout) {
             case .reply(let reply) where reply.errorCode == BonjourDiscovery.Status.noError:
-                registration = ServiceRegistration(
-                    name: reply.name,
-                    serviceType: reply.serviceType,
-                    domain: reply.domain,
-                    port: port
-                )
+                return
             case .reply(let reply):
                 stopAdvertising()
                 throw BonjourDiscovery.advertisingError(reply.errorCode)
@@ -181,36 +175,20 @@
         /// `kDNSServiceErr_ServiceNotRunning` the same way and that the
         /// application must then call `DNSServiceRefDeallocate`. Without this,
         /// that callback lands in a buffered stream nobody reads: the Mac is
-        /// off the network, ``registration`` still says otherwise, and the ref
-        /// the header says to free stays open.
-        private func watchRegistration(
-            _ sink: DNSServiceReplySink<RegistrationReply>,
-            port: UInt16
-        ) {
+        /// off the network, nothing here says so, and the ref the header says to
+        /// free stays open.
+        private func watchRegistration(_ sink: DNSServiceReplySink<RegistrationReply>) {
             // Not retained: the loop ends when ``stopAdvertising()`` finishes
             // the sink, which is the only way this registration can end.
-            Task { [weak self] in await self?.followRegistration(sink, port: port) }
+            Task { [weak self] in await self?.followRegistration(sink) }
         }
 
-        private func followRegistration(
-            _ sink: DNSServiceReplySink<RegistrationReply>,
-            port: UInt16
-        ) async {
-            for await reply in sink.replies {
-                guard reply.errorCode == BonjourDiscovery.Status.noError, reply.isAdd else {
-                    advertisementWasLost(reply)
-                    return
-                }
-                // dns_sd.h:1276-1279: more than one success callback is normal
-                // — wide-area DNS-SD registers the same service in a second
-                // domain — and each one carries the name that was granted
-                // there, so the latest answer replaces the earlier one.
-                registration = ServiceRegistration(
-                    name: reply.name,
-                    serviceType: reply.serviceType,
-                    domain: reply.domain,
-                    port: port
-                )
+        private func followRegistration(_ sink: DNSServiceReplySink<RegistrationReply>) async {
+            // dns_sd.h:1276-1279: more than one success callback is normal —
+            // wide-area DNS-SD registers the same service in a second domain.
+            for await reply in sink.replies
+            where reply.errorCode != BonjourDiscovery.Status.noError || !reply.isAdd {
+                return advertisementWasLost(reply)
             }
         }
 
@@ -239,7 +217,6 @@
         }
 
         public func stopAdvertising() {
-            registration = nil
             advertised = nil
             registrationSink?.continuation.finish()
             registrationSink = nil

@@ -61,6 +61,7 @@ enum SyncFixtures {
     static func document(
         _ peers: [PeerDocument] = [],
         pairingPort: UInt16? = nil,
+        pairingRequests: [PairingProposalDocument]? = nil,
         localFingerprint: String = "1A2B-3C4D-5E6F-7A8B"
     ) -> PeersDocument {
         PeersDocument(
@@ -68,7 +69,8 @@ enum SyncFixtures {
             localFingerprint: localFingerprint,
             localName: "steamdeck",
             peers: peers,
-            pairingPort: pairingPort
+            pairingPort: pairingPort,
+            pairingRequests: pairingRequests
         )
     }
 
