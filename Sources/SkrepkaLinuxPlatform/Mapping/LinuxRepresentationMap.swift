@@ -101,6 +101,17 @@ public enum LinuxRepresentationMap {
         return entry.linuxTargets + atoms
     }
 
+    /// A payload as a session serves it: its UTF-8 text also under the names
+    /// an application that does not know the MIME one asks for.
+    ///
+    /// The names `wl-copy` gives text, on both protocols, less two. `STRING`
+    /// is Latin-1 by ICCCM and `TEXT` leaves the encoding to a reply type of
+    /// its own, so the same bytes are wrong under either.
+    static func withTextAliases(_ payload: [String: Data]) -> [String: Data] {
+        guard let text = payload["text/plain;charset=utf-8"] else { return payload }
+        return payload.merging(["text/plain": text, "UTF8_STRING": text]) { given, _ in given }
+    }
+
     /// What the snapshot should declare, given the targets a clipboard offered.
     ///
     /// Both vocabularies, deliberately. The identifiers are what

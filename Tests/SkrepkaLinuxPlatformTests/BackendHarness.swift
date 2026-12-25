@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaCore
+import Testing
 
 @testable import SkrepkaLinuxPlatform
 
@@ -95,6 +96,29 @@ enum BackendHarness {
         return nil
     }
 
+    /// Offers text under its MIME name alone and reads it back under the older
+    /// ones. The pastes order the write's own report before the last checks, as
+    /// both protocols deliver events in order.
+    static func assertServesTextAliases(
+        session: HeadlessSession,
+        reader: some HeadlessReader
+    ) async throws {
+        let before = await reader.changeCount()
+        let text = "naïve 日本語"
+        await reader.setSelection(["text/plain;charset=utf-8": Data(text.utf8)], as: .copy)
+        #expect(await pasteUntil(text, from: session, mimeType: "text/plain;charset=utf-8") == text)
+        #expect(session.paste(mimeType: "UTF8_STRING") == text)
+        #expect(session.paste(mimeType: "text/plain") == text)
+
+        #expect(await reader.changeCount() == before + 1)
+        guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
+            Issue.record("expected readable contents")
+            return
+        }
+        #expect(snapshot.representations == [PasteboardType.string: Data(text.utf8)])
+        #expect(snapshot.declaredTypes == ["text/plain;charset=utf-8", PasteboardType.string])
+    }
+
     /// Pastes until another application reads `expected`, or gives up.
     ///
     /// A selection write is queued for the session's own loop, so the paste is
@@ -102,12 +126,13 @@ enum BackendHarness {
     static func pasteUntil(
         _ expected: String,
         from session: HeadlessSession,
+        mimeType: String? = nil,
         timeout: Duration = .seconds(5)
     ) async -> String? {
         var pasted: String?
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while ContinuousClock.now < deadline, pasted != expected {
-            pasted = session.paste()
+            pasted = session.paste(mimeType: mimeType)
             if pasted != expected { try? await Task.sleep(for: .milliseconds(50)) }
         }
         return pasted

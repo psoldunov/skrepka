@@ -1,11 +1,13 @@
 import Foundation
+import SkrepkaProbe
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaSync
 
 /// A push too large to carry its bytes is fetched straight away, rather than
 /// on the exchange up to thirty seconds later.
-@Suite("Fetch on push")
+@Suite("Fetch on push", .temporaryFolders)
 struct FetchOnPushTests {
     private static let key = RepresentationKey(canonical: "image/png", origin: "public.png")
 
@@ -45,28 +47,9 @@ struct FetchOnPushTests {
         let pushed = Self.item("c", byteCount: 32, harness: harness, age: 60)
         await harness.serverStore.capture(pushed.meta, payloads: pushed.payloads)
 
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
-        let responder = harness.responder(for: pair.serverSide)
-        async let served: Void = try responder.serve()
-        let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
-        _ = try await initiator.handshake()
-
-        let fetched = FetchedItems()
-        let runtime = FileCapabilityTests.runtime(harness: harness, store: FakeHistoryStore())
-        let exchange = SyncExchange(
-            runtime: runtime,
-            initiator: initiator,
-            priority: pushed.meta.contentHash,
-            onFetched: fetched.record
-        )
-        _ = try await exchange.run()
-
+        let fetched = try await Self.exchange(
+            in: harness, into: FakeHistoryStore(), priority: pushed.meta.contentHash)
         #expect(await fetched.hashes() == [pushed.meta.contentHash, LoopbackHarness.contentHash])
-        await pair.close()
-        _ = try? await served
     }
 
     @Test("A representation that does not fit what is left of the budget waits for the next round")
@@ -110,6 +93,19 @@ struct FetchOnPushTests {
 
         await pair.close()
         _ = try? await served
+    }
+
+    @Test("A pushed item held in part is handed on whole")
+    func handsOnHeldAndFetched() async throws {
+        let harness = try await LoopbackHarness()
+        defer { harness.shutdown() }
+        let (meta, png, jpeg) = Self.twoPictures(harness: harness)
+        await harness.serverStore.capture(meta, payloads: [Self.key: png, Self.jpegKey: jpeg])
+        let store = try ProbeStore(url: TemporaryFolders.path("held").appending(path: "history.json"))
+        _ = try await store.capture(meta, payloads: [Self.key: png])
+
+        let fetched = try await Self.exchange(in: harness, into: store, priority: meta.contentHash)
+        #expect(await fetched.items.first?.payloads == [Self.key: png, Self.jpegKey: jpeg])
     }
 
     @Test("A link handed a push fetches it now and hands the bytes on")
@@ -156,6 +152,34 @@ struct FetchOnPushTests {
     }
 
     // MARK: - Fixtures
+
+    /// Runs one exchange with the harness's server, and answers what it handed on.
+    private static func exchange(
+        in harness: LoopbackHarness,
+        into store: any HistoryStoring,
+        priority: String
+    ) async throws -> FetchedItems {
+        let pair = try await harness.connectedPair(
+            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
+            clientPolicy: .pinned([harness.serverIdentity.deviceID])
+        )
+        let responder = harness.responder(for: pair.serverSide)
+        async let served: Void = try responder.serve()
+        let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
+        _ = try await initiator.handshake()
+
+        let fetched = FetchedItems()
+        let exchange = SyncExchange(
+            runtime: FileCapabilityTests.runtime(harness: harness, store: store),
+            initiator: initiator,
+            priority: priority,
+            onFetched: fetched.record
+        )
+        _ = try await exchange.run()
+        await pair.close()
+        _ = try? await served
+        return fetched
+    }
 
     private static let jpegKey = RepresentationKey(canonical: "image/jpeg", origin: "public.jpeg")
 

@@ -81,19 +81,7 @@ struct SyncSessionPublishingTests {
     @Test("A device with no responder still listens, and says why it finds nobody")
     func listensWithoutAResponder() async throws {
         let unavailable = DiscoveryError.responderUnavailable(reason: "no avahi here")
-        var policy = SyncPolicy.linux(ports: .any)
-        policy.listenHost = LoopbackHarness.host
-        let session = SyncSession(
-            name: "deaf",
-            policy: policy,
-            trust: InMemoryTrustStore(),
-            history: FakeHistoryStore(),
-            fileSync: FileSyncPolicy(),
-            transfers: TransferMonitor(),
-            discovery: { throw unavailable },
-            clipboard: { _, _ in nil },
-            log: { _ in }
-        )
+        let session = Self.session { throw unavailable }
         try await session.setEnabled(true)
         let reason = try await session.when { state in
             if case .discovery(let error)? = state.problems.first { error as? DiscoveryError } else { nil }
@@ -101,5 +89,60 @@ struct SyncSessionPublishingTests {
         #expect(reason == unavailable)
         #expect(await session.state.syncPort != nil)
         try await session.setEnabled(false)
+    }
+
+    @Test("A responder that starts after sync does is picked up by itself")
+    func opensALateResponder() async throws {
+        let late = FakeDiscovery(on: FakeNetwork())
+        let missing = Countdown(2)
+        let session = Self.session {
+            if await missing.tick() { throw DiscoveryError.responderUnavailable(reason: "not yet") }
+            return late
+        }
+        try await session.setEnabled(true)
+        try await session.when { !$0.problems.isEmpty }
+        try await session.when { $0.isPublished && $0.problems.isEmpty }
+        try await session.setEnabled(false)
+    }
+
+    @Test("A browse that ends is started again, and forgets who left in between")
+    func browsesAgain() async throws {
+        let (alpha, beta) = try await twoDevices()
+        await alpha.discovery.failBrowsing()
+        try await beta.session.setEnabled(false)
+        try await alpha.when { !$0.problems.isEmpty }
+        try await alpha.when { $0.problems.isEmpty && $0.peer(beta.deviceID) == nil }
+        #expect(await alpha.discovery.browses == 2)
+    }
+
+    /// A device with no peers that finds the network through `discovery`.
+    private static func session(
+        discovery: @escaping @Sendable () async throws -> any PeerDiscovery
+    ) -> SyncSession {
+        var policy = SyncPolicy.linux(ports: .any)
+        policy.listenHost = LoopbackHarness.host
+        return SyncSession(
+            name: "alone",
+            policy: policy,
+            trust: InMemoryTrustStore(),
+            history: FakeHistoryStore(),
+            fileSync: FileSyncPolicy(),
+            transfers: TransferMonitor(),
+            discovery: discovery,
+            clipboard: { _, _ in nil },
+            log: { _ in }
+        )
+    }
+}
+
+/// Says yes a set number of times.
+private actor Countdown {
+    private var left: Int
+
+    init(_ count: Int) { left = count }
+
+    func tick() -> Bool {
+        left -= 1
+        return left >= 0
     }
 }

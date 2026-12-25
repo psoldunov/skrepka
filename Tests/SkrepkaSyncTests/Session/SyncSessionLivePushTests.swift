@@ -132,6 +132,19 @@ struct SyncSessionLivePushTests {
         try await beta.clipboard.received(hash)
     }
 
+    @Test("A large copy the peer already holds is written again when it is copied again")
+    func handsOverWhatIsHeld() async throws {
+        let (alpha, beta) = try await Self.pairedDevices()
+        let large = SyncLimits.livePushInlineLimit + 1
+        let first = try await Self.copy("a", byteCount: large, on: alpha)
+        try await beta.clipboard.received(first)
+        let between = try await Self.copy("b", on: alpha)
+        try await beta.clipboard.received(between)
+        try await Self.copy("a", byteCount: large, on: alpha)
+        try await beta.clipboard.received(first)
+        #expect(await beta.clipboard.written == [first, between, first])
+    }
+
     @Test("A copy made while a push is being prepared wins")
     func localCopyWins() async throws {
         let (alpha, beta) = try await Self.pairedDevices()

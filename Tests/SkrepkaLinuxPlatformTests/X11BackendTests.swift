@@ -144,6 +144,15 @@ struct X11BackendTests {
         }
     }
 
+    /// What terminals, Emacs and `xclip -o` ask for, when all Skrepka was given
+    /// is the MIME name.
+    @Test("text is served under the names X11 applications ask for, and captured once as it was given")
+    func servesTextAliases() async throws {
+        try await BackendHarness.withX11("aliases") { session, reader in
+            try await BackendHarness.assertServesTextAliases(session: session, reader: reader)
+        }
+    }
+
     /// The owner's own `INCR` path: a payload past one property's worth, read
     /// back by `xclip`, which drives the transfer by deleting the property
     /// between chunks.

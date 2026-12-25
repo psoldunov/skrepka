@@ -29,6 +29,9 @@ actor Presence {
 
     private var discovery: (any PeerDiscovery)?
     private var isStopped = false
+    /// Browses that have ended since the network last let this device on.
+    private var failedBrowses = 0
+    private var browsePause: Task<Void, Never>?
 
     /// Peers whose record the browse did not carry, seen before resolving was
     /// allowed.
@@ -51,30 +54,57 @@ actor Presence {
         (snapshots, sink) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
 
-    /// Starts browsing through the discovery `open` answers with.
+    /// Browses through the discovery `open` answers with until stopped, opening
+    /// it again until there is one and browsing again when a browse ends.
     ///
     /// A device with no responder still listens and still dials nobody, so
-    /// failing to open one is reported rather than thrown.
+    /// failing to open one is reported rather than thrown. A browse that is
+    /// only ``DiscoveryEvent/stalled(_:)`` has not ended, and is left to
+    /// recover by itself.
     func start(_ open: @escaping @Sendable () async throws -> any PeerDiscovery) {
         Task {
-            do {
-                let discovery = try await open()
-                guard !isStopped else { return await discovery.stopEverything() }
-                self.discovery = discovery
-                for await event in try await discovery.startBrowsing() where !isStopped {
-                    note(event)
-                }
-            } catch {
-                snapshot.browseFailure = error
-                log("Cannot look for peers: \(error)")
-            }
+            repeat { await browse(open) } while await waitToBrowseAgain()
         }
+    }
+
+    /// One browse, from opening whatever is not open yet to the end of its events.
+    private func browse(_ open: @Sendable () async throws -> any PeerDiscovery) async {
+        do {
+            if discovery == nil {
+                let opened = try await open()
+                guard !isStopped else { return await opened.stopEverything() }
+                discovery = opened
+            }
+            guard let discovery else { return }
+            for await event in try await discovery.startBrowsing() where !isStopped {
+                note(event)
+            }
+        } catch {
+            browsingFailed(error)
+        }
+    }
+
+    /// Waits as long as ``PublishRetryPolicy/delays`` says, staying at the last
+    /// of them, because a responder may be started at any time.
+    ///
+    /// - Returns: whether there is still something to browse for.
+    private func waitToBrowseAgain() async -> Bool {
+        guard !isStopped else { return false }
+        let delays = PublishRetryPolicy.delays
+        let delay = delays[min(failedBrowses, delays.count - 1)]
+        failedBrowses += 1
+        // Ends early only when `stop()` cancels it, which `isStopped` tells.
+        let pause = Task { _ = try? await Task.sleep(for: delay) }
+        browsePause = pause
+        await pause.value
+        return !isStopped
     }
 
     /// Takes this device off the network for good. A publish still in flight
     /// is withdrawn when it lands rather than waited for.
     func stop() async {
         isStopped = true
+        browsePause?.cancel()
         retry?.cancel()
         lossWatch?.cancel()
         sink.finish()
@@ -102,16 +132,30 @@ actor Presence {
             unread.removeAll { $0.instanceName == peer.instanceName }
             snapshot.sightings = snapshot.sightings.filter { $1.peer.instanceName != peer.instanceName }
         case .ready:
+            failedBrowses = 0
             snapshot.isReady = true
             snapshot.browseFailure = nil
             for peer in unread { read(peer) }
             unread = []
             published = nil
             publishAfresh()
-        case .stalled(let error), .failed(let error):
+        case .stalled(let error):
             snapshot.browseFailure = error
             log("Cannot see the network: \(error)")
+        case .failed(let error):
+            // The next browse reports whoever is still there.
+            unread = []
+            snapshot.sightings = [:]
+            browsingFailed(error)
         }
+    }
+
+    /// Reports a browse that ended or never began, in the log only the first
+    /// time in a row.
+    private func browsingFailed(_ error: any Error) {
+        guard !isStopped else { return }
+        snapshot.browseFailure = error
+        if failedBrowses == 0 { log("Cannot look for peers: \(error)") }
     }
 
     private func sight(_ peer: DiscoveredPeer) {

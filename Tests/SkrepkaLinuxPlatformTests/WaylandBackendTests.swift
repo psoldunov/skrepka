@@ -168,6 +168,13 @@ struct WaylandBackendTests {
     /// Skrepka's own paste-back must not come back as a fresh capture from an
     /// unknown application — and when it does come back, it must carry the
     /// bytes Skrepka put there rather than an empty snapshot.
+    @Test("text is served under the names wl-copy gives it, and captured once as it was given")
+    func servesTextAliases() async throws {
+        try await BackendHarness.withWayland("aliases") { session, reader in
+            try await BackendHarness.assertServesTextAliases(session: session, reader: reader)
+        }
+    }
+
     @Test("Skrepka's own selection is served from what it already holds")
     func ownSelectionShortCircuits() async throws {
         try await BackendHarness.withWayland("self") { _, reader in

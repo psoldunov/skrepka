@@ -57,6 +57,13 @@ words.
   Shell extension is working.
 - **A paired device's status and its problems read the same on both
   platforms.**
+- **Avahi can start after Skrepka on Linux.** Devices on the network used to
+  stay out of sight until you turned sync off and on.
+- **Copying the same large text or picture again puts it back on the paired
+  device's clipboard.** Only that device's history noticed the second copy.
+- **On X11, text pasted from Skrepka reaches terminals, Emacs and `xclip`**,
+  which ask for it under an older name. Wayland apps that ask for plain
+  `text/plain` get it too.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 

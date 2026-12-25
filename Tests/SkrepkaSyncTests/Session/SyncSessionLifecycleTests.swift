@@ -29,6 +29,7 @@ struct SyncSessionLifecycleTests {
 
         await denied.grantAccess()
         try await again.when { $0.isPublished && $0.peer(beta.deviceID)?.activity.lastSyncedAt != nil }
+        #expect(await denied.browses == 1)
         try await again.setEnabled(false)
     }
 
