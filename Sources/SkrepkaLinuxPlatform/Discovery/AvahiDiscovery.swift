@@ -186,6 +186,8 @@ public actor AvahiDiscovery: PeerDiscovery {
         busRebuild = nil
         let announcer = takeAnnouncer()
         stopAdvertising()
+        for sink in failureSinks.values { sink.finish() }
+        failureSinks = [:]
         stopBrowsing()
         await announcer?.stop()
     }

@@ -59,6 +59,7 @@ actor FakeDiscovery: PeerDiscovery {
     private var events: AsyncStream<DiscoveryEvent>.Continuation?
     private var losses: [AsyncStream<DiscoveryError>.Continuation] = []
     private var refusals: [DiscoveryError] = []
+    private var losesNextConfirmed = false
     private var slowPublish: Checkpoint?
     private var slowResolve: Checkpoint?
     private var detours: [SyncDeviceID: Int] = [:]
@@ -99,6 +100,9 @@ actor FakeDiscovery: PeerDiscovery {
 
     /// Fails the next publishes, one per error.
     func refusePublishing(with errors: DiscoveryError...) { refusals = errors }
+
+    /// Loses the next record it confirms before whoever published it hears so.
+    func loseNextConfirmed() { losesNextConfirmed = true }
 
     /// Holds every publish at `checkpoint`.
     func slowPublishing(at checkpoint: Checkpoint) { slowPublish = checkpoint }
@@ -150,6 +154,9 @@ actor FakeDiscovery: PeerDiscovery {
         if !refusals.isEmpty { throw refusals.removeFirst() }
         published = descriptor
         await network.publish(descriptor)
+        guard losesNextConfirmed else { return }
+        losesNextConfirmed = false
+        await loseAdvertisement()
     }
 
     func advertisementFailures() -> AsyncStream<DiscoveryError> {
@@ -159,8 +166,6 @@ actor FakeDiscovery: PeerDiscovery {
     }
 
     func stopAdvertising() {
-        for loss in losses { loss.finish() }
-        losses = []
         guard let gone = published else { return }
         published = nil
         Task { await network.withdraw(gone.deviceID) }
@@ -177,6 +182,8 @@ actor FakeDiscovery: PeerDiscovery {
 
     func stopEverything() {
         stopAdvertising()
+        for loss in losses { loss.finish() }
+        losses = []
         events?.finish()
         events = nil
         Task { await network.leave(self) }

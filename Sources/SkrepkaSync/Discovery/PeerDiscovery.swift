@@ -64,10 +64,9 @@ public protocol PeerDiscovery: Actor {
     /// Without it a device drops off the network with nothing anywhere saying
     /// so.
     ///
-    /// Each caller gets its own stream and every stream sees every loss. A
-    /// stream finishes at ``stopAdvertising()``, which the loss itself
-    /// triggers, so a `for await` over it ends one element after the failure it
-    /// reported.
+    /// Each caller gets its own stream, and every stream sees every loss of
+    /// every advertisement until ``stopEverything()`` finishes it. Subscribe
+    /// before publishing: a loss nobody is subscribed to is not kept.
     func advertisementFailures() -> AsyncStream<DiscoveryError>
 
     /// Withdraws the advertisement. Idempotent, and does not throw: teardown
@@ -94,8 +93,8 @@ public protocol PeerDiscovery: Actor {
     func startBrowsing() throws -> AsyncStream<DiscoveryEvent>
 
     /// Withdraws the advertisement, stops browsing and finishes every stream
-    /// ``startBrowsing()`` handed out, returning once the goodbye is on the
-    /// wire where this process is the one that sends it.
+    /// handed out, returning once the goodbye is on the wire where this process
+    /// is the one that sends it.
     func stopEverything() async
 
     /// Turns a browse result into a host and a port.

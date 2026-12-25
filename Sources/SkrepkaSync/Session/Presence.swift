@@ -44,12 +44,12 @@ actor Presence {
     private var lastVoidRead = 0
 
     private var wanted: ServiceDescriptor?
-    /// What the responder last confirmed, or nil when it has to be asked again.
+    /// What the responder was last asked for, or nil when it has to be asked
+    /// again.
     private var published: ServiceDescriptor?
     private var isPublishing = false
     private var failedAttempts = 0
     private var retry: Task<Void, Never>?
-    private var lossWatch: Task<Void, Never>?
 
     init(localDeviceID: SyncDeviceID, log: @escaping @Sendable (String) -> Void) {
         self.localDeviceID = localDeviceID
@@ -78,8 +78,10 @@ actor Presence {
         do {
             if discovery == nil {
                 let opened = try await open()
+                let losses = await opened.advertisementFailures()
                 guard !isStopped else { return await opened.stopEverything() }
                 discovery = opened
+                Task { for await loss in losses { lost(loss) } }
             }
             guard let discovery else { return }
             for await event in try await discovery.startBrowsing() where !isStopped {
@@ -116,7 +118,6 @@ actor Presence {
         isStopped = true
         browsePause?.cancel()
         retry?.cancel()
-        lossWatch?.cancel()
         sink.finish()
         await discovery?.stopEverything()
     }
@@ -219,7 +220,8 @@ actor Presence {
         publish()
     }
 
-    /// Brings the published record to ``wanted``, one update at a time.
+    /// Brings the published record to ``wanted``, one update at a time, asking
+    /// again when the record was lost while its update was being confirmed.
     private func publish() {
         retry?.cancel()
         guard snapshot.isReady, !isStopped, !isPublishing, let discovery else { return }
@@ -227,17 +229,17 @@ actor Presence {
         Task {
             defer { isPublishing = false }
             while !isStopped, let wanted, wanted != published {
+                published = wanted
                 do {
                     try await discovery.updateAdvertisement(wanted)
                 } catch {
                     return publishingFailed(error)
                 }
                 guard !isStopped else { return await discovery.stopAdvertising() }
-                published = wanted
+                guard published != nil else { continue }
                 failedAttempts = 0
                 snapshot.isPublished = true
                 snapshot.publishFailure = nil
-                watchForLoss(discovery)
             }
         }
     }
@@ -264,14 +266,13 @@ actor Presence {
         }
     }
 
-    /// Follows the record that has just been confirmed, in place of the one
-    /// before it.
-    private func watchForLoss(_ discovery: any PeerDiscovery) {
-        lossWatch?.cancel()
-        lossWatch = Task {
-            for await error in await discovery.advertisementFailures() where !Task.isCancelled {
-                publishingFailed(error)
-            }
-        }
+    /// Takes note of a record that was up and is not any more. One already known
+    /// to be down is not counted twice, and an update under way answers for the
+    /// record itself.
+    private func lost(_ error: DiscoveryError) {
+        guard published != nil else { return }
+        guard isPublishing else { return publishingFailed(error) }
+        published = nil
+        log("Lost this device's record while updating it: \(error)")
     }
 }

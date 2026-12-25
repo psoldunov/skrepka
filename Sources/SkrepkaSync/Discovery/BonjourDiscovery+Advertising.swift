@@ -198,8 +198,6 @@
                 reply.errorCode == BonjourDiscovery.Status.noError
                 ? "the responder deregistered it"
                 : BonjourDiscovery.message(for: reply.errorCode)
-            // Delivered before the teardown, because ``stopAdvertising()``
-            // finishes the very streams this has to reach.
             advertisementFanout.deliver(.advertisingLost(reason: reason))
             // dns_sd.h:3105-3106 requires the ref be deallocated on such an
             // error. `stopAdvertising()` is that call plus the rest of it.
@@ -232,7 +230,6 @@
                 registrationContext = nil
                 DNSServiceReplySink<RegistrationReply>.release(context: context)
             }
-            advertisementFanout.finish()
         }
     }
 

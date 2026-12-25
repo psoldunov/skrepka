@@ -89,6 +89,7 @@
 
         public func stopEverything() {
             stopAdvertising()
+            advertisementFanout.finish()
             stopBrowsing()
         }
     }

@@ -221,16 +221,7 @@ extension AvahiDiscovery {
         startBrowse()
     }
 
-    /// Publishes again under a fresh entry group, keeping the failure sinks.
-    ///
-    /// Same reasoning as the browse: ``stopAdvertising()`` finishes the streams
-    /// ``advertisementFailures()`` handed out, and a caller whose stream ends is
-    /// entitled to conclude the advertisement is gone for good.
-    ///
-    /// The teardown itself is ``dropAdvertisement()``, which
-    /// `AvahiDiscovery+Withdrawal.swift` also gives the
-    /// ``SkrepkaSync/AdvertisementChange/republish`` case — one narrow teardown
-    /// for both of the ways an advertisement is replaced rather than ended.
+    /// Publishes again under a fresh entry group.
     private func republish(_ descriptor: ServiceDescriptor) async {
         // Awaited before `publish` creates the replacement group, so the two
         // never exist at once — see ``dropAdvertisement()``.
@@ -239,8 +230,7 @@ extension AvahiDiscovery {
             try await publish(descriptor)
         } catch {
             // Now it is a genuine loss: the record is gone and this side could
-            // not put it back. `reportLoss` finishes the failure streams, which
-            // is the honest end state.
+            // not put it back.
             reportLoss(.advertisingLost(reason: describe(error)))
         }
     }
