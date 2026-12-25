@@ -43,7 +43,7 @@ extension Daemon {
         case .refused:
             return .refused(decision.rejectionLogMessage ?? "nothing in that clip could be recorded")
         case .dropped:
-            return .refused("a newer file copy came before that one was read")
+            return .refused("the daemon stopped before that clip was stored")
         }
     }
 

@@ -57,23 +57,26 @@
         /// Writes what the actions come to. Caller owns the transaction.
         func write(_ actions: [MergeAction]) throws {
             for batch in actions.batches(of: Self.lookupBatchSize) {
+                let rows = try clipRows(matching: batch.compactMap(\.clipHash))
+                var ids = rows.mapValues(\.id)
                 let writes = HistoryRules.writes(
                     for: batch,
-                    clips: try clips(matching: batch.compactMap(\.clipHash)),
+                    clips: rows.mapValues(\.clip),
                     tombstones: try tombstones(matching: batch.compactMap(\.tombstoneHash)),
                     localDeviceID: localDeviceID,
                     now: Date()
                 )
-                for write in writes { try perform(write) }
+                for write in writes { try perform(write, ids: &ids) }
             }
         }
 
-        private func perform(_ write: HistoryWrite) throws {
+        /// - Parameter ids: the rows the plan was made for, by content hash.
+        private func perform(_ write: HistoryWrite, ids: inout [String: UUID]) throws {
             switch write {
             case .insert(let meta):
-                _ = try insertLearned(meta, clip: ClipState(meta))
+                ids[meta.contentHash] = try insertLearned(meta, clip: ClipState(meta))
             case .update(let contentHash, let clip):
-                try update(contentHash, to: clip)
+                if let id = ids[contentHash] { try update(id, to: clip) }
             case .delete(let contentHash):
                 // The payload goes with it: `clip_representation` cascades.
                 try database.run("DELETE FROM clip WHERE content_hash = ?", [.value(contentHash)])
@@ -115,7 +118,7 @@
                 )
                 let clip = HistoryRules.received(
                     meta, onto: row?.clip, picture: ImageFileProbe.arrivedPicture(in: arrived))
-                if let row, row.clip != clip { try update(meta.contentHash, to: clip) }
+                if let row, row.clip != clip { try update(row.id, to: clip) }
                 try fill(arrived, clipID: try row?.id ?? insertLearned(meta, clip: clip))
                 return true
             }

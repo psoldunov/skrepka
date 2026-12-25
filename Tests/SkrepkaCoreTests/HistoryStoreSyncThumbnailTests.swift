@@ -159,6 +159,18 @@
             #expect(summary.imageSize == ClipItem.ImageSize(width: 2560, height: 1440))
         }
 
+        /// Nothing here reads a TIFF's header; only drawing it measures it.
+        @Test("A TIFF offered without dimensions takes the ones its picture was drawn at")
+        func measuresATIFFByDrawingIt() async throws {
+            let store = try SyncFixtures.makeStore()
+
+            try await store.capture(
+                Self.meta(kind: .image, contentHash: "tiff"),
+                payloads: [Self.tiffKey: Fixtures.Pictures.tiff])
+
+            #expect(try #require(store.items.first).imageSize == ClipItem.ImageSize(width: 3, height: 2))
+        }
+
         @Test("Text learned from a peer draws no picture")
         func drawsNoThumbnailForText() async throws {
             let store = try SyncFixtures.makeStore()

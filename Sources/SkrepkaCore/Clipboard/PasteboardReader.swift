@@ -107,7 +107,7 @@
         ///   intact — direct proof that programmatic reads are allowed. The
         ///   policy cannot answer this: an "Allow Once" leaves `accessBehavior`
         ///   reporting `.ask`.
-        public func probeAccess() -> (changeCount: Int, answer: Bool) {
+        public func probeAccess() -> (changeCount: Int?, answer: Bool) {
             let marker = "Skrepka is ready"
             let pasteboard = NSPasteboard.general
             let changeCount = pasteboard.clearContents()

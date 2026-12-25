@@ -38,6 +38,8 @@ struct PasteService {
     ///   picked leaves it off, so it still reaches their other devices.
     /// - `isConcealed` marks the write as sensitive again and keeps it out of
     ///   Universal Clipboard.
+    /// - `mayWrite` is asked with the current change count right before the
+    ///   pasteboard is cleared.
     struct Request {
         let items: [ClipPayload]
         let sourceBundleID: String?
@@ -45,6 +47,14 @@ struct PasteService {
         let shouldPaste: Bool
         let staysOnThisMac: Bool
         var isConcealed = false
+        var mayWrite: (Int) -> Bool = { _ in true }
+    }
+
+    /// What became of one write to the pasteboard.
+    private enum Write {
+        case written(changeCount: Int)
+        case refused
+        case steppedAside
     }
 
     /// What `row` puts on this Mac's pasteboard, or nil when it has nothing to
@@ -70,8 +80,13 @@ struct PasteService {
     /// - Parameter request: what to write and where to paste it.
     /// - Returns: whether it was pasted, or only copied and why.
     func deliver(_ request: Request) async -> Outcome {
-        guard let writtenChangeCount = await write(request) else {
-            return .copiedOnly(reason: "Could not put the entry on the clipboard.")
+        let writtenChangeCount: Int
+        switch await write(request) {
+        case .written(let changeCount): writtenChangeCount = changeCount
+        case .refused: return .copiedOnly(reason: "Could not put the entry on the clipboard.")
+        case .steppedAside:
+            return .copiedOnly(
+                reason: "The clipboard changed before the entry was ready, so it was left alone.")
         }
 
         guard request.shouldPaste else { return .copiedOnly(reason: nil) }
@@ -106,22 +121,21 @@ struct PasteService {
 
     // MARK: - Pasteboard
 
-    /// Replaces the general pasteboard's contents with the request's.
-    ///
-    /// - Returns: the change count of the contents written, or nil when the
-    ///   pasteboard refused them.
-    private func write(_ request: Request) async -> Int? {
+    /// Replaces the general pasteboard's contents with the request's, if they
+    /// may still be replaced.
+    private func write(_ request: Request) async -> Write {
         let items = request.items.map(Self.pasteboardItem)
         if let head = items.first {
             Self.markSource(of: head, as: request.sourceBundleID)
             let concealedType = NSPasteboard.PasteboardType(PrivacyMarkers.concealedType)
             if request.isConcealed, !head.setData(Data(), forType: concealedType) {
                 SkrepkaLog.paste.error("Could not mark the pasteboard entry as concealed.")
-                return nil
+                return .refused
             }
         }
         return await watcher.makeOwnWrite {
             let pasteboard = NSPasteboard.general
+            guard request.mayWrite(pasteboard.changeCount) else { return (nil, .steppedAside) }
             // `NSPasteboardContentsCurrentHostOnly`: "the pasteboard contents
             // should not be available to other devices" (`NSPasteboard.h`).
             // Clears the pasteboard as `clearContents()` does. Either count is
@@ -133,9 +147,9 @@ struct PasteService {
                 : pasteboard.clearContents()
             guard pasteboard.writeObjects(items) else {
                 SkrepkaLog.paste.error("The pasteboard refused the entry.")
-                return (changeCount, nil)
+                return (changeCount, .refused)
             }
-            return (changeCount, changeCount)
+            return (changeCount, .written(changeCount: changeCount))
         }
     }
 

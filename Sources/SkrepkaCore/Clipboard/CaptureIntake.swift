@@ -33,8 +33,9 @@ package protocol CaptureSink: Sendable {
 /// - A refused copy ends a push still waiting for the clipboard.
 /// - Text and pictures are stored before ``take(_:from:into:)`` returns.
 /// - Copied files are read outside the caller's loop, one copy at a time with
-///   one more waiting. A newer file copy takes the waiting one's place, so a
-///   stalled disk holds up neither other copies nor memory.
+///   one more waiting. A newer file copy takes the waiting one's place, which
+///   is then stored without its files' contents, so a stalled disk holds up
+///   neither other copies nor memory.
 /// - A copy is offered to peers only after it is stored, and only while it is
 ///   still the newest.
 package actor CaptureIntake {
@@ -43,8 +44,7 @@ package actor CaptureIntake {
         case recorded(contentHash: String)
         case storeFailed
         case refused
-        /// A newer file copy took this one's place in the queue, or the intake
-        /// stopped.
+        /// The intake stopped first.
         case dropped
     }
 
@@ -60,7 +60,6 @@ package actor CaptureIntake {
     private var newest: ClipItem.ID?
     /// The last file copy in the queue: the one being read, or the one waiting.
     private var lastFile: (id: ClipItem.ID, task: Task<Outcome, Never>)?
-    private var waitingFile: Copy?
     private var isStopped = false
 
     package init() {}
@@ -102,24 +101,17 @@ package actor CaptureIntake {
     /// Drops the waiting file copy, and whatever the one being read finds.
     package func stop() {
         isStopped = true
-        waitingFile = nil
+        lastFile = nil
     }
 
     private func queue(_ copy: Copy) -> Task<Outcome, Never> {
-        let id = copy.item.id
-        let task: Task<Outcome, Never>
-        if let previous = lastFile?.task {
-            waitingFile = copy
-            task = Task {
-                _ = await previous.value
-                guard let next = waitingFile, next.item.id == id else { return .dropped }
-                waitingFile = nil
-                return await read(next)
-            }
-        } else {
-            task = Task { await read(copy) }
+        let previous = lastFile?.task
+        let task = Task {
+            _ = await previous?.value
+            let isDisplaced = previous != nil && lastFile?.id != copy.item.id
+            return isDisplaced ? await record(copy.item, of: copy) : await read(copy)
         }
-        lastFile = (id, task)
+        lastFile = (copy.item.id, task)
         return task
     }
 
