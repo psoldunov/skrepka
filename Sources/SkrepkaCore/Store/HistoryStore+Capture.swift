@@ -22,7 +22,17 @@
             let renderer = item.kind.isFileSystemEntry ? fileCaptureRenderer : thumbnailRenderer
             let details = await renderer.details(for: item)
             guard !Task.isCancelled else { return false }
+            return capture(item, details: details)
+        }
 
+        /// ``capture(_:)`` for a file copy whose files must not be opened. The
+        /// row is the one a copy of files gone since makes: a file's icon and
+        /// names, with no picture or size until a repeat copy reads them.
+        package func captureUnread(_ item: ClipItem) -> Bool {
+            capture(item, details: ClipDetails(kind: nil, preview: nil, stackIcons: nil, byteCount: nil))
+        }
+
+        private func capture(_ item: ClipItem, details: ClipDetails) -> Bool {
             do {
                 let existing = try recordMatching(contentHash: item.contentHash)
                 let held = existing.map(ClipRecordMapping.clip(from:))

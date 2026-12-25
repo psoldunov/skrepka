@@ -8,6 +8,9 @@ import SkrepkaSync
 struct DoctorFacts {
     /// What the session probe found, or nil before it has run.
     let session: SessionProbe.Report?
+    /// Whether a clipboard backend is running. One the probe chose may have
+    /// failed to start.
+    let isBackendRunning: Bool
     let isShellExtensionLive: Bool
     let storageError: (any Error)?
     /// Nil while sync is not wanted, when nothing about it is a problem.
@@ -29,10 +32,10 @@ struct DoctorFacts {
     }
 
     private var captureProblems: [DiagnosticsProblem] {
-        guard let session else { return [.clipboardNotWatched] }
         guard !isShellExtensionLive else { return [] }
-        if let problem = session.problem?.asDiagnosticsProblem { return [problem] }
-        return session.isXWaylandFallback ? [.waylandCopiesUnseen] : []
+        if let problem = session?.problem?.asDiagnosticsProblem { return [problem] }
+        guard isBackendRunning else { return [.clipboardNotWatched] }
+        return session?.isXWaylandFallback == true ? [.waylandCopiesUnseen] : []
     }
 
     private func syncProblems(_ state: SyncState) -> [DiagnosticsProblem] {

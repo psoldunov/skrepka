@@ -27,6 +27,7 @@ struct DoctorFactsTests {
 
     private static func problems(
         session: SessionProbe.Report? = session(),
+        isBackendRunning: Bool = true,
         isShellExtensionLive: Bool = false,
         storageError: (any Error)? = nil,
         sync: SyncState? = SyncFixtures.state(),
@@ -35,6 +36,7 @@ struct DoctorFactsTests {
     ) -> [DiagnosticsProblem] {
         DoctorFacts(
             session: session,
+            isBackendRunning: isBackendRunning,
             isShellExtensionLive: isShellExtensionLive,
             storageError: storageError,
             sync: sync,
@@ -63,7 +65,13 @@ struct DoctorFactsTests {
                 .clipboardNeedsShellExtension, .storageUnreadable(reason: "CancellationError()"),
                 .clockNotSet,
             ])
-        #expect(Self.problems(session: nil) == [.clipboardNotWatched])
+        #expect(Self.problems(session: nil, isBackendRunning: false) == [.clipboardNotWatched])
+    }
+
+    @Test("a backend that would not start is a problem, unless the Shell extension captures")
+    func backendDown() {
+        #expect(Self.problems(isBackendRunning: false) == [.clipboardNotWatched])
+        #expect(Self.problems(isBackendRunning: false, isShellExtensionLive: true).isEmpty)
     }
 
     @Test("reading through XWayland is a problem until the Shell extension covers for it")

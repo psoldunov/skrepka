@@ -33,6 +33,7 @@ extension Daemon {
         let (itemCount, storageError) = await countItems()
         let facts = DoctorFacts(
             session: sessionReport,
+            isBackendRunning: clipboard != nil,
             isShellExtensionLive: isShellExtensionLive(at: now),
             storageError: storageError,
             sync: isSyncWanted ? sync : nil,

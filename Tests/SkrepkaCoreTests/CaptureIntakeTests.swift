@@ -81,6 +81,7 @@ struct CaptureIntakeTests {
         for copy in [first, third] { _ = await copy.value }
 
         #expect(await sink.stored.map(\.text) == [files[1], files[0], files[2]].map(\.absoluteString))
+        #expect(await sink.unread == [files[1].absoluteString])
         #expect(
             await sink.stored.map { $0.payload.data(forType: FileBundle.storageType) != nil }
                 == [false, true, true])
@@ -174,6 +175,8 @@ private actor FakeCaptureSink: CaptureSink {
 
     private(set) var events: [Event] = []
     private(set) var stored: [ClipItem] = []
+    /// The copies stored without a look at their files.
+    private(set) var unread: [String] = []
     private(set) var fileLimit = 0
     let gate = CheckGate()
     private var held: String?
@@ -196,6 +199,11 @@ private actor FakeCaptureSink: CaptureSink {
         events.append(.stored(item.text))
         stored.append(item)
         return item
+    }
+
+    func recordUnread(_ item: ClipItem) async -> ClipItem? {
+        unread.append(item.text)
+        return await record(item)
     }
 
     func offer(_ item: ClipItem, ticket _: UUID) { events.append(.offered(item.text)) }

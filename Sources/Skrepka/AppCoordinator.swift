@@ -281,6 +281,10 @@ extension AppCoordinator: CaptureSink {
         await store.capture(item) ? item : nil
     }
 
+    func recordUnread(_ item: ClipItem) -> ClipItem? {
+        store.captureUnread(item) ? item : nil
+    }
+
     func offer(_ item: ClipItem, ticket: CopyTicket) async {
         guard let stored = store.livePushSummary(for: item) else { return }
         await ticket.offer { item.livePush(storedAs: stored, from: $0) }

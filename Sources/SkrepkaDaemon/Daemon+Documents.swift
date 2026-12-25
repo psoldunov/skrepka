@@ -28,9 +28,9 @@ extension Daemon {
         }
         let local = await localDeviceHex(ifAnyOf: listing)
         let fileLimit = settings.fileSync.maximumBytes
-        let clips = listing.map { Self.clipDocument($0, localDeviceHex: local, fileLimit: fileLimit) }
-        let limited = limit == 0 ? clips : Array(clips.prefix(Int(limit)))
-        return HistoryDocument(clips: limited, total: clips.count)
+        let shown = limit == 0 ? listing : Array(listing.prefix(Int(limit)))
+        let clips = shown.map { Self.clipDocument($0, localDeviceHex: local, fileLimit: fileLimit) }
+        return HistoryDocument(clips: clips, total: listing.count)
     }
 
     static func clipDocument(

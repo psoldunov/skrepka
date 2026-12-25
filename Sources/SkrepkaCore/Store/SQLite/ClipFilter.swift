@@ -40,6 +40,14 @@
                 condition: "content_hash IN (\(slots))", values: contentHashes.map { .value($0) })
         }
 
+        /// Every hash starting with `prefix`, as a range so the index on the
+        /// column answers it. No character sorts after U+10FFFF.
+        static func contentHashPrefix(_ prefix: String) -> ClipFilter {
+            ClipFilter(
+                condition: "content_hash >= ? AND content_hash < ?",
+                values: [.value(prefix), .value(prefix + "\u{10FFFF}")])
+        }
+
         /// What may be offered to a peer: never concealed, and created after
         /// `cursor` when there is one.
         ///

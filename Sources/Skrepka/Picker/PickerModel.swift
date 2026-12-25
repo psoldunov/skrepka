@@ -52,6 +52,9 @@ final class PickerModel {
     private let thumbnails: ThumbnailCache
     private let filesStatuses: SyncedFilesStatusCache
     private let transfers: TransferProgress
+    /// ``ClipSummary/lineCount`` of each row drawn so far. An entry's text never
+    /// changes, unless it lists files, and those rows show no line count.
+    @ObservationIgnored private var lineCounts: [UUID: Int] = [:]
 
     /// Sends a chosen entry back to the coordinator.
     var onChoose: ((ClipSummary, PasteStyle) -> Void)?
@@ -85,9 +88,17 @@ final class PickerModel {
     func row(for item: ClipSummary) -> PickerRow {
         PickerRow(
             item,
+            lineCount: item.kind.isFileSystemEntry ? nil : lineCount(of: item),
             filesStatus: filesStatuses.status(for: item),
             sourceApp: item.sourceBundleID.flatMap(AppNameCache.shared.displayName(forBundleID:))
         )
+    }
+
+    private func lineCount(of item: ClipSummary) -> Int {
+        if let known = lineCounts[item.id] { return known }
+        let count = item.lineCount
+        lineCounts[item.id] = count
+        return count
     }
 
     /// The pictures `visual` draws for a row, front first, decoded once and

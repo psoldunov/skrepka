@@ -94,16 +94,36 @@ struct DaemonStoreTests {
         #expect(Daemon.resolve(ClipSelector("zz"), in: listing) == nil)
     }
 
-    @Test("an ambiguous prefix is refused rather than guessed")
-    func refusesAnAmbiguousPrefix() async throws {
+    @Test("a hash or the start of one lists what it names, and an ambiguous one is not guessed at")
+    func listsByHashPrefix() async throws {
         let store = try await Self.store([("a", false), ("b", false)])
-        let listing = try await store.listing()
-        // Both hashes share the empty prefix. `identifier(forContentHashPrefix:)`
-        // throws rather than returning either.
-        #expect(listing.count == 2)
-        await #expect(throws: SQLiteHistoryStore.ListingError.self) {
-            _ = try await store.identifier(forContentHashPrefix: "")
+        let all = try await store.listing()
+        let entry = try #require(all.first)
+        for prefix in [entry.contentHash, String(entry.contentHash.prefix(8))] {
+            #expect(try await store.listing(hashPrefix: prefix) == [entry])
         }
+        #expect(try await store.listing(hashPrefix: entry.contentHash + "0").isEmpty)
+
+        let both = try await store.listing(hashPrefix: "")
+        #expect(both == all)
+        #expect(Daemon.resolve(.hash(""), in: both) == nil)
+    }
+
+    @Test("a file copy stored unread stays a plain file, even when it names a picture")
+    func unreadCopyIsNotOpened() async throws {
+        let (daemon, directory) = try ForeignFileWriteTests.daemon()
+        let file = directory.appending(path: "loop.gif")
+        try PictureFilePreviewTests.gif.write(to: file)
+        let payload = ClipPayload(representations: [
+            PasteboardType.fileURL: Data(file.absoluteString.utf8)
+        ])
+
+        let item = ClipItem(kind: .file, text: "loop.gif", payload: payload)
+        #expect(await daemon.recordUnread(item) == item)
+        let clip = try #require(await daemon.historyDocument(limit: 0).clips.first)
+        #expect(clip.kind == ClipKind.file.rawValue && !clip.hasPreview)
+
+        #expect(await daemon.record(item)?.kind == .imageFile)
     }
 
     @Test("a clip document reports canonical media types, not pasteboard identifiers")
