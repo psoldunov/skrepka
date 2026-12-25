@@ -8,7 +8,7 @@ import Foundation
 /// — and they are separate cases because the two sides mean opposite things
 /// about who is at fault. One is a peer that has no business asking; the other
 /// is this device about to become that peer.
-public enum SyncPolicyError: Error, Sendable, Hashable, CustomStringConvertible {
+enum SyncPolicyError: Error, Sendable, Hashable, CustomStringConvertible {
     /// The peer sent something other than the pairing handshake on a connection
     /// made under ``PinPolicy/pairing``.
     ///
@@ -33,7 +33,7 @@ public enum SyncPolicyError: Error, Sendable, Hashable, CustomStringConvertible 
     /// down a connection a human is looking at.
     case refusedToSendOutsidePairing(SyncMessageType)
 
-    public var description: String {
+    var description: String {
         switch self {
         case .peerSentOutsidePairing(let type):
             "the peer sent \(type) on a connection that may only pair"

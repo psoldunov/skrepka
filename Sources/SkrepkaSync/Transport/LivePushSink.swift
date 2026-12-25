@@ -16,4 +16,4 @@ import Foundation
 /// over ``SyncLimits/livePushInlineLimit`` — see ``LivePushPayload``. A sink
 /// that needs those bytes fetches them itself; this target will not spend a
 /// round trip on a peer's behalf.
-public typealias LivePushSink = @Sendable (SyncClipMeta, [RepresentationKey: Data]) async -> Void
+typealias LivePushSink = @Sendable (SyncClipMeta, [RepresentationKey: Data]) async -> Void

@@ -15,4 +15,4 @@ import Foundation
 /// The first argument is the device that sent the push, which is not
 /// necessarily ``SyncClipMeta/originDeviceID``: a device pushes what was just
 /// copied on it, and that can be content another device first recorded.
-public typealias PushFetchRequest = @Sendable (SyncDeviceID, SyncClipMeta) async -> Void
+typealias PushFetchRequest = @Sendable (SyncDeviceID, SyncClipMeta) async -> Void

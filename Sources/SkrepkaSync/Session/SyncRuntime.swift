@@ -10,28 +10,28 @@ import NIOCore
 ///
 /// `Sendable` and immutable, because it crosses from the main actor into every
 /// `PeerLink` actor and every responder task.
-public struct SyncRuntime: Sendable {
+struct SyncRuntime: Sendable {
     /// This device's certificate and key. The identity every connection
     /// presents and every peer pins.
-    public let certificate: DeviceCertificate
+    let certificate: DeviceCertificate
 
     /// The local identity as the protocol states it, plus the certificate that
     /// signs for it.
-    public let pairing: PairingSession
+    let pairing: PairingSession
 
     /// Where paired peers, their protocol high-water marks and their live-push
     /// choices live.
-    public let trust: any TrustStore
+    let trust: any TrustStore
 
     /// The history, as a sync connection is allowed to see it.
-    public let store: any HistoryStoring
+    let store: any HistoryStoring
 
     /// Shared by the listener and every link.
     ///
     /// One group per process rather than one per connection: a
     /// `MultiThreadedEventLoopGroup` owns real threads, and a laptop with three
     /// paired peers should not run four of them.
-    public let group: any EventLoopGroup
+    let group: any EventLoopGroup
 
     /// How large a copy of files may be and still sync its contents, read at
     /// the moment each offer, push and fetch needs it.
@@ -39,18 +39,17 @@ public struct SyncRuntime: Sendable {
     /// Built by whoever owns the setting and passed in, so the value survives
     /// the runtime being rebuilt. A default policy is the ceiling — what a
     /// headless peer and every test that predates the setting want.
-    public let fileSync: FileSyncPolicy
+    let fileSync: FileSyncPolicy
 
     /// Where fetches report their progress for a picker row to draw.
     ///
     /// Passed in for the same reason as ``fileSync``: whatever subscribes to it
     /// has to keep receiving across a sync restart.
-    public let transfers: TransferMonitor
+    let transfers: TransferMonitor
 
-    public var deviceID: SyncDeviceID { certificate.deviceID }
-    public var platform: PeerPlatform { pairing.localIdentity.platform }
+    var deviceID: SyncDeviceID { certificate.deviceID }
 
-    public init(
+    init(
         certificate: DeviceCertificate,
         pairing: PairingSession,
         trust: any TrustStore,

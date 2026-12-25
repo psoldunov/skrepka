@@ -2,7 +2,7 @@ import Foundation
 
 /// A peer that is speaking the protocol wrongly, as opposed to one that is
 /// speaking it and being refused.
-public enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertible {
+enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertible {
     /// The peer went away where an answer was required.
     case connectionClosed
 
@@ -26,7 +26,7 @@ public enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertibl
     /// chunks. Each chunk is inside the frame limit; their sum need not be.
     case payloadTooLarge(bytes: Int)
 
-    public var description: String {
+    var description: String {
         switch self {
         case .connectionClosed:
             "the peer closed the connection before answering"

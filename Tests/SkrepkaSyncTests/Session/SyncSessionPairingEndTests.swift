@@ -62,15 +62,45 @@ struct SyncSessionPairingEndTests {
         #expect(await alpha.discovery.published == nil)
     }
 
-    @Test("Turning an accepted offer down warns that the other device may list this one")
-    func warnsAfterRefusing() async throws {
+    @Test("Turning an accepted offer down on purpose raises no warning")
+    func quietAfterRefusing() async throws {
         let (alpha, beta) = try await twoDevices()
         try await beta.acceptPairing(from: alpha)
         let offer = Task { try await alpha.session.pair(beta.deviceID) }
         try await beta.session.answer(try await beta.whenAsked().id, accept: true)
         try await alpha.session.answer(try await offer.value.id, accept: false)
+        let state = await alpha.session.state
+        #expect(state.oneSided.isEmpty)
+        #expect(state.proposals.isEmpty)
+    }
+
+    @Test("An accepted offer nobody here answered warns until the device is forgotten")
+    func warnsAfterNoAnswer() async throws {
+        let network = FakeNetwork()
+        let alpha = try SessionDevice("alpha", on: network) { $0.answerLimit = .milliseconds(200) }
+        let beta = try SessionDevice("beta", on: network)
+        for device in [alpha, beta] { try await device.session.setEnabled(true) }
+        try await beta.acceptPairing(from: alpha)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        try await beta.session.answer(try await beta.whenAsked().id, accept: true)
+        _ = try await offer.value
+        try await alpha.when { $0.oneSided == [beta.deviceID] }
+
+        try await alpha.session.unpair(beta.deviceID)
+        #expect(await alpha.session.state.oneSided.isEmpty)
+    }
+
+    @Test("Turning sync off under an accepted offer warns until the two pair")
+    func warnsAfterOff() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await beta.acceptPairing(from: alpha)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        try await beta.session.answer(try await beta.whenAsked().id, accept: true)
+        _ = try await offer.value
+        try await alpha.session.setEnabled(false)
         #expect(await alpha.session.state.oneSided == [beta.deviceID])
 
+        try await alpha.session.setEnabled(true)
         try await alpha.pair(with: beta)
         #expect(await alpha.session.state.oneSided.isEmpty)
     }

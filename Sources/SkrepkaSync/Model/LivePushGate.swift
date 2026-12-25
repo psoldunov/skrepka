@@ -19,9 +19,9 @@ import Foundation
 ///
 /// **One value holding both memories, not a function over two.** The hand-over
 /// has to hear about a copy *before* the copy is judged, or a copy of
-/// something new is judged against a hand-over it has already ended — and
-/// that order was once written out by every caller. ``admitCopy(_:isConcealed:at:)``
-/// hears and judges in one call, so there is no order left to get wrong.
+/// something new is judged against a hand-over it has already ended, so
+/// ``admitDeferredCopy(_:ticket:isConcealed:at:)`` takes the ticket that only
+/// ``noteDeferredCopy(_:)`` hands out.
 ///
 /// The owner is the device's one ``SyncSession``, which is what makes "do not
 /// push this back" mean "to anybody".
@@ -29,7 +29,7 @@ import Foundation
 /// Whether a *particular peer* takes live pushes is a separate question with a
 /// separate answer — see ``LivePushSetting/isOn`` — because it is per pair and
 /// this is per clipping.
-public struct LivePushGate: Sendable {
+struct LivePushGate: Sendable {
     private var recentlyReceived = RecentHashes()
     private var handoff = ClipboardHandoff()
     /// A push that arrived without its bytes and may still be written once
@@ -38,7 +38,7 @@ public struct LivePushGate: Sendable {
     private var awaitingBytes: String?
     private var deferredCopy: UUID?
 
-    public init() {}
+    init() {}
 
     /// A peer's push is about to be written to this device's clipboard.
     ///
@@ -47,7 +47,7 @@ public struct LivePushGate: Sendable {
     /// it exists to lose.
     ///
     /// Supersedes a push still waiting for its bytes, unless it is that push.
-    public mutating func noteReceived(_ contentHash: String, at now: Date) {
+    mutating func noteReceived(_ contentHash: String, at now: Date) {
         recentlyReceived.remember(contentHash, at: now)
         handoff.received(contentHash)
         deferredCopy = nil
@@ -59,7 +59,7 @@ public struct LivePushGate: Sendable {
     ///
     /// Replaces any push already waiting: the newest one is the only one worth
     /// putting on the clipboard.
-    public mutating func noteAwaitingBytes(_ contentHash: String) {
+    mutating func noteAwaitingBytes(_ contentHash: String) {
         awaitingBytes = contentHash
         deferredCopy = nil
     }
@@ -74,33 +74,15 @@ public struct LivePushGate: Sendable {
     /// or another push written. Minutes-late bytes replacing what the user
     /// just copied is the failure this exists to prevent; the item is in
     /// history either way.
-    public mutating func claimFetched(_ contentHash: String, at now: Date) -> Bool {
+    mutating func claimFetched(_ contentHash: String, at now: Date) -> Bool {
         guard awaitingBytes == contentHash else { return false }
         awaitingBytes = nil
         noteReceived(contentHash, at: now)
         return true
     }
 
-    /// Something was copied on this device and recorded: whether it may be
-    /// offered to any peer at all.
-    ///
-    /// Call it for every recorded copy, whether or not any peer takes live
-    /// pushes right now — sync being off has no bearing on whether the user
-    /// has copied something new, and a copy the gate never heard of would
-    /// leave the last push handed over for good.
-    ///
-    /// - Parameter now: the instant the hash window is aged against.
-    public mutating func admitCopy(
-        _ contentHash: String,
-        isConcealed: Bool,
-        at now: Date
-    ) -> Bool {
-        noteUnrecordedCopy(contentHash)
-        return isOfferable(contentHash, isConcealed: isConcealed, at: now)
-    }
-
     /// Records a local copy whose preparation must finish before it can be offered.
-    public mutating func noteDeferredCopy(_ contentHash: String) -> UUID {
+    mutating func noteDeferredCopy(_ contentHash: String) -> UUID {
         noteUnrecordedCopy(contentHash)
         let ticket = UUID()
         deferredCopy = ticket
@@ -108,7 +90,7 @@ public struct LivePushGate: Sendable {
     }
 
     /// Offers a prepared copy if nothing has superseded its ticket.
-    public mutating func admitDeferredCopy(
+    mutating func admitDeferredCopy(
         _ contentHash: String,
         ticket: UUID,
         isConcealed: Bool,
@@ -131,7 +113,7 @@ public struct LivePushGate: Sendable {
     /// Nothing is offered, but it is still a copy, so it ends a hand-over the
     /// way a recorded one does. Pass the hash when there is one: the
     /// handed-over content coming back unrecorded is still the hand-over.
-    public mutating func noteUnrecordedCopy(_ contentHash: String? = nil) {
+    mutating func noteUnrecordedCopy(_ contentHash: String? = nil) {
         handoff.captured(contentHash)
         awaitingBytes = nil
         deferredCopy = nil

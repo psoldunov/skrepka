@@ -132,7 +132,7 @@ extension PeerDiscovery {
     /// same LAN. Five seconds is long enough for a sleeping peer's responder to
     /// wake and short enough that a peer which has left does not hold up a
     /// connection attempt.
-    public static var defaultResolutionTimeout: Duration { .seconds(5) }
+    static var defaultResolutionTimeout: Duration { .seconds(5) }
 
     public func resolve(_ peer: DiscoveredPeer) async throws -> ResolvedPeer {
         try await resolve(peer, timeout: Self.defaultResolutionTimeout)

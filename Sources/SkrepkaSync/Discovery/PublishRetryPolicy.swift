@@ -1,7 +1,7 @@
 import Foundation
 
 /// What to do about an advertisement that would not publish.
-public enum PublishRecovery: Sendable, Hashable {
+enum PublishRecovery: Sendable, Hashable {
     /// Schedule nothing. The browse reaching ``DiscoveryEvent/ready`` is the
     /// retry, and it arrives by itself the moment macOS grants access.
     case waitForAccess
@@ -33,7 +33,7 @@ public enum PublishRecovery: Sendable, Hashable {
 /// stable network with access already granted, so a publish that fails there and
 /// is not retried never happens again: the switch reads on, peers appear, and
 /// this Mac is never on the network.
-public enum PublishRetryPolicy: Sendable {
+enum PublishRetryPolicy: Sendable {
     /// How long to wait before each attempt after a failure.
     ///
     /// Short, few and fixed. What this recovers from is a transient refusal from
@@ -41,14 +41,14 @@ public enum PublishRetryPolicy: Sendable {
     /// its own — unlike ``PeerLink/retryDelays``, which climbs to a minute
     /// because it is waiting for a whole other machine to come back. Three
     /// attempts inside about twenty seconds, and then a sentence for the user.
-    public static let delays: [Duration] = [.seconds(1), .seconds(5), .seconds(15)]
+    static let delays: [Duration] = [.seconds(1), .seconds(5), .seconds(15)]
 
     /// What should happen after a publish failed, given how many times it has
     /// already been retried.
     ///
     /// - Parameter attempts: retries already made for this failure, so 0 the
     ///   first time. Reset by a publish that succeeds.
-    public static func recovery(from error: any Error, afterAttempts attempts: Int) -> PublishRecovery {
+    static func recovery(from error: any Error, afterAttempts attempts: Int) -> PublishRecovery {
         if let error = error as? DiscoveryError, error == .localNetworkDenied {
             return .waitForAccess
         }

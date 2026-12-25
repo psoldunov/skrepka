@@ -12,16 +12,18 @@ struct SyncSettingsView: View {
         @Bindable var sync = coordinator.sync
 
         ForEach(sync.notices, id: \.self) { notice in
-            // The button appears for exactly one failure, because it is the only
-            // one System Settings can do anything about. Offering it for a Mac
-            // whose Wi-Fi is off sends the user to a switch that is already on.
-            let isDenied = notice == SyncFailureText.localNetworkDenied
-            SettingsNotice(
-                tone: .warning,
-                message: notice,
-                actionTitle: isDenied ? "Open Settings" : nil,
-                action: isDenied ? { SystemSettingsLink.open(SystemSettingsLink.localNetwork) } : nil
-            )
+            switch notice.remedy {
+            case .allowLocalNetwork:
+                SettingsNotice(tone: .warning, message: notice.message, actionTitle: "Open Settings") {
+                    SystemSettingsLink.open(SystemSettingsLink.localNetwork)
+                }
+            case .dismiss(let deviceID):
+                SettingsNotice(tone: .warning, message: notice.message, actionTitle: "Dismiss") {
+                    sync.unpair(deviceID)
+                }
+            case nil:
+                SettingsNotice(tone: .warning, message: notice.message)
+            }
         }
 
         SettingsCard(

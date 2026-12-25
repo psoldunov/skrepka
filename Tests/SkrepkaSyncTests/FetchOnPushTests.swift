@@ -132,7 +132,7 @@ struct FetchOnPushTests {
             peerDeviceID: harness.serverIdentity.deviceID,
             runtime: FileCapabilityTests.runtime(harness: harness, store: FakeHistoryStore()),
             resolve: { try Self.resolved(harness: harness, port: server.port) },
-            report: { _, event in await events.record(event) },
+            onEvent: { event in await events.record(event) },
             onPushFetched: delivered.record
         )
         await link.start()
@@ -238,13 +238,13 @@ actor PushRequests {
 
 /// What a link reported about itself.
 actor LinkEvents {
-    private var events: [PeerLinkEvent] = []
+    private var events: [LinkEvent] = []
 
-    nonisolated func record(_ event: PeerLinkEvent) async {
+    nonisolated func record(_ event: LinkEvent) async {
         await append(event)
     }
 
-    private func append(_ event: PeerLinkEvent) { events.append(event) }
+    private func append(_ event: LinkEvent) { events.append(event) }
 
     func hasSynced() -> Bool {
         events.contains {

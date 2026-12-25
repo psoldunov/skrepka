@@ -190,3 +190,11 @@ struct LivePushPolicyTests {
         now.addingTimeInterval(RecentHashes.defaultLifetime + 1)
     }
 }
+
+extension LivePushGate {
+    /// Notes a copy and asks for it at once, as one with nothing to prepare.
+    mutating func admitCopy(_ contentHash: String, isConcealed: Bool, at now: Date) -> Bool {
+        let ticket = noteDeferredCopy(contentHash)
+        return admitDeferredCopy(contentHash, ticket: ticket, isConcealed: isConcealed, at: now)
+    }
+}

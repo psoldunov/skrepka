@@ -45,7 +45,7 @@ public enum UniversalClipboardRelay {
     ///
     /// Something has to follow the folder: the folder itself is not a staged
     /// file.
-    public static func isStaged(_ url: URL) -> Bool {
+    static func isStaged(_ url: URL) -> Bool {
         guard url.isFileURL else { return false }
         let components = url.pathComponents
         let width = stagingFolder.count

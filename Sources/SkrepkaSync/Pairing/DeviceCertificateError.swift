@@ -6,7 +6,7 @@ import Foundation
 /// something is wrong with what this device has stored, not with what a peer
 /// sent. That distinction matters at the call site, because the answer to one
 /// is "re-pair" and the answer to the other is "hang up".
-public enum DeviceCertificateError: Error, Sendable, Hashable, CustomStringConvertible {
+enum DeviceCertificateError: Error, Sendable, Hashable, CustomStringConvertible {
     /// The bytes are not a DER-encoded X.509 certificate.
     case unreadableCertificate(reason: String)
 
@@ -18,7 +18,7 @@ public enum DeviceCertificateError: Error, Sendable, Hashable, CustomStringConve
     /// refused here where the message can say why.
     case keyDoesNotMatchCertificate
 
-    public var description: String {
+    var description: String {
         switch self {
         case .unreadableCertificate(let reason):
             "device certificate could not be decoded: \(reason)"

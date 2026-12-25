@@ -99,7 +99,7 @@ extension PairedDeviceStoring {
     ///
     /// ``PairedPeer/pairedAt`` is preserved, so a peer that reconnects does not
     /// have its pairing date rewritten to today.
-    public func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
+    func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
         guard let held = try await pairedPeer(identity.deviceID) else { return }
         guard held.deviceName != identity.deviceName || held.platform != identity.platform
         else { return }
@@ -111,13 +111,5 @@ extension PairedDeviceStoring {
                 pairedAt: held.pairedAt
             )
         )
-    }
-
-    /// The set a ``PinPolicy/pinned(_:)`` is built from.
-    ///
-    /// Read once before a connection is made, because the TLS verification
-    /// callback runs on an event loop and cannot await a store.
-    public func pinnedDeviceIDs() async throws -> Set<SyncDeviceID> {
-        Set(try await pairedPeers().map(\.deviceID))
     }
 }

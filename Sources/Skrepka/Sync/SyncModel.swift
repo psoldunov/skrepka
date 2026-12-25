@@ -89,9 +89,10 @@ final class SyncModel {
 
     /// What the Sync pane warns about: the last failure, then every problem
     /// that still stands.
-    var notices: [String] {
-        let standing = (state?.problems ?? []).map(SyncFailureText.describe)
-        return ([failure].compactMap(\.self) + standing).reduce(into: []) { notices, notice in
+    var notices: [SyncNotice] {
+        let failed = [failure].compactMap(\.self).map { SyncNotice(message: $0, remedy: nil) }
+        let standing = (state?.problems ?? []).map(SyncNotice.init)
+        return (failed + standing).reduce(into: []) { notices, notice in
             if !notices.contains(notice) { notices.append(notice) }
         }
     }
@@ -179,6 +180,7 @@ final class SyncModel {
         }
     }
 
+    /// Forgets a device, or the warning that it may still list this Mac.
     func unpair(_ deviceID: SyncDeviceID) {
         attempt(SyncFailureText.couldNotForget) { [session] in
             try await session.unpair(deviceID)

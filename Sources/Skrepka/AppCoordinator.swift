@@ -277,6 +277,7 @@ extension AppCoordinator: CaptureSink {
     }
 
     func offer(_ item: ClipItem, ticket: CopyTicket) async {
-        await ticket.offer { [store] device in await store.livePushOffer(of: item, from: device) }
+        guard let stored = store.livePushSummary(for: item) else { return }
+        await ticket.offer { item.livePush(storedAs: stored, from: $0) }
     }
 }

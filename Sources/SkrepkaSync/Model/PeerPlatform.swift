@@ -38,7 +38,7 @@ public enum PeerPlatform: String, Sendable, Hashable, Codable, CaseIterable {
     /// Answers from ``LivePushDefault/between(local:remote:)``, which carries
     /// the same rule plus the reason a settings row has to state. Two spellings
     /// of one rule is one rule and one bug.
-    public static func livePushDefaultsOn(local: PeerPlatform, remote: PeerPlatform) -> Bool {
+    static func livePushDefaultsOn(local: PeerPlatform, remote: PeerPlatform) -> Bool {
         LivePushDefault.between(local: local, remote: remote).isOn
     }
 }

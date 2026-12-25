@@ -7,19 +7,14 @@ import Foundation
 /// function of its arguments. That is deliberate: the anti-downgrade rules are
 /// the part of this phase most worth testing and least worth testing through a
 /// socket.
-public struct PairingSession: Sendable {
-    public let localIdentity: PeerIdentity
-    public let localCertificate: DeviceCertificate
-
-    public init(localIdentity: PeerIdentity, localCertificate: DeviceCertificate) {
-        self.localIdentity = localIdentity
-        self.localCertificate = localCertificate
-    }
+struct PairingSession: Sendable {
+    let localIdentity: PeerIdentity
+    let localCertificate: DeviceCertificate
 
     // MARK: - First contact
 
     /// The `pairRequest` this device sends.
-    public func pairRequest(at pairedAt: Date) -> SyncMessage {
+    func pairRequest(at pairedAt: Date) -> SyncMessage {
         .pairRequest(
             PairRequest(
                 deviceID: localCertificate.deviceID,
@@ -52,7 +47,7 @@ public struct PairingSession: Sendable {
     /// Does not decide whether to pair — that is the user's, and it happens
     /// after the string is on screen. This produces the record that would be
     /// saved and the string that has to match first.
-    public func proposal(
+    func proposal(
         for message: SyncMessage,
         presentedCertificateDER: Data,
         now: Date
@@ -107,7 +102,7 @@ public struct PairingSession: Sendable {
     }
 
     /// The answer to a `pairRequest`, once the user has said yes or no.
-    public func pairConfirm(_ proposal: PairingProposal, accepted: Bool) -> SyncMessage {
+    func pairConfirm(_ proposal: PairingProposal, accepted: Bool) -> SyncMessage {
         .pairConfirm(
             deviceID: localCertificate.deviceID,
             accepted: accepted,
@@ -127,7 +122,7 @@ public struct PairingSession: Sendable {
     ///
     /// Only `deviceID` and `protocolVersion` are compared. A display name that
     /// changed between the two is a user renaming their laptop, not an attack.
-    public static func verifyInTunnelIdentity(before: PeerIdentity, after: PeerIdentity) throws {
+    static func verifyInTunnelIdentity(before: PeerIdentity, after: PeerIdentity) throws {
         guard before.deviceID == after.deviceID else {
             throw PairingError.identityChangedInsideTunnel(before: before.deviceID, after: after.deviceID)
         }
@@ -144,7 +139,7 @@ public struct PairingSession: Sendable {
     ///
     /// `remembered` being nil is first contact, which is never a downgrade —
     /// there is nothing to be lower than.
-    public static func verifyNoDowngrade(offered: ProtocolVersion, remembered: ProtocolVersion?) throws {
+    static func verifyNoDowngrade(offered: ProtocolVersion, remembered: ProtocolVersion?) throws {
         guard let remembered, offered < remembered else { return }
         throw PairingError.protocolDowngrade(offered: offered, remembered: remembered)
     }

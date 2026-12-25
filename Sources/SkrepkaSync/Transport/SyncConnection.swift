@@ -9,12 +9,12 @@ import NIOCore
 /// is not a protocol. Serialising reads here is what makes
 /// ``SyncPeer/request(_:awaiting:)`` correct without a correlation identifier
 /// on every message.
-public actor SyncConnection {
+actor SyncConnection {
     /// The device on the far end, as proved by the certificate it presented —
     /// not as claimed in any message.
-    public nonisolated let peerDeviceID: SyncDeviceID
+    nonisolated let peerDeviceID: SyncDeviceID
     /// The exact bytes that hash to ``peerDeviceID``.
-    public nonisolated let peerCertificateDER: Data
+    nonisolated let peerCertificateDER: Data
 
     /// The policy this connection's certificate was accepted under, kept for the
     /// life of the connection.
@@ -24,7 +24,7 @@ public actor SyncConnection {
     /// transport instead of a promise in a doc comment. A connection that
     /// accepted an unconfirmed certificate cannot be talked into serving an
     /// index by any caller, however wired.
-    public nonisolated let policy: PinPolicy
+    nonisolated let policy: PinPolicy
 
     private let channel: any Channel
     private let frames: Mailbox<Frame>
@@ -69,7 +69,7 @@ public actor SyncConnection {
     /// ``SyncTransportError/inboundQueueOverflow(capacity:)`` is recorded, so
     /// this method drains what was already queued and then throws it in place of
     /// the nil that would otherwise read as an ordinary hang-up.
-    public func receive() async throws -> SyncMessage? {
+    func receive() async throws -> SyncMessage? {
         if let refusal = diagnostics.pairingRefusal { throw refusal }
         if policy == .pairing, let failure = diagnostics.failure { throw failure }
         while let frame = await frames.next() {
@@ -98,7 +98,7 @@ public actor SyncConnection {
     /// The refusal is here rather than in ``SyncInitiator`` so that it holds for
     /// every writer this connection will ever have. A rule enforced only where
     /// today's caller happens to sit is a rule tomorrow's caller does not have.
-    public func send(_ message: SyncMessage) async throws {
+    func send(_ message: SyncMessage) async throws {
         guard policy.permits(message.type) else {
             throw SyncPolicyError.refusedToSendOutsidePairing(message.type)
         }
@@ -122,7 +122,7 @@ public actor SyncConnection {
         try await channel.writeAndFlush(buffer).get()
     }
 
-    public func close() async {
+    func close() async {
         // An already-closed channel throws `ChannelError.alreadyClosed`, which
         // is the outcome this method was asked for.
         try? await channel.close().get()
@@ -136,7 +136,7 @@ public actor SyncConnection {
 
     /// What this connection tolerated rather than failed on: frame types it did
     /// not recognise, and bodies it could not decode.
-    public func diagnosticsSnapshot() -> SyncConnectionDiagnostics.Snapshot {
+    func diagnosticsSnapshot() -> SyncConnectionDiagnostics.Snapshot {
         diagnostics.snapshot()
     }
 }
@@ -147,12 +147,12 @@ public actor SyncConnection {
 /// cannot await the actor. Exposed rather than logged because `SkrepkaSync`
 /// builds on Linux and has no logger of its own; the app target reads these and
 /// logs them through whichever facility its platform has.
-public final class SyncConnectionDiagnostics: Sendable {
-    public struct Snapshot: Sendable, Hashable {
+final class SyncConnectionDiagnostics: Sendable {
+    struct Snapshot: Sendable, Hashable {
         /// Type bytes this build does not know, in arrival order.
-        public let unknownFrameTypes: [UInt8]
+        let unknownFrameTypes: [UInt8]
         /// Why each undecodable body was rejected, in arrival order.
-        public let malformedBodies: [String]
+        let malformedBodies: [String]
         /// Messages the peer sent that ``SyncConnection/policy`` does not carry,
         /// in arrival order.
         ///
@@ -162,7 +162,7 @@ public final class SyncConnectionDiagnostics: Sendable {
         ///
         /// At most one, since the first ends the connection — a list rather than
         /// an optional so it reads like the two counters above it.
-        public let refusedOutsidePairing: [SyncMessageType]
+        let refusedOutsidePairing: [SyncMessageType]
     }
 
     private struct State: Sendable {
@@ -174,7 +174,7 @@ public final class SyncConnectionDiagnostics: Sendable {
 
     private let state = NIOLockedValueBox(State())
 
-    public init() {}
+    init() {}
 
     /// The error that ended the stream, if one did.
     var failure: (any Error)? { state.withLockedValue { $0.failure } }
@@ -219,7 +219,7 @@ public final class SyncConnectionDiagnostics: Sendable {
         }
     }
 
-    public func snapshot() -> Snapshot {
+    func snapshot() -> Snapshot {
         state.withLockedValue {
             Snapshot(
                 unknownFrameTypes: $0.unknownFrameTypes,

@@ -14,8 +14,8 @@ import NIOSSL
 /// Cancelling the calling task closes the connection, so a peer that completes
 /// the TCP connect and never the handshake holds nothing here past the caller's
 /// own deadline.
-public enum SyncClient {
-    public static func connect(
+enum SyncClient {
+    static func connect(
         host: String,
         port: Int,
         identity: DeviceCertificate,

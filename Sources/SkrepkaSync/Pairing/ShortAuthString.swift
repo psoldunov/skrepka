@@ -31,7 +31,7 @@ import Foundation
 /// [OQ-15](../../../docs/linux-sync/open-questions.md) for the structural fix —
 /// commit-then-reveal — and why it is a change to make before this ships rather
 /// than after.
-public enum ShortAuthString {
+enum ShortAuthString {
     /// How many hex characters the user compares.
     ///
     /// Sixteen, so 64 bits, rendered `A3F2-91BC-D4E7-0182`.
@@ -64,10 +64,10 @@ public enum ShortAuthString {
     /// What is *not* true, and was written here before, is that the window keeps
     /// an attacker to a single attempt. It bounds how long a search may run; it
     /// does not make the search a guess.
-    public static let hexDigitCount = 16
+    static let hexDigitCount = 16
 
     /// Characters per rendered group.
-    public static let groupSize = 4
+    static let groupSize = 4
 
     /// How long the grouped string is, separators included.
     ///
@@ -76,7 +76,7 @@ public enum ShortAuthString {
     /// hold exactly this many characters, and the suites that check a proposal
     /// carries a code assert against it rather than spelling a number that a
     /// change to ``hexDigitCount`` would leave stale in four files.
-    public static var renderedLength: Int {
+    static var renderedLength: Int {
         hexDigitCount + (hexDigitCount - 1) / groupSize
     }
 
@@ -88,7 +88,7 @@ public enum ShortAuthString {
     ///   - pairedAt: the instant carried in the `pairRequest`, at millisecond
     ///     precision so both ends hash the same integer whatever their
     ///     `Date` resolution.
-    public static func derive(publicKeys: [Data], pairedAt: Date) -> String {
+    static func derive(publicKeys: [Data], pairedAt: Date) -> String {
         var hasher = SHA256()
         for key in publicKeys.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
             hasher.update(data: key)

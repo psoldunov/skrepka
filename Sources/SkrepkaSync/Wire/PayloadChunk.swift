@@ -7,28 +7,14 @@ import Foundation
 /// — a receiver checks that the offset continues where the last slice stopped
 /// before appending — and keeping them in one value is what stops the two being
 /// separated at a call site.
-public struct PayloadChunk: Sendable, Hashable {
+struct PayloadChunk: Sendable, Hashable {
     /// The content these bytes belong to, not the row that holds it.
-    public let contentHash: String
-    public let key: RepresentationKey
+    let contentHash: String
+    let key: RepresentationKey
     /// Where ``bytes`` starts within the representation.
-    public let offset: Int64
-    public let bytes: Data
+    let offset: Int64
+    let bytes: Data
     /// False while further slices follow, so a receiver never has to know the
     /// total length in advance.
-    public let isFinal: Bool
-
-    public init(
-        contentHash: String,
-        key: RepresentationKey,
-        offset: Int64,
-        bytes: Data,
-        isFinal: Bool
-    ) {
-        self.contentHash = contentHash
-        self.key = key
-        self.offset = offset
-        self.bytes = bytes
-        self.isFinal = isFinal
-    }
+    let isFinal: Bool
 }

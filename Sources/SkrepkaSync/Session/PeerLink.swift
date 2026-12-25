@@ -15,7 +15,7 @@ import Foundation
 /// push and the sync loop both touch. Per the repo's conventions, declarations
 /// inside an actor are exempt from the app target's default main-actor
 /// isolation, so none of this runs on the main thread.
-public actor PeerLink {
+actor PeerLink {
     /// How often a connected link re-exchanges indexes.
     ///
     /// Comfortably inside `SyncChannelWiring.pinnedReadTimeout` (120 s), which
@@ -25,7 +25,7 @@ public actor PeerLink {
     /// It is also how long a pin or a delete takes to reach the peer in the
     /// worst case. Live push covers the copy-and-paste path, which is the one a
     /// user is watching; everything else is allowed half a minute.
-    public static let resyncInterval: Duration = .seconds(30)
+    static let resyncInterval: Duration = .seconds(30)
 
     /// How often a waiting link looks at whether it has been asked to sync now.
     ///
@@ -44,7 +44,7 @@ public actor PeerLink {
     /// genuinely gone all look the same from here, so the delay grows and then
     /// stops growing: a machine that comes back after an hour should be picked
     /// up within a minute, not within an hour.
-    public static let retryDelays: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(60)]
+    static let retryDelays: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(60)]
 
     /// Bytes one sync round will spend fetching payloads before returning to
     /// the loop.
@@ -54,7 +54,7 @@ public actor PeerLink {
     /// the same index, and what is still missing bytes is still missing them, so
     /// the fetch resumes where the budget ran out. One maximum-sized item is the
     /// unit, because that is the largest single fetch that cannot be split.
-    public static let payloadBudgetPerSync = SyncLimits.maximumPayloadBytes
+    static let payloadBudgetPerSync = SyncLimits.maximumPayloadBytes
 
     /// How long a push handed to ``fetchPushed(_:)`` stays worth delivering.
     ///
@@ -64,9 +64,9 @@ public actor PeerLink {
     /// the user has there with something they copied on another machine long
     /// ago. Past this the item is still fetched and stored like any other; it
     /// is only no longer handed to ``onPushFetched``.
-    public static let pushFetchWindow: Duration = .seconds(60)
+    static let pushFetchWindow: Duration = .seconds(60)
 
-    public let peerDeviceID: SyncDeviceID
+    let peerDeviceID: SyncDeviceID
 
     private let runtime: SyncRuntime
     /// Resolved fresh on every attempt rather than once: a peer's address
@@ -117,12 +117,12 @@ public actor PeerLink {
     /// does nothing, so a discovery event that re-announces a peer costs
     /// nothing — and nor does calling it after ``stop()``, which is final: a
     /// start that loses the race to a tear-down must not dial again.
-    public func start() {
+    func start() {
         guard task == nil, !isStopped else { return }
         task = Task { [weak self] in await self?.run() }
     }
 
-    public func stop() async {
+    func stop() async {
         isStopped = true
         task?.cancel()
         task = nil
@@ -139,7 +139,7 @@ public actor PeerLink {
     ///
     /// Does nothing to a link that is not connected: there is nothing to hurry,
     /// and the reconnect loop is already trying.
-    public func resync() {
+    func resync() {
         isResyncRequested = true
     }
 
@@ -157,7 +157,7 @@ public actor PeerLink {
     /// the next message the peer's responder reads. Waiting for a full index
     /// exchange to finish before pushing is exactly the delay design §11 asks to
     /// avoid.
-    public func push(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async {
+    func push(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async {
         guard let initiator else { return }
         do {
             try await initiator.push(meta, payloads: payloads)
@@ -181,7 +181,7 @@ public actor PeerLink {
     ///
     /// A second call replaces the first: only the newest push is worth putting
     /// on a clipboard. The older one is still fetched, in its turn.
-    public func fetchPushed(_ meta: SyncClipMeta) {
+    func fetchPushed(_ meta: SyncClipMeta) {
         pendingPush = PendingPush(
             contentHash: meta.contentHash,
             deadline: ContinuousClock.now.advanced(by: Self.pushFetchWindow)

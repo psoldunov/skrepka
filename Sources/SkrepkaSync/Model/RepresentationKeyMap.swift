@@ -91,7 +91,7 @@ public enum RepresentationKeyMap {
     /// caller that cannot tell "no mapping exists" from "I spelled the UTI
     /// wrong" will paper over the first case, and RTFD is exactly the case
     /// where papering over it loses the user's attachments.
-    public static let unmappableUTIs: [String: String] = [
+    static let unmappableUTIs: [String: String] = [
         "com.apple.flat-rtfd": """
         Total. RTFD is an Apple bundle — RTF plus embedded attachments. It must be flattened \
         to HTML plus PNG before it crosses, which is a transformation and not a mapping.

@@ -180,14 +180,20 @@ extension SyncSession {
     ///
     /// Accepting returns when the pairing is saved and, for an incoming one,
     /// the other device has been told. Refusing an outgoing proposal is allowed
-    /// before the other user has decided, and hangs up on them.
+    /// before the other user has decided, and hangs up on them. It raises no
+    /// ``SyncProblem/oneSidedPairing(_:name:)``, unlike an offer nobody here
+    /// answered: whoever refuses knows this device is not paired.
     ///
     /// - Throws: ``SyncSessionError/proposalGone``,
     ///   ``SyncSessionError/peerHasNotAnswered``, or
     ///   ``SyncSessionError/notRecorded(_:)`` with neither device paired here.
     public func answer(_ id: SyncProposal.ID, accept: Bool) async throws {
         guard let entry = desk[id] else { throw SyncSessionError.proposalGone }
-        guard accept else { return lapse(id) }
+        guard accept else {
+            _ = desk.take(id)
+            refuse(entry)
+            return announce()
+        }
         guard let peer = entry.record else { throw SyncSessionError.peerHasNotAnswered }
         _ = desk.take(id)
         announce()
@@ -219,10 +225,12 @@ extension SyncSession {
         }
     }
 
-    /// Refuses a proposal, if it is still waiting.
+    /// Refuses a proposal this device's user never answered, if it is still
+    /// waiting.
     private func lapse(_ id: SyncProposal.ID) {
         guard let entry = desk.take(id) else { return }
         refuse(entry)
+        noteOneSided(entry)
         announce()
     }
 
@@ -234,7 +242,6 @@ extension SyncSession {
             reply.resume(returning: false)
         case .outgoing(let dial):
             dial.cancel()
-            noteOneSided(entry)
         }
     }
 
@@ -246,7 +253,9 @@ extension SyncSession {
         return answering
     }
 
-    private func noteOneSided(_ entry: PairingDesk.Entry) {
+    /// Keeps a warning about an outgoing pairing that ended without this
+    /// device's user deciding so, if the other device may have saved it.
+    func noteOneSided(_ entry: PairingDesk.Entry) {
         guard entry.mayBeOneSided, paired[entry.deviceID] == nil else { return }
         oneSided[entry.deviceID] = entry.shown?.name
     }
