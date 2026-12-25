@@ -49,8 +49,6 @@ public actor ProbeStore: HistoryStoring {
     }
 
     private let url: URL
-    private(set) var maximumItems: Int?
-    private(set) var maximumAge: TimeInterval?
 
     /// Internal rather than private: Swift scopes `private` to the file, and
     /// the writes are in `ProbeStore+Rules.swift`.
@@ -85,17 +83,6 @@ public actor ProbeStore: HistoryStoring {
             return
         }
         contents = try JSONDecoder().decode(Contents.self, from: try Data(contentsOf: url))
-    }
-
-    /// Applies this probe's retention limits without sending deletions to peers.
-    /// - Parameters:
-    ///   - maximumItems: The unpinned count limit, or nil.
-    ///   - maximumAge: The unpinned age limit in seconds, or nil.
-    func setRetention(maximumItems: Int?, maximumAge: TimeInterval?) throws {
-        self.maximumItems = maximumItems
-        self.maximumAge = maximumAge
-        perform(retentionPlan([], now: Date()))
-        try save()
     }
 
     // MARK: - HistoryStoring
@@ -141,7 +128,11 @@ public actor ProbeStore: HistoryStoring {
         return entry.payloads[key.canonical]
     }
 
-    /// Stores visible peer content and fills missing representations, returning whether the offer was accepted.
+    /// Stores visible peer content and fills missing representations.
+    /// - Parameters:
+    ///   - meta: The offered row.
+    ///   - payloads: The payload bytes supplied with the offer.
+    /// - Returns: Whether the offer was accepted.
     @discardableResult
     public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
         let entry = contents.items[meta.contentHash]
@@ -153,19 +144,22 @@ public actor ProbeStore: HistoryStoring {
             for: meta,
             payloads: Self.canonical(payloads).merging(entry?.payloads ?? [:]) { _, held in held }
         )
-        if entry == nil { perform(retentionPlan([], now: Date())) }
         try save()
         return true
     }
 
     /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
-    /// Returns the pre-merge index and the actions for payload fetch planning.
+    /// - Parameters:
+    ///   - items: The peer's offered rows.
+    ///   - tombstones: The peer's deletions.
+    ///   - receivedAt: The merge clock.
+    /// - Returns: The pre-merge index and actions for payload fetch planning.
     @discardableResult
     public func mergeRemote(
         items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
     ) throws -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
         let localItems = syncIndex(since: nil)
-        let raw = MergeEngine.plan(
+        let plan = MergeEngine.plan(
             MergeInput(
                 localItems: localItems,
                 localTombstones: self.tombstones(since: nil),
@@ -174,22 +168,25 @@ public actor ProbeStore: HistoryStoring {
                 now: receivedAt
             )
         )
-        let plan = retentionPlan(raw, now: receivedAt)
         perform(plan)
         try save()
         return (localItems, plan)
     }
 
-    /// Applies a plan under local retention.
+    /// Applies a peer history plan.
     /// - Parameter actions: The proposed writes.
     public func applyRemote(_ actions: [MergeAction]) throws {
-        perform(retentionPlan(actions, now: Date()))
+        perform(actions)
         try save()
     }
 
     // MARK: - Local edits, for the runbook
 
     /// Records something copied on this peer.
+    /// - Parameters:
+    ///   - meta: The copied row.
+    ///   - payloads: Its locally captured bytes.
+    /// - Returns: Whether a new row was inserted.
     @discardableResult
     public func add(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
         let entry = contents.items[meta.contentHash]
@@ -205,7 +202,6 @@ public actor ProbeStore: HistoryStoring {
             for: meta,
             payloads: (entry?.payloads ?? [:]).merging(Self.canonical(payloads)) { _, copied in copied }
         )
-        perform(retentionPlan([], now: Date()))
         try save()
         return entry == nil
     }

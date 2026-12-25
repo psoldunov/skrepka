@@ -22,7 +22,12 @@ extension HistoryRules {
         let projected = projectedClips(actions, clips: clips, tombstones: tombstones, now: now)
         let removed = idsToEvict(
             from: projected.sorted { $0.key < $1.key }.map {
-                (id: $0.key, createdAt: $0.value.createdAt, isPinned: $0.value.isPinned)
+                RetentionEntry(
+                    id: $0.key,
+                    createdAt: $0.value.createdAt,
+                    isPinned: $0.value.isPinned,
+                    pinnedAt: $0.value.pinnedAt
+                )
             },
             maximumItems: maximumItems,
             maximumAge: maximumAge,
@@ -40,22 +45,25 @@ extension HistoryRules {
     }
 
     /// Selects unpinned rows beyond the local age or count limit.
+    /// Retention counts from the later of the last copy and pin change, so a recent unpin can reach peers.
     /// - Parameters:
-    ///   - entries: Row identities, copy times and pin states.
+    ///   - entries: Row identities, copy times, pin states and last pin-change times.
     ///   - maximumItems: The unpinned count limit, or nil.
     ///   - maximumAge: The unpinned age limit in seconds, or nil.
     ///   - now: The retention clock.
     /// - Returns: Identities to remove locally, without tombstones.
     public static func idsToEvict<ID: Hashable>(
-        from entries: [(id: ID, createdAt: Date, isPinned: Bool)],
+        from entries: [RetentionEntry<ID>],
         maximumItems: Int?,
         maximumAge: TimeInterval?,
         now: Date
     ) -> Set<ID> {
-        let unpinned = entries.filter { !$0.isPinned }.sorted { $0.createdAt > $1.createdAt }
+        let unpinned = entries.filter { !$0.isPinned }.map {
+            (id: $0.id, retainedAt: max($0.createdAt, $0.pinnedAt ?? $0.createdAt))
+        }.sorted { $0.retainedAt > $1.retainedAt }
         let old =
             maximumAge.map { age in
-                unpinned.filter { $0.createdAt < now.addingTimeInterval(-age) }.map(\.id)
+                unpinned.filter { $0.retainedAt < now.addingTimeInterval(-age) }.map(\.id)
             } ?? []
         let overflow = maximumItems.map { unpinned.dropFirst(max(0, $0)).map(\.id) } ?? []
         return Set(old + overflow)
