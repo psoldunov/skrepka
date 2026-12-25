@@ -1,3 +1,4 @@
+import NIOSSL
 import SkrepkaRules
 
 extension PeerActivity {
@@ -19,6 +20,7 @@ extension LinkFailure {
             case let error as PairingError: Self(error)
             case DiscoveryError.localNetworkDenied: .localNetworkDenied
             case is DiscoveryError: .notFound
+            case is NIOSSLError: .insecure
             default: DialFailure(error).map(Self.init) ?? .other
             }
     }

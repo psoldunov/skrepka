@@ -15,7 +15,7 @@ public enum LinkFailure: String, Sendable, Hashable, CaseIterable {
     case wrongDevice
     /// It offers an older protocol than it has spoken before.
     case olderProtocol
-    /// TLS did not complete.
+    /// TLS did not complete, as when the other device has dropped the pairing.
     case insecure
     case localNetworkDenied
     case other
@@ -40,7 +40,7 @@ public enum LinkFailure: String, Sendable, Hashable, CaseIterable {
         case .olderProtocol:
             "Offered an older protocol than it used before, so Skrepka refused it."
         case .insecure:
-            "The secure connection did not complete. Skrepka tries again by itself."
+            "The secure connection did not complete. If this device was unpaired there, pair them again."
         case .localNetworkDenied:
             "Skrepka is not allowed to use the local network on this device."
         case .other:

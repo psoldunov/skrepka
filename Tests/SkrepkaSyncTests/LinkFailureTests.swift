@@ -1,5 +1,6 @@
 import Foundation
 import NIOCore
+import NIOSSL
 import SkrepkaRules
 import Testing
 
@@ -24,6 +25,7 @@ struct LinkFailureTests {
             ),
             (DiscoveryError.localNetworkDenied, .localNetworkDenied),
             (DiscoveryError.resolutionTimedOut(peer: "mac"), .notFound),
+            (NIOSSLError.uncleanShutdown, .insecure),
             (CancellationError(), .other),
         ] as [(any Error, LinkFailure)])
     func classification(error: any Error, failure: LinkFailure) {
