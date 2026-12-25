@@ -102,7 +102,9 @@ public final class PaletteWindow {
             Self.raiseAsOverlay(window)
         case .maximized:
             try buildOverlay()
-            gtk_window_maximize(window)
+            GtkSignal.onChange(of: "maximized", on: UnsafeMutableRawPointer(window)) { [weak self] in
+                self?.keepMaximized()
+            }
             dismissOnCloseRequest()
         case .plain:
             buildPlainWindow()
@@ -128,9 +130,19 @@ public final class PaletteWindow {
         if let activationToken, kind != .layerShell {
             gtk_window_set_startup_id(window, activationToken)
         }
+        keepMaximized()
         gtk_window_present(window)
         panel.list.scrollToTop()
         panel.searchBar.focus()
+    }
+
+    /// Asks for a maximized window again, on the one kind that needs it: before
+    /// every presentation, and when a person restores it — Super+Down on GNOME.
+    /// GTK keeps a restored window that way on later presentations, and with no
+    /// default size it comes back next to nothing.
+    private func keepMaximized() {
+        guard kind == .maximized, gtk_window_is_maximized(window) == 0 else { return }
+        gtk_window_maximize(window)
     }
 
     /// Hides the window, keeping it ready to open again — never destroys it, for
