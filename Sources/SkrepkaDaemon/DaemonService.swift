@@ -14,10 +14,7 @@ import SkrepkaSync
 /// that ships through a review queue and cannot be changed in step with the
 /// daemon.
 ///
-/// Every method here is thin on purpose: unpack the D-Bus arguments, call one
-/// method on ``Daemon``, encode the document. Nothing decides anything. A
-/// decision that lived here would be one the CLI and the extension could reach
-/// and the daemon's own tests could not.
+/// Binds the wire declarations to ``Daemon`` and broadcasts its change streams.
 public actor DaemonService {
     private let daemon: Daemon
     private let session: BusSession
@@ -117,44 +114,36 @@ public actor DaemonService {
         historyTask = Task { [weak self] in
             guard let self else { return }
             for await _ in await self.daemon.historyChanges() {
-                await self.emit(SkrepkaInterface.Signal.historyChanged, body: [], on: connection)
+                await self.emit(SkrepkaInterface.Signal.historyChanged, (), on: connection)
             }
         }
         pairingTask = Task { [weak self] in
             guard let self else { return }
             for await proposal in await self.daemon.pairingProposals() {
-                guard let json = try? SkrepkaDocumentCoding.encode(proposal) else { continue }
-                await self.emit(
-                    SkrepkaInterface.Signal.pairingRequested,
-                    body: [.string(json)],
-                    on: connection
-                )
+                await self.emit(SkrepkaInterface.Signal.pairingRequested, proposal, on: connection)
             }
         }
         transfersTask = Task { [weak self] in
             guard let self else { return }
             for await transfers in await self.daemon.transferUpdates() {
-                // A snapshot that will not encode is skipped rather than
-                // reported: the next one replaces it, and `Transfers` answers
-                // the same state to whoever asks.
-                guard let json = try? SkrepkaDocumentCoding.encode(Daemon.document(transfers)) else {
-                    continue
-                }
                 await self.emit(
-                    SkrepkaInterface.Signal.transfersChanged, body: [.string(json)], on: connection)
+                    SkrepkaInterface.Signal.transfersChanged, Daemon.document(transfers), on: connection)
             }
         }
     }
 
-    private func emit(
-        _ member: String,
-        body: [DBusValue],
+    /// Broadcasts an encodable change. A later snapshot supersedes one that
+    /// cannot encode, and the current state remains readable through a call.
+    private func emit<Value>(
+        _ declaration: BusSignal<Value>,
+        _ value: Value,
         on connection: DBusClient.Connection
     ) async {
+        guard let body = try? declaration.body.encode(value) else { return }
         let signal = DBusRequest.createSignal(
             path: SkrepkaInterface.objectPath,
             interface: SkrepkaInterface.name,
-            name: member,
+            name: declaration.name,
             body: body
         )
         do {
@@ -165,7 +154,7 @@ public actor DaemonService {
             // daemon down — the state it was announcing is still readable by
             // calling the matching method.
             logger.debug(
-                "could not emit \(member)",
+                "could not emit \(declaration.name)",
                 metadata: ["error": .string(String(describing: error))]
             )
         }

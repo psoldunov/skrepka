@@ -119,18 +119,20 @@ actor FlakyHistoryDaemon: PickerDaemon {
         self.failingSearches = failingSearches
     }
 
+    /// Returns the fixture page after the configured number of timeouts.
     func history(limit: UInt32) async throws -> HistoryDocument {
         historyCalls += 1
         guard failuresLeft == 0 else {
             failuresLeft -= 1
-            throw IPCError.timedOut(member: SkrepkaInterface.Member.history, after: .seconds(10))
+            throw IPCError.timedOut(member: SkrepkaInterface.Member.history.name, after: .seconds(10))
         }
         return HistoryDocument(clips: [Self.clip], total: 1)
     }
 
+    /// Returns an empty page or times out when search failures are enabled.
     func search(_ query: String, limit: UInt32) async throws -> HistoryDocument {
         guard !failingSearches else {
-            throw IPCError.timedOut(member: SkrepkaInterface.Member.search, after: .seconds(10))
+            throw IPCError.timedOut(member: SkrepkaInterface.Member.search.name, after: .seconds(10))
         }
         return HistoryDocument(clips: [], total: 0)
     }
@@ -147,8 +149,9 @@ actor FlakyHistoryDaemon: PickerDaemon {
         .succeeded()
     }
 
+    /// Reports an absent preview reply for every selector and byte limit.
     func preview(_ selector: ClipSelector, maxBytes: UInt32) async throws -> PreviewDocument {
-        throw IPCError.noReply(member: SkrepkaInterface.Member.preview)
+        throw IPCError.noReply(member: SkrepkaInterface.Member.preview.name)
     }
 
     /// Ends at once without a change, so the watcher asks for no re-read and

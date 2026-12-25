@@ -217,7 +217,7 @@ actor PagedDaemon: PickerDaemon {
     /// - Returns: Nothing.
     /// - Throws: Always.
     func preview(_ selector: ClipSelector, maxBytes: UInt32) async throws -> PreviewDocument {
-        throw IPCError.noReply(member: SkrepkaInterface.Member.preview)
+        throw IPCError.noReply(member: SkrepkaInterface.Member.preview.name)
     }
 
     /// Ends at once without a change.
