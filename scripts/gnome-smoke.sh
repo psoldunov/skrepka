@@ -384,21 +384,42 @@ clipboard_plain() {
     local targets
     targets=$(xclip -selection clipboard -o -t TARGETS) && ! grep -q text/html <<<"${targets}"
 }
-entry= before= after= formatted=no written=no
+bus=/tmp/gnome/plain-copy-bus.log
+text=$(printf 'gnome formatted copy' | base64)
+# Succeeds once the daemon has answered the extension's Submit of the plain
+# text: the call that carries it without the HTML, and the reply to its serial.
+submission_answered() {
+    local sender serial
+    read -r sender serial < <(awk -v text="${text}" '
+        /^method call .*member=Submit$/ { header = $0; next }
+        header != "" && index($0, text) && !index($0, "text/html") { print header; exit }
+        { header = "" }' "${bus}" | sed -n 's/.* sender=\(:[0-9.]*\) .* serial=\([0-9]*\) .*/\1 \2/p')
+    [[ -n ${serial} ]] && grep -Eq "^method return .* destination=${sender} .* reply_serial=${serial}$" "${bus}"
+}
+entry= before= after= formatted=no written=no answered=no followed=no
 wait_for "${LIMIT}" formatted_listed && formatted=yes
 if [[ ${formatted} == yes ]]; then
     before=$(history_json | jq .total)
+    stdbuf -oL dbus-monitor --session >"${bus}" 2>&1 &
+    monitor=$!
+    wait_for "${LIMIT}" test -s "${bus}"
     ~/.local/bin/skrepka copy --plain "${entry}"
     wait_for "${LIMIT}" clipboard_plain && written=yes
-    # A later copy, so that the daemon has dealt with the write before we count.
-    capture 'gnome after plain copy' wayland_copy 'text/plain;charset=utf-8' "$(utf8 'gnome after plain copy')"
+    # A copy made sooner would replace the write within the extension's
+    # debounce, and it would never be submitted.
+    wait_for "${LIMIT}" submission_answered && answered=yes
+    capture 'gnome after plain copy' wayland_copy 'text/plain;charset=utf-8' "$(utf8 'gnome after plain copy')" \
+        && followed=yes
     after=$(history_json | jq '[.clips[] | select(.preview != "gnome after plain copy")] | length')
+    kill "${monitor}"
+    cp "${bus}" "${RUN}/logs/plain-copy-bus.log"
 fi
 history_json >"${RUN}/logs/list-after-plain-copy.json"
-if [[ ${written} == yes && ${after} == "${before}" ]]; then
+if [[ ${written}/${answered}/${followed} == yes/yes/yes && ${after} == "${before}" ]]; then
     echo "RESULT 7 plain copy PASS: written as plain text; the history kept its ${before} entries"
 else
-    echo "RESULT 7 plain copy FAIL: formatted entry=${formatted}, written=${written}, entries ${before:-?} before and ${after:-?} after"
+    echo "RESULT 7 plain copy FAIL: formatted entry=${formatted}, written=${written}, submitted=${answered}," \
+        "next copy=${followed}, entries ${before:-?} before and ${after:-?} after"
 fi
 EOF
 
