@@ -66,7 +66,7 @@ public enum FileSyncLimit {
 
     /// `payloads` without a bundle over `limit`, measured by the bytes that
     /// actually came rather than by any size a peer claimed for them.
-    public static func admitted(
+    static func admitted(
         _ payloads: [RepresentationKey: Data],
         under limit: Int
     ) -> [RepresentationKey: Data] {
@@ -76,7 +76,7 @@ public enum FileSyncLimit {
     /// The most a fetch of `key` may read: `budget`, and for a bundle no more
     /// than `limit` either — a peer that understated a bundle's size must not
     /// be able to deliver more than this device agreed to take.
-    public static func fetchCap(for key: RepresentationKey, budget: Int, limit: Int) -> Int {
+    static func fetchCap(for key: RepresentationKey, budget: Int, limit: Int) -> Int {
         isBundle(key) ? min(budget, limit) : budget
     }
 

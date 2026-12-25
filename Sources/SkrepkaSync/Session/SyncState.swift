@@ -61,6 +61,8 @@ public enum SyncProblem: Sendable {
     /// The paired devices could not be read, so none is served.
     case roster(any Error)
     /// The other device may list this one as paired although this one does not
-    /// list it. Stands until the two pair, or are asked to again.
+    /// list it, and not because its user refused. The other device cannot say
+    /// so, so it stands until the two are asked to pair again or
+    /// ``SyncSession/unpair(_:)`` drops it.
     case oneSidedPairing(SyncDeviceID, name: String)
 }

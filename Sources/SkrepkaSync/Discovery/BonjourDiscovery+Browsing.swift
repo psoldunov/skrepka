@@ -22,7 +22,7 @@
         ///
         /// Making it `async`, or adding an `await` between those two lines,
         /// breaks the whole Local Network permission gate and breaks it silently:
-        /// `SyncCoordinator.performPublish()` hangs off `.ready`, `.ready` on a
+        /// publishing in `Presence` hangs off `.ready`, `.ready` on a
         /// settled network arrives exactly once, and no test here would fail —
         /// the app would just never publish itself. If this has to suspend one
         /// day, subscribe first and start the browser afterwards.

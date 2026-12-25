@@ -17,7 +17,7 @@ public struct SyncPolicy: Sendable {
     /// How long a proposal waits for this device's user before it is refused,
     /// or nil to wait as long as the user takes. An incoming one never outlives
     /// its pairing window either way.
-    public var answerLimit: Duration?
+    var answerLimit: Duration?
 
     /// How long ``SyncSession/pair(_:)`` may take in all: resolving, dialling
     /// and the other device's user deciding.

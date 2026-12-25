@@ -1,61 +1,134 @@
 import Foundation
 import SkrepkaSync
 
-/// Turns a sync failure into a sentence for the Sync settings pane.
+/// Turns a sync failure into a sentence for the user.
 ///
-/// The repo's rule is that errors reaching the user get a message written for a
-/// user rather than a `localizedDescription` dump, and none of `SkrepkaSync`'s
-/// error types is `LocalizedError` — that target builds on Linux and owns no
-/// user-facing copy. So the translation lives here, where the pane that shows it
-/// does.
-///
-/// Only the failures a user can act on are named. A connect that never
-/// completed is sorted by `DialFailure` into no answer, refused, unreachable or
-/// not found — "no answer" being what a firewall that drops the dial looks
-/// like, which is worth saying because it is the one the user can fix.
-/// Everything else falls through to a plain "could not connect". The
-/// `CustomStringConvertible` description each of these types already carries is
-/// what goes to the log; this is what goes on screen.
-///
-/// `nonisolated` against the app target's default main-actor isolation: a
-/// `PeerLink` runs off the main actor and takes this as a plain `@Sendable`
-/// function, and nothing here touches state to need the hop.
-nonisolated enum SyncFailureText {
-    /// The one sync failure with a switch behind it, so it is worded as an
-    /// instruction and shown next to a button that opens the pane.
-    ///
-    /// Reached from two directions — a browse that macOS is refusing, and a
-    /// register or resolve it turned down outright — which is why it is a
-    /// constant rather than a sentence written at either site.
+/// Only what a user can act on is told apart. The error itself goes to the log.
+enum SyncFailureText {
+    /// The one failure with a switch behind it, so it is worded as an
+    /// instruction and shown next to a button that opens System Settings.
     static let localNetworkDenied = """
         Skrepka needs access to your local network to find the devices you pair \
         with. Allow it in System Settings ▸ Privacy & Security ▸ Local Network.
         """
 
-    /// What is said once the publish retries have run out.
-    ///
-    /// Deliberately not "sync is off", because it is not: the browse is still
-    /// running, peers still appear in the list, and a peer that dials this Mac
-    /// still reaches its listener. What has failed is this device being *found*,
-    /// and the honest instruction for a responder that would not take the
-    /// registration is to try again rather than to change a setting.
-    static let publishGaveUp = """
-        Skrepka could not publish this Mac on the local network, so other \
-        devices will not see it here. Turn sharing off and on again to retry.
-        """
+    // MARK: - What still stands
 
+    static func describe(_ problem: SyncProblem) -> String {
+        switch problem {
+        case .discovery(DiscoveryError.localNetworkDenied),
+            .publishing(DiscoveryError.localNetworkDenied, willRetry: _):
+            localNetworkDenied
+        case .discovery:
+            "Skrepka cannot see the local network yet."
+        case .publishing(_, willRetry: true):
+            "Skrepka could not publish this Mac on the local network. It will try again by itself."
+        case .publishing:
+            """
+            Skrepka could not publish this Mac on the local network, so other \
+            devices will not see it here. Turn sharing off and on again to retry.
+            """
+        case .listener(let error):
+            couldNotListen(error)
+        case .roster:
+            "Skrepka could not read the devices you have paired with, so none of them can sync."
+        case .oneSidedPairing(_, let name):
+            """
+            \(name) may list this Mac as paired, but this Mac did not save the \
+            pairing. Pair again, or unpair this Mac there.
+            """
+        }
+    }
+
+    // MARK: - What was asked for and did not happen
+
+    static func couldNotStart(_ error: any Error) -> String {
+        guard error is KeychainTrustStoreError else { return couldNotListen(error) }
+        return """
+            Skrepka could not read this Mac's identity from your keychain, so \
+            sharing is not running. Turn it off and on again to retry.
+            """
+    }
+
+    static func couldNotListen(_: any Error) -> String {
+        "Skrepka could not open a port for other devices to connect to."
+    }
+
+    static func couldNotForget(_: any Error) -> String { "Skrepka could not forget that device." }
+
+    static func couldNotSave(_: any Error) -> String { "Skrepka could not save that setting." }
+
+    static func couldNotAccept(_ error: any Error, from name: String) -> String {
+        if case SyncSessionError.proposalGone = error { return withdrawn(by: name) }
+        return "Skrepka could not save the pairing with \(name). Pair again."
+    }
+
+    static func withdrawn(by name: String) -> String {
+        "The pairing with \(name) ended before you answered. Start it again."
+    }
+
+    /// Why asking `peer` to pair came to nothing.
+    static func describe(_ error: any Error, pairingWith peer: SyncPeer) -> String {
+        guard let error = error as? SyncSessionError else { return describe(error) }
+        return switch error {
+        case .notVisible: "Could not find \(peer.name) on the network."
+        case .notAcceptingPairing: "\(peer.name) is not accepting new pairings right now."
+        case .busy: "Another pairing is waiting for your answer. Finish that one first."
+        case .timedOut: "\(peer.name) did not answer the pairing in time. Start it again."
+        case .unreachable(let failure, let pairingPort, let syncPort):
+            describe(failure, dialling: peer, ports: ports(sync: syncPort, pairing: pairingPort))
+        case .off, .proposalGone, .peerHasNotAnswered, .notRecorded:
+            "The pairing with \(peer.name) did not finish. Start it again."
+        }
+    }
+
+    /// A dial to pair that never reached the device.
+    ///
+    /// A Linux machine that does not answer gets the ports to open, because a
+    /// firewall is nearly always why: NixOS ships its firewall on and dropping.
+    private static func describe(
+        _ failure: DialFailure,
+        dialling peer: SyncPeer,
+        ports: String
+    ) -> String {
+        switch failure {
+        case .noAnswer where peer.platform == .linux:
+            """
+            \(peer.name) did not answer. A firewall on it is the usual cause: allow incoming \
+            TCP \(ports) and UDP 5353 there — on NixOS, set \
+            programs.skrepka.openFirewall = true — then try again.
+            """
+        case .noAnswer:
+            "\(peer.name) did not answer. It may be asleep, or a firewall on it may be blocking Skrepka."
+        case .refused:
+            """
+            \(peer.name) turned the connection away. Its pairing window may have just closed — \
+            allow pairing there again, then retry.
+            """
+        case .unreachable:
+            "\(peer.name) cannot be reached from this Mac's network."
+        case .notFound:
+            "Could not find \(peer.name) on the network."
+        }
+    }
+
+    /// "ports 27182–27183", or both ports by name when they are not a range.
+    private static func ports(sync: Int, pairing: Int) -> String {
+        pairing == sync + 1 ? "ports \(sync)–\(pairing)" : "ports \(sync) and \(pairing)"
+    }
+
+    // MARK: - A connection
+
+    /// Why the connection to a device failed, said under or beside its name.
     static func describe(_ error: any Error) -> String {
         switch error {
         case let error as SyncTLSError: describe(error)
         case let error as PairingError: describe(error)
         case let error as DiscoveryError: describe(error)
-        case let error as PairingDialError: describe(error)
         default: DialFailure(error).map { describe($0) } ?? "Could not connect."
         }
     }
 
-    /// A paired device's link that could not connect, said under the device's
-    /// name in its row.
     private static func describe(_ failure: DialFailure) -> String {
         switch failure {
         case .noAnswer: "Not answering. It may be asleep, or a firewall on it may be blocking Skrepka."
@@ -63,43 +136,6 @@ nonisolated enum SyncFailureText {
         case .unreachable: "Not reachable from this Mac's network."
         case .notFound: "Could not find this device on the network."
         }
-    }
-
-    /// A dial to pair that never reached the device, which knows the device's
-    /// name and the ports it was dialling.
-    ///
-    /// A Linux machine that does not answer gets the ports to open, because a
-    /// firewall is nearly always why: NixOS ships its firewall on and dropping,
-    /// and this Mac waiting out a ten-second timeout is all that is ever seen of
-    /// it from here — the Linux side hears nothing.
-    private static func describe(_ error: PairingDialError) -> String {
-        let name = error.peerName
-        return switch error.failure {
-        case .noAnswer where error.platform == .linux:
-            """
-            \(name) did not answer. A firewall on it is the usual cause: allow incoming \
-            TCP \(ports(error)) and UDP 5353 there — on NixOS, set \
-            programs.skrepka.openFirewall = true — then try again.
-            """
-        case .noAnswer:
-            "\(name) did not answer. It may be asleep, or a firewall on it may be blocking Skrepka."
-        case .refused:
-            """
-            \(name) turned the connection away. Its pairing window may have just closed — \
-            allow pairing there again, then retry.
-            """
-        case .unreachable:
-            "\(name) cannot be reached from this Mac's network."
-        case .notFound:
-            "Could not find \(name) on the network."
-        }
-    }
-
-    /// "ports 27182–27183", or both ports by name when they are not a range.
-    private static func ports(_ error: PairingDialError) -> String {
-        // Compared as `Int`: `UInt16` arithmetic traps on a sync port of 65535.
-        let (sync, pairing) = (Int(error.syncPort), Int(error.pairingPort))
-        return pairing == sync + 1 ? "ports \(sync)–\(pairing)" : "ports \(sync) and \(pairing)"
     }
 
     private static func describe(_ error: DiscoveryError) -> String {

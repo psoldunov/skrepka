@@ -29,7 +29,7 @@ public struct SyncDeviceID: Sendable, Hashable, Codable, Comparable, CustomStrin
     /// Not a TXT record key: `ServiceDescriptor` carries the full identifier
     /// under `id` and deliberately advertises no separate `fp=`, which
     /// `ServiceDescriptorTests.noSeparateFingerprint` pins.
-    public static let fingerprintLength = 16
+    static let fingerprintLength = 16
 
     /// Lowercase hex, always ``hexLength`` characters.
     public let hex: String

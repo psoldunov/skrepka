@@ -6,7 +6,7 @@ import Foundation
 /// A closure rather than a `Bool` because there is no answer a machine can give
 /// here: comparing two strings on two screens is the whole man-in-the-middle
 /// defence, and anything that answers this without a human has removed it.
-public typealias PairingConfirmation = @Sendable (PairingProposal) async -> Bool
+typealias PairingConfirmation = @Sendable (PairingProposal) async -> Bool
 
 /// The answering half of a connection: reads a message, produces the replies,
 /// repeats until the peer goes.
@@ -30,7 +30,7 @@ public typealias PairingConfirmation = @Sendable (PairingProposal) async -> Bool
 /// initiator's role, so the answering end of every connection is this one. See
 /// ``SyncInitiator`` for why that removes the need for a correlation identifier
 /// the design expected to need.
-public actor SyncResponder {
+actor SyncResponder {
     /// Ceiling on ``offeredHashes``.
     ///
     /// A peer that walks the index with a fresh cursor each time must not be
@@ -77,7 +77,7 @@ public actor SyncResponder {
     ///   without its bytes. Defaults to nothing: the next exchange fetches them.
     /// - Parameter fileSync: this device's file-size limit. Defaults to the
     ///   ceiling, which is what every build before the setting offered.
-    public init(
+    init(
         connection: SyncConnection,
         session: PairingSession,
         trust: any TrustStore,
@@ -101,7 +101,7 @@ public actor SyncResponder {
 
     /// The pairing this connection last proposed, for a caller that has to show
     /// it.
-    public func lastProposal() -> PairingProposal? { proposal }
+    func lastProposal() -> PairingProposal? { proposal }
 
     /// Answers until the peer hangs up, or until first contact is finished.
     ///
@@ -111,7 +111,7 @@ public actor SyncResponder {
     /// unauthenticated peer can raise a second approval sheet on — which is the
     /// failure mode a short authentication string depends on the user *not*
     /// having, because a user worn down by prompts stops reading them.
-    public func serve() async throws {
+    func serve() async throws {
         while let message = try await connection.receive() {
             for reply in try await replies(to: message) {
                 if case .pairConfirm(_, let accepted, _) = reply {

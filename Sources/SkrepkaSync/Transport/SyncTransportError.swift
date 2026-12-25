@@ -9,7 +9,7 @@ import Foundation
 /// all fatal to the connection for the same reason
 /// ``SyncPolicyError/peerSentOutsidePairing(_:)`` is — a peer that ignores a
 /// limit is not going to stop when asked politely.
-public enum SyncTransportError: Error, Sendable, Hashable, CustomStringConvertible {
+enum SyncTransportError: Error, Sendable, Hashable, CustomStringConvertible {
     /// The peer queued more undrained frames than ``Mailbox`` will hold.
     ///
     /// `autoRead` is on and the event loop decodes whatever arrives, so without
@@ -37,7 +37,7 @@ public enum SyncTransportError: Error, Sendable, Hashable, CustomStringConvertib
     /// not a retry, it is a peer driving the prompt.
     case repeatedPairRequest
 
-    public var description: String {
+    var description: String {
         switch self {
         case .inboundQueueOverflow(let capacity):
             "the peer queued more than \(capacity) frames without waiting for an answer"

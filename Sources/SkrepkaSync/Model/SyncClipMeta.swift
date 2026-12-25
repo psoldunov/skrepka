@@ -143,7 +143,7 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
     ///
     /// Callers must pass a description of the same content; the receiver's
     /// ``contentHash`` is the one kept.
-    public func combining(_ other: SyncClipMeta) -> SyncClipMeta {
+    func combining(_ other: SyncClipMeta) -> SyncClipMeta {
         let base = preferredBase(other)
         return SyncClipMeta(
             contentHash: contentHash,

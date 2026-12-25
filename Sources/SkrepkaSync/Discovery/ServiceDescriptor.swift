@@ -15,19 +15,19 @@ public struct ServiceDescriptor: Sendable, Hashable {
 
     /// The value of `txtvers`. RFC 6763 §6.7 makes it the first key of a record
     /// and the one a reader checks before trusting any grammar below it.
-    public static let recordVersion = "1"
+    static let recordVersion = "1"
 
     /// A DNS label is at most 63 octets, and RFC 6763 §4.1.1 makes the service
     /// instance name exactly one label. A longer display name is clamped rather
     /// than refused: the name is a human label, and refusing to advertise
     /// because a Mac is called something long would take the device off the
     /// network over cosmetics.
-    public static let maximumDisplayNameBytes = 63
+    static let maximumDisplayNameBytes = 63
 
     /// Every key this build writes, so the reader can name the rest as
     /// unrecognised rather than guessing at them.
     public enum Key {
-        public static let recordVersion = "txtvers"
+        static let recordVersion = "txtvers"
         public static let deviceID = "id"
         public static let displayName = "name"
         public static let protocolVersion = "proto"

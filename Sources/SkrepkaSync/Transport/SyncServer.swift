@@ -19,7 +19,7 @@ import NIOSSL
 /// a deadline on each handshake, and a ceiling on the refusal log. Without them
 /// an attacker who can open TCP connections owns every file descriptor the
 /// process has, and the user's own laptop is the one that stops being accepted.
-public actor SyncServer {
+actor SyncServer {
     /// Longest a child may sit between being accepted and completing its TLS
     /// handshake.
     ///
@@ -38,7 +38,7 @@ public actor SyncServer {
     /// this far above that will never be reached by legitimate use, and reaching
     /// it is itself the signal. Refusing the newest is deliberate: the ones
     /// already inside are the ones with a chance of being the user's.
-    public static let maximumConcurrentChildren = 32
+    static let maximumConcurrentChildren = 32
 
     /// Refusals kept before the oldest are dropped.
     ///
@@ -48,7 +48,7 @@ public actor SyncServer {
     static let refusalLogLimit = 32
 
     /// The port actually bound, which is what a caller that passed `0` needs.
-    public nonisolated let port: Int
+    nonisolated let port: Int
 
     /// The three pieces of state a child connection touches, which outlive any
     /// one of them and belong to the listener.
@@ -82,7 +82,7 @@ public actor SyncServer {
         self.state = state
     }
 
-    public static func start(
+    static func start(
         identity: DeviceCertificate,
         policy: PinPolicy,
         host: String = "127.0.0.1",
@@ -113,13 +113,13 @@ public actor SyncServer {
     }
 
     /// The next verified peer, or nil once the server has stopped.
-    public func nextConnection() async -> SyncConnection? {
+    func nextConnection() async -> SyncConnection? {
         await accepted.next()
     }
 
     /// Why child connections were turned away, most recent
     /// ``refusalLogLimit`` first to arrive and last to leave.
-    public nonisolated func refusals() -> [String] {
+    nonisolated func refusals() -> [String] {
         refusalLog.withLockedValue { $0 }
     }
 
@@ -131,7 +131,7 @@ public actor SyncServer {
     /// out belongs to a caller with no reason to know the server went. Both are
     /// live sockets to unverified or half-verified peers on channels this object
     /// opened, and "stopped" that leaves them open is not stopped.
-    public func stop() async {
+    func stop() async {
         accepted.finish()
         let live = children.withLockedValue { live -> [any Channel] in
             let channels = Array(live.values)

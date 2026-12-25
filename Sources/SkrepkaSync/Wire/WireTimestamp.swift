@@ -38,7 +38,7 @@ public struct WireTimestamp: Sendable, Hashable, Codable, Comparable {
     /// a value that has crossed the wire compares equal to the one that was
     /// sent. Without it a sub-millisecond difference survives every merge and
     /// two peers never quite agree on `createdAt`.
-    public static func millisecondPrecision(_ date: Date) -> Date {
+    static func millisecondPrecision(_ date: Date) -> Date {
         WireTimestamp(date).date
     }
 

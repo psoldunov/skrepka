@@ -5,7 +5,7 @@ import Foundation
 /// One enum rather than eleven payload structs: the set is closed, a `switch`
 /// over it is exhaustive, and adding a case makes the encoder, the decoder and
 /// every handler fail to compile until they are updated — which is the point.
-public enum SyncMessage: Sendable, Hashable {
+enum SyncMessage: Sendable, Hashable {
     /// Opens a connection. Re-sent *inside* the tunnel after the handshake, per
     /// design §9's anti-downgrade rule, so the pre-TLS and post-TLS identities
     /// can be compared.
@@ -54,7 +54,7 @@ public enum SyncMessage: Sendable, Hashable {
     /// Liveness. The nonce is echoed so a reply can be matched to its request.
     case ping(nonce: Int64)
 
-    public var type: SyncMessageType {
+    var type: SyncMessageType {
         switch self {
         case .hello: .hello
         case .pairRequest: .pairRequest

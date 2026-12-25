@@ -6,12 +6,12 @@ import Foundation
 /// the part with rules in it and the link is the part with a socket in it.
 /// Everything here is derived from two indexes and a plan, so a reader checking
 /// "can this resurrect something the user deleted" has one file to read.
-public struct SyncExchange: Sendable {
-    public let runtime: SyncRuntime
-    public let initiator: SyncInitiator
+struct SyncExchange: Sendable {
+    let runtime: SyncRuntime
+    let initiator: SyncInitiator
     /// An item to fetch before any other, whatever its age — the one a peer
     /// just pushed without its bytes. See ``PeerLink/fetchPushed(_:)``.
-    public let priority: String?
+    let priority: String?
     /// Told about every item whose bytes this exchange fetched and stored,
     /// with the bytes it fetched.
     private let onFetched: LivePushSink
@@ -19,7 +19,7 @@ public struct SyncExchange: Sendable {
     /// outside a test.
     let budget: Int
 
-    public init(
+    init(
         runtime: SyncRuntime,
         initiator: SyncInitiator,
         priority: String? = nil,
@@ -60,7 +60,7 @@ public struct SyncExchange: Sendable {
     /// hundred bytes per item, once every ``PeerLink/resyncInterval``. Re-asking
     /// is also what makes the payload fetch self-healing: an item the budget
     /// skipped is offered again next round and picked up then.
-    public func run() async throws -> Int {
+    func run() async throws -> Int {
         let offer = try await initiator.requestIndex(since: nil)
         // Read after the offer arrives rather than before it: the exchange takes
         // real time, and anything captured locally during it belongs in the

@@ -12,22 +12,22 @@ import NIOConcurrencyHelpers
 /// reports a rejected certificate as a generic handshake failure, so without
 /// this the caller cannot tell an unpinned peer from a network fault, and
 /// "unpinned peer" is the one the user has to be told about.
-public final class PeerVerification: Sendable {
-    public enum Outcome: Sendable, Hashable {
+final class PeerVerification: Sendable {
+    enum Outcome: Sendable, Hashable {
         case verified(deviceID: SyncDeviceID, certificateDER: Data)
         case refused(SyncTLSError)
     }
 
     private let state = NIOLockedValueBox<Outcome?>(nil)
 
-    public init() {}
+    init() {}
 
     /// What the callback decided, or nil if it never ran — which is itself the
     /// symptom of a configuration with verification disabled.
-    public var outcome: Outcome? { state.withLockedValue { $0 } }
+    var outcome: Outcome? { state.withLockedValue { $0 } }
 
     /// The verified peer, or nil if the handshake did not get that far.
-    public var verifiedPeer: (deviceID: SyncDeviceID, certificateDER: Data)? {
+    var verifiedPeer: (deviceID: SyncDeviceID, certificateDER: Data)? {
         guard case .verified(let deviceID, let certificateDER) = outcome else { return nil }
         return (deviceID, certificateDER)
     }

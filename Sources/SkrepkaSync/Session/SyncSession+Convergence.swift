@@ -30,7 +30,10 @@ extension SyncSession {
     /// sockets to close.
     func takeDown() async {
         closeWindow()
-        for entry in desk.takeAll() { refuse(entry) }
+        for entry in desk.takeAll() {
+            refuse(entry)
+            noteOneSided(entry)
+        }
         if let gone = stack {
             stack = nil
             teardown = Task { await gone.tearDown() }

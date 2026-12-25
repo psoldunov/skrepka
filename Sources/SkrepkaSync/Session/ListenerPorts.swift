@@ -34,7 +34,7 @@ public struct ListenerPorts: Sendable, Hashable {
     /// Only `EADDRINUSE` falls back. Anything else — a permission error, an
     /// address this machine does not have — is not "somebody else got there
     /// first", and a free port would not fix it.
-    public func bind(
+    func bind(
         _ port: Int,
         start: (Int) async throws -> SyncServer
     ) async throws -> SyncServer {

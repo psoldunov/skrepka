@@ -13,9 +13,9 @@ public struct PeerIdentity: Sendable, Hashable {
     public let protocolVersion: ProtocolVersion
     /// Named capabilities the peer advertises. Sorted, so two spellings of the
     /// same set compare equal.
-    public let capabilities: [String]
+    let capabilities: [String]
 
-    public init(
+    init(
         deviceID: SyncDeviceID,
         deviceName: String,
         platform: PeerPlatform,
@@ -34,11 +34,11 @@ public struct PeerIdentity: Sendable, Hashable {
     /// Returns nil for every other message rather than trapping: a peer may
     /// send anything, and "that was not a hello" is a protocol event the caller
     /// handles, not a programmer error.
-    public init?(hello message: SyncMessage) {
+    init?(hello message: SyncMessage) {
         guard case .hello(let identity) = message else { return nil }
         self = identity
     }
 
     /// The `hello` that announces this identity.
-    public var hello: SyncMessage { .hello(self) }
+    var hello: SyncMessage { .hello(self) }
 }

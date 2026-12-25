@@ -6,7 +6,7 @@ import Foundation
 /// The distinction is the whole reason this is not one case. A peer speaking a
 /// newer protocol version sends message types this build has never heard of;
 /// dropping that *frame* is correct and dropping the *connection* is not.
-public enum FrameError: Error, Sendable, Hashable, CustomStringConvertible {
+enum FrameError: Error, Sendable, Hashable, CustomStringConvertible {
     /// The length prefix declares more than ``SyncLimits/maximumFrameBodyBytes``.
     ///
     /// Fatal to the connection. The bytes cannot be skipped — they have not
@@ -37,7 +37,7 @@ public enum FrameError: Error, Sendable, Hashable, CustomStringConvertible {
     /// nothing above it names CBOR.
     case malformedBody(reason: String)
 
-    public var description: String {
+    var description: String {
         switch self {
         case .bodyTooLarge(let declaredBytes):
             "frame declares \(declaredBytes) bytes, over the \(SyncLimits.maximumFrameBodyBytes) limit"

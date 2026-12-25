@@ -15,7 +15,7 @@ import Foundation
 /// still holds whatever it was holding until its own awaits unwind, and that
 /// is the honest cost — but the caller is free, which is the point when the
 /// caller is a D-Bus method on a connection that dispatches serially.
-public enum Deadline {
+enum Deadline {
     /// Runs `operation`, or throws `expiry` when `limit` passes first.
     ///
     /// - Parameters:
@@ -30,7 +30,7 @@ public enum Deadline {
     /// that was cancelled: a `stop()` part-way through a pair is not "the peer
     /// did not answer in time", and reporting it as one puts a wrong sentence
     /// in the journal and in front of the user.
-    public static func run<Answer: Sendable>(
+    static func run<Answer: Sendable>(
         _ limit: Duration,
         expiry: any Error,
         operation: @escaping @Sendable () async throws -> Answer

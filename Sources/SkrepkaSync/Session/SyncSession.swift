@@ -126,7 +126,9 @@ public actor SyncSession {
         try await inTurn { try await $0.bringUp() }.get()
     }
 
-    /// Forgets a paired device. Works with sync off too.
+    /// Forgets a device: its pairing, and any
+    /// ``SyncProblem/oneSidedPairing(_:name:)`` about it. Works with sync off
+    /// too.
     public func unpair(_ deviceID: SyncDeviceID) async throws {
         try await loadRoster()
         try await trust.forgetPairedPeer(deviceID)
