@@ -10,6 +10,10 @@ import NIOSSL
 /// device this one has verified. A `connect` that returned earlier would make
 /// "unpinned peer" arrive later as a channel that quietly closed, which reads
 /// exactly like a laptop going to sleep.
+///
+/// Cancelling the calling task closes the connection, so a peer that completes
+/// the TCP connect and never the handshake holds nothing here past the caller's
+/// own deadline.
 public enum SyncClient {
     public static func connect(
         host: String,
@@ -18,6 +22,7 @@ public enum SyncClient {
         policy: PinPolicy,
         group: any EventLoopGroup
     ) async throws -> SyncConnection {
+        try Task.checkCancellation()
         let context = try SyncTLS.context(for: SyncTLS.clientConfiguration(identity: identity))
         let wiring = SyncChannelWiring(policy: policy)
         let handshake = group.next().makePromise(of: Void.self)
@@ -57,6 +62,10 @@ public enum SyncClient {
             handshake.fail(error)
             throw error
         }
-        return try await wiring.connection(channel: channel, handshake: handshake.futureResult)
+        return try await withTaskCancellationHandler {
+            try await wiring.connection(channel: channel, handshake: handshake.futureResult)
+        } onCancel: {
+            channel.close(promise: nil)
+        }
     }
 }

@@ -1,0 +1,136 @@
+import Foundation
+import Testing
+
+@testable import SkrepkaSync
+
+/// The ways a pairing this device started comes to nothing, and what each one
+/// leaves behind.
+@Suite("SyncSession pairings that fail")
+struct SyncSessionPairingEndTests {
+    @Test("A dial that never completes ends at the limit, with its connection closed")
+    func timesOut() async throws {
+        let (alpha, beta) = try await twoDevices { $0.pairingLimit = .seconds(1) }
+        let silent = try await SilentListener()
+        defer { silent.stop() }
+        try await beta.acceptPairing(from: alpha)
+        await alpha.discovery.misdirect(beta.deviceID, to: silent.port)
+
+        await #expect { try await alpha.session.pair(beta.deviceID) } throws: {
+            if case SyncSessionError.timedOut = $0 { true } else { false }
+        }
+        try await silent.closures.next()
+        #expect(await alpha.session.state.oneSided.isEmpty)
+    }
+
+    @Test("A peer whose user takes too long is hung up on, warned about, and free to be asked again")
+    func timesOutOnThePeersUser() async throws {
+        let (alpha, beta) = try await twoDevices { $0.pairingLimit = .seconds(3) }
+        try await beta.acceptPairing(from: alpha)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        let asked = try await beta.whenAsked()
+
+        await #expect { try await offer.value } throws: {
+            if case SyncSessionError.timedOut = $0 { true } else { false }
+        }
+        #expect(await alpha.session.state.oneSided == [beta.deviceID])
+        try await beta.when { $0.proposals.isEmpty }
+        await #expect(throws: SyncSessionError.self) {
+            try await beta.session.answer(asked.id, accept: true)
+        }
+    }
+
+    @Test("Off ends a dial at once and leaves nothing dialling")
+    func offEndsADial() async throws {
+        let (alpha, beta) = try await twoDevices()
+        let silent = try await SilentListener()
+        defer { silent.stop() }
+        try await beta.acceptPairing(from: alpha)
+        await alpha.discovery.misdirect(beta.deviceID, to: silent.port)
+
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        try await silent.arrivals.next()
+        try await alpha.session.setEnabled(false)
+        await #expect {
+            try await offer.value
+        } throws: {
+            if case SyncSessionError.off = $0 { true } else { false }
+        }
+        try await silent.closures.next()
+        let state = await alpha.session.state
+        #expect(!state.isOn)
+        #expect(state.proposals.isEmpty)
+        #expect(await alpha.discovery.published == nil)
+    }
+
+    @Test("Turning an accepted offer down warns that the other device may list this one")
+    func warnsAfterRefusing() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await beta.acceptPairing(from: alpha)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        try await beta.session.answer(try await beta.whenAsked().id, accept: true)
+        try await alpha.session.answer(try await offer.value.id, accept: false)
+        #expect(await alpha.session.state.oneSided == [beta.deviceID])
+
+        try await alpha.pair(with: beta)
+        #expect(await alpha.session.state.oneSided.isEmpty)
+    }
+
+    @Test("An offer that cannot be saved is an error with the same warning")
+    func warnsAfterAFailedSave() async throws {
+        let (alpha, beta) = try await twoDevices()
+        await alpha.trust.failSaves()
+        try await beta.acceptPairing(from: alpha)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        try await beta.session.answer(try await beta.whenAsked().id, accept: true)
+        let offered = try await offer.value
+        await #expect { try await alpha.session.answer(offered.id, accept: true) } throws: {
+            if case SyncSessionError.notRecorded = $0 { true } else { false }
+        }
+        let state = await alpha.session.state
+        #expect(state.oneSided == [beta.deviceID])
+        #expect(!state.isPaired(with: beta))
+    }
+
+    @Test("Hanging up on a user who has not decided takes their prompt away")
+    func hangsUp() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await beta.acceptPairing(from: alpha)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        _ = try await beta.whenAsked()
+        let offered = try await alpha.when { $0.proposals.first }
+        try await alpha.session.answer(offered.id, accept: false)
+        await #expect {
+            try await offer.value
+        } throws: {
+            if case SyncSessionError.proposalGone = $0 { true } else { false }
+        }
+        try await beta.when { $0.proposals.isEmpty }
+    }
+
+    @Test("One prompt at a time turns away a second, from either direction")
+    func oneAtATime() async throws {
+        let network = FakeNetwork()
+        let busy = try SessionDevice("busy", on: network) { $0.prompts = .oneAtATime }
+        let first = try SessionDevice("first", on: network)
+        let second = try SessionDevice("second", on: network)
+        for device in [busy, first, second] { try await device.session.setEnabled(true) }
+        try await busy.acceptPairing(from: first)
+        try await busy.when { $0.peer(second.deviceID)?.sighting != nil }
+        try await second.when { $0.peer(busy.deviceID)?.sighting?.advertisement.isAcceptingPairing == true }
+
+        let offer = Task { try await first.session.pair(busy.deviceID) }
+        let asked = try await busy.whenAsked()
+        await #expect(throws: PairingError.rejectedByPeer) {
+            try await second.session.pair(busy.deviceID)
+        }
+        try await second.acceptPairing(from: busy)
+        await #expect {
+            try await busy.session.pair(second.deviceID)
+        } throws: {
+            if case SyncSessionError.busy = $0 { true } else { false }
+        }
+        #expect(await busy.session.state.proposals.map(\.id) == [asked.id])
+        try await busy.session.answer(asked.id, accept: true)
+        _ = try await offer.value
+    }
+}

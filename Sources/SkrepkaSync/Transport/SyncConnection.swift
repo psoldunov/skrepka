@@ -128,6 +128,12 @@ public actor SyncConnection {
         try? await channel.close().get()
     }
 
+    /// Returns once the connection has closed, whichever end closed it.
+    nonisolated func closed() async {
+        // A close future that failed is still a closed channel.
+        try? await channel.closeFuture.get()
+    }
+
     /// What this connection tolerated rather than failed on: frame types it did
     /// not recognise, and bodies it could not decode.
     public func diagnosticsSnapshot() -> SyncConnectionDiagnostics.Snapshot {

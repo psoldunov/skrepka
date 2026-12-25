@@ -170,10 +170,6 @@ public actor AvahiDiscovery: PeerDiscovery {
 
     /// Stops advertising and browsing, in one call.
     ///
-    /// Not a ``SkrepkaSync/PeerDiscovery`` requirement — that protocol has a
-    /// stop for each half — but a caller shutting down wants both and should
-    /// not have to remember which order they go in.
-    ///
     /// **Deliberately does not close the bus connection.** The session is
     /// injected and may be shared: the daemon hands the same one to
     /// ``ClockCheck``, because two connections to a bus get two unique names

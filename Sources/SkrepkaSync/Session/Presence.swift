@@ -1,0 +1,223 @@
+import Foundation
+
+/// This device on the local network: the peers it sees, and the record they
+/// find it by.
+///
+/// Owns one ``PeerDiscovery`` from the browse to the goodbye. Browsing goes
+/// first and alone, because on a Mac it is the operation that waits for the
+/// Local Network permission where publishing and resolving are refused outright;
+/// both wait here for ``DiscoveryEvent/ready``.
+actor Presence {
+    struct Snapshot: Sendable {
+        /// Whether the network has let this device on, once at least.
+        var isReady = false
+        var isPublished = false
+        var sightings: [SyncDeviceID: PeerSighting] = [:]
+        var browseFailure: (any Error)?
+        var publishFailure: (error: any Error, willRetry: Bool)?
+    }
+
+    /// The picture after each change, newest only.
+    nonisolated let snapshots: AsyncStream<Snapshot>
+
+    private let localDeviceID: SyncDeviceID
+    private let log: @Sendable (String) -> Void
+    private let sink: AsyncStream<Snapshot>.Continuation
+    private var snapshot = Snapshot() {
+        didSet { sink.yield(snapshot) }
+    }
+
+    private var discovery: (any PeerDiscovery)?
+    private var isStopped = false
+
+    /// Peers whose record the browse did not carry, seen before resolving was
+    /// allowed.
+    private var unread: [DiscoveredPeer] = []
+    private var readCount = 0
+    /// The newest read each record has been taken from, by instance name.
+    private var newestRead: [String: Int] = [:]
+
+    private var wanted: ServiceDescriptor?
+    /// What the responder last confirmed, or nil when it has to be asked again.
+    private var published: ServiceDescriptor?
+    private var isPublishing = false
+    private var failedAttempts = 0
+    private var retry: Task<Void, Never>?
+    private var lossWatch: Task<Void, Never>?
+
+    init(localDeviceID: SyncDeviceID, log: @escaping @Sendable (String) -> Void) {
+        self.localDeviceID = localDeviceID
+        self.log = log
+        (snapshots, sink) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+    }
+
+    /// Starts browsing through the discovery `open` answers with.
+    ///
+    /// A device with no responder still listens and still dials nobody, so
+    /// failing to open one is reported rather than thrown.
+    func start(_ open: @escaping @Sendable () async throws -> any PeerDiscovery) {
+        Task {
+            do {
+                let discovery = try await open()
+                guard !isStopped else { return await discovery.stopEverything() }
+                self.discovery = discovery
+                for await event in try await discovery.startBrowsing() where !isStopped {
+                    note(event)
+                }
+            } catch {
+                snapshot.browseFailure = error
+                log("Cannot look for peers: \(error)")
+            }
+        }
+    }
+
+    /// Takes this device off the network for good. A publish still in flight
+    /// is withdrawn when it lands rather than waited for.
+    func stop() async {
+        isStopped = true
+        retry?.cancel()
+        lossWatch?.cancel()
+        sink.finish()
+        await discovery?.stopEverything()
+    }
+
+    /// A peer's address as of now: it outlives neither sleep nor a network
+    /// change, so ask immediately before dialling.
+    func resolve(_ deviceID: SyncDeviceID) async throws -> ResolvedPeer {
+        guard snapshot.isReady, let discovery, let sighting = snapshot.sightings[deviceID] else {
+            throw DiscoveryError.resolutionFailed(
+                peer: deviceID.fingerprint, reason: "not on the network")
+        }
+        return try await discovery.resolve(sighting.peer)
+    }
+
+    // MARK: - Browsing
+
+    private func note(_ event: DiscoveryEvent) {
+        switch event {
+        case .appeared(let peer), .changed(let peer):
+            sight(peer)
+        case .disappeared(let peer):
+            newestRead[peer.instanceName] = readCount
+            unread.removeAll { $0.instanceName == peer.instanceName }
+            snapshot.sightings = snapshot.sightings.filter { $1.peer.instanceName != peer.instanceName }
+        case .ready:
+            snapshot.isReady = true
+            snapshot.browseFailure = nil
+            for peer in unread { read(peer) }
+            unread = []
+            published = nil
+            publishAfresh()
+        case .stalled(let error), .failed(let error):
+            snapshot.browseFailure = error
+            log("Cannot see the network: \(error)")
+        }
+    }
+
+    private func sight(_ peer: DiscoveredPeer) {
+        switch peer.advertisement {
+        case .read(let advertisement): record(advertisement, of: peer)
+        case .unread where snapshot.isReady: read(peer)
+        case .unread: unread.append(peer)
+        case .unreadable(let error): log("Ignoring \(peer.instanceName): \(error)")
+        }
+    }
+
+    /// Resolves a peer for its record.
+    ///
+    /// Avahi reports one peer once per interface, and any of those may be the
+    /// one that resolves, so reads run side by side. An answer is dropped only
+    /// when a later read has answered or the peer has gone since.
+    private func read(_ peer: DiscoveredPeer) {
+        guard let discovery else { return }
+        readCount += 1
+        let number = readCount
+        Task {
+            do {
+                let advertisement = try await discovery.resolve(peer).advertisement
+                guard number > newestRead[peer.instanceName] ?? 0 else { return }
+                newestRead[peer.instanceName] = number
+                record(advertisement, of: peer)
+            } catch {
+                log("Cannot resolve \(peer.instanceName): \(error)")
+            }
+        }
+    }
+
+    private func record(_ advertisement: PeerAdvertisement, of peer: DiscoveredPeer) {
+        guard advertisement.deviceID != localDeviceID else { return }
+        snapshot.sightings[advertisement.deviceID] = PeerSighting(
+            peer: peer, advertisement: advertisement)
+    }
+
+    // MARK: - Being found
+
+    /// Publishes `descriptor`, and keeps it published, as soon as the network
+    /// allows it.
+    func advertise(_ descriptor: ServiceDescriptor) {
+        guard descriptor != wanted else { return }
+        wanted = descriptor
+        publishAfresh()
+    }
+
+    private func publishAfresh() {
+        failedAttempts = 0
+        publish()
+    }
+
+    /// Brings the published record to ``wanted``, one update at a time.
+    private func publish() {
+        retry?.cancel()
+        guard snapshot.isReady, !isStopped, !isPublishing, let discovery else { return }
+        isPublishing = true
+        Task {
+            defer { isPublishing = false }
+            while !isStopped, let wanted, wanted != published {
+                do {
+                    try await discovery.updateAdvertisement(wanted)
+                } catch {
+                    return publishingFailed(error)
+                }
+                guard !isStopped else { return await discovery.stopAdvertising() }
+                published = wanted
+                failedAttempts = 0
+                snapshot.isPublished = true
+                snapshot.publishFailure = nil
+                watchForLoss(discovery)
+            }
+        }
+    }
+
+    /// Reports a record that is not up and decides whether to try again — see
+    /// ``PublishRetryPolicy``.
+    private func publishingFailed(_ error: any Error) {
+        guard !isStopped else { return }
+        published = nil
+        snapshot.isPublished = false
+        log("Cannot publish this device: \(error)")
+        switch PublishRetryPolicy.recovery(from: error, afterAttempts: failedAttempts) {
+        case .waitForAccess:
+            snapshot.publishFailure = (error, willRetry: true)
+        case .giveUp:
+            snapshot.publishFailure = (error, willRetry: false)
+        case .retry(let delay):
+            snapshot.publishFailure = (error, willRetry: true)
+            failedAttempts += 1
+            retry = Task {
+                try? await Task.sleep(for: delay)
+                if !Task.isCancelled { publish() }
+            }
+        }
+    }
+
+    /// Follows the record that has just been confirmed, in place of the one
+    /// before it.
+    private func watchForLoss(_ discovery: any PeerDiscovery) {
+        lossWatch?.cancel()
+        lossWatch = Task {
+            for await error in await discovery.advertisementFailures() where !Task.isCancelled {
+                publishingFailed(error)
+            }
+        }
+    }
+}

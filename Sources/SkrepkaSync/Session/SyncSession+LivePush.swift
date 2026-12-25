@@ -1,0 +1,107 @@
+import Foundation
+
+/// One local copy, from the moment it was seen to the moment it is ready to
+/// offer. Drop it to offer nothing.
+public struct CopyTicket: Sendable {
+    let id: UUID
+    let session: SyncSession
+
+    /// Pushes the copy to every peer that takes live pushes, unless something
+    /// newer has been copied or pushed here since, or it came from a peer.
+    ///
+    /// Returns without waiting for the peers.
+    ///
+    /// - Parameter prepare: describes the copy as this device, which it is
+    ///   given. Called only when there is a peer to push to; nil declines.
+    public func offer(
+        _ prepare:
+            @Sendable (SyncDeviceID) async -> (meta: SyncClipMeta, payloads: [RepresentationKey: Data])?
+    ) async {
+        await session.offer(id, prepare)
+    }
+}
+
+/// Live push, both directions, and the gate that stops it looping.
+extension SyncSession {
+    // MARK: - Sending
+
+    /// Notes a copy made on this device, which supersedes whatever a peer has
+    /// pushed and not yet written.
+    ///
+    /// Call it for every copy as soon as it is seen, before preparing or
+    /// storing it, whether or not sync is on.
+    ///
+    /// - Parameter contentHash: the copy's hash, or nil for one that was
+    ///   refused and will not be offered.
+    @discardableResult
+    public func copied(_ contentHash: String?) -> CopyTicket {
+        guard let contentHash else {
+            gate.noteUnrecordedCopy()
+            return CopyTicket(id: UUID(), session: self)
+        }
+        return CopyTicket(id: gate.noteDeferredCopy(contentHash), session: self)
+    }
+
+    func offer(
+        _ ticket: UUID,
+        _ prepare:
+            @Sendable (SyncDeviceID) async -> (meta: SyncClipMeta, payloads: [RepresentationKey: Data])?
+    ) async {
+        guard let local = stack?.runtime.deviceID, !receivers.isEmpty,
+            let (meta, payloads) = await prepare(local),
+            gate.admitDeferredCopy(
+                meta.contentHash, ticket: ticket, isConcealed: meta.isConcealed, at: Date())
+        else { return }
+        for (deviceID, link) in receivers {
+            let previous = stack?.pushes[deviceID]
+            stack?.pushes[deviceID] = Task {
+                await previous?.value
+                await link.push(meta, payloads: payloads)
+            }
+        }
+    }
+
+    /// The links live push is on for.
+    private var receivers: [SyncDeviceID: PeerLink] {
+        (stack?.links ?? [:]).filter { livePush(for: $0.key).isOn }
+    }
+
+    // MARK: - Receiving
+
+    /// Takes a push that is already in the history to the clipboard, if its
+    /// bytes came with it.
+    func pushArrived(
+        _ meta: SyncClipMeta,
+        inline payloads: [RepresentationKey: Data],
+        from sender: SyncDeviceID,
+        stack id: SyncStack.ID
+    ) async {
+        guard update(id, { $0.activity[sender, default: PeerActivity()].received += 1 }) else { return }
+        announce()
+        guard !payloads.isEmpty else { return }
+        gate.noteAwaitingBytes(meta.contentHash)
+        await handOver(meta, payloads, stack: id)
+    }
+
+    /// Fetches the bytes of a push too large to carry them, over this device's
+    /// own link to the sender: the only connection it may ask on.
+    func fetchPush(_ meta: SyncClipMeta, from sender: SyncDeviceID, stack id: SyncStack.ID) async {
+        guard let link = running(id)?.links[sender] else { return }
+        gate.noteAwaitingBytes(meta.contentHash)
+        await link.fetchPushed(meta)
+    }
+
+    /// Puts pushed content on the clipboard unless something newer got there
+    /// while it was being prepared, or sync went off.
+    func handOver(
+        _ meta: SyncClipMeta,
+        _ payloads: [RepresentationKey: Data],
+        stack id: SyncStack.ID
+    ) async {
+        guard running(id) != nil, !meta.isConcealed, !payloads.isEmpty,
+            let write = await clipboard(meta, payloads),
+            running(id) != nil, gate.claimFetched(meta.contentHash, at: Date())
+        else { return }
+        await write()
+    }
+}

@@ -29,3 +29,41 @@ public enum PeerLinkEvent: Sendable, Hashable {
     /// settings pane rather than for a log.
     case failed(reason: String)
 }
+
+extension PeerLinkEvent {
+    /// `event` as the callers that word failures themselves receive it.
+    init(_ event: LinkEvent, describeFailure: (any Error) -> String) {
+        self =
+            switch event {
+            case .connecting: .connecting
+            case .connected(let peer): .connected(name: peer.deviceName, platform: peer.platform)
+            case .synced(let learned): .synced(learned: learned, at: Date())
+            case .pushed: .pushed
+            case .failed(let error): .failed(reason: describeFailure(error))
+            }
+    }
+}
+
+extension PeerLink {
+    /// The link as the daemon and the Mac app assemble it by hand, with the
+    /// failure already worded. Goes with ``PeerLinkEvent`` once both run a
+    /// ``SyncSession``.
+    public init(
+        peerDeviceID: SyncDeviceID,
+        runtime: SyncRuntime,
+        resolve: @escaping @Sendable () async throws -> ResolvedPeer,
+        report: @escaping @Sendable (SyncDeviceID, PeerLinkEvent) async -> Void,
+        describeFailure: @escaping @Sendable (any Error) -> String = { String(describing: $0) },
+        onPushFetched: @escaping LivePushSink = { _, _ in }
+    ) {
+        self.init(
+            peerDeviceID: peerDeviceID,
+            runtime: runtime,
+            resolve: resolve,
+            onEvent: { event in
+                await report(peerDeviceID, PeerLinkEvent(event, describeFailure: describeFailure))
+            },
+            onPushFetched: onPushFetched
+        )
+    }
+}

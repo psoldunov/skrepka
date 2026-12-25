@@ -1,0 +1,172 @@
+import Foundation
+import Testing
+
+@testable import SkrepkaSync
+
+/// What a session holds, and what makes it let go.
+@Suite("SyncSession lifecycle")
+struct SyncSessionLifecycleTests {
+    @Test("Nothing is published, resolved or dialled before the network allows it")
+    func waitsForAccess() async throws {
+        let network = FakeNetwork()
+        let alpha = try SessionDevice("alpha", on: network)
+        let beta = try SessionDevice("beta", on: network)
+        for device in [alpha, beta] { try await device.session.setEnabled(true) }
+        try await alpha.when { $0.peer(beta.deviceID)?.sighting != nil }
+        try await alpha.pair(with: beta)
+        try await alpha.session.setEnabled(false)
+        try await beta.session.setEnabled(false)
+
+        let denied = FakeDiscovery(on: network, hasAccess: false)
+        let again = alpha.restarted(with: denied)
+        try await beta.session.setEnabled(true)
+        try await again.setEnabled(true)
+        try await again.when { $0.peer(beta.deviceID)?.sighting != nil }
+        #expect(await again.resync() == 0)
+        #expect(await denied.resolutions == 0)
+        #expect(await denied.publishAttempts == 0)
+
+        await denied.grantAccess()
+        try await again.when { $0.isPublished && $0.peer(beta.deviceID)?.activity.lastSyncedAt != nil }
+        try await again.setEnabled(false)
+    }
+
+    @Test("A peer that has to be resolved for its record is read once the network allows it")
+    func readsUnreadRecords() async throws {
+        let network = FakeNetwork()
+        let beta = try SessionDevice("beta", on: network)
+        try await beta.session.setEnabled(true)
+        try await beta.when { $0.isPublished }
+        let blind = FakeDiscovery(on: network, hasAccess: false, carriesRecords: false)
+        let alpha = beta.restarted(with: blind, as: try DeviceCertificate.generate())
+        try await alpha.setEnabled(true)
+        #expect(await blind.resolutions == 0)
+
+        await blind.grantAccess()
+        try await alpha.when { $0.peer(beta.deviceID)?.name == "beta" }
+        let window = try await beta.session.openPairing(for: .seconds(60))
+        try await alpha.when {
+            $0.peer(beta.deviceID)?.sighting?.advertisement.pairingPort == UInt16(window.port)
+        }
+        try await beta.session.setEnabled(false)
+        try await alpha.when { $0.peers.isEmpty }
+        try await alpha.setEnabled(false)
+    }
+
+    /// The daemon compared the paired set with its links, which a browse event
+    /// had already changed, and so never pinned the new device.
+    @Test("A browse event between a save and the rebind does not lose the pin")
+    func pinsThroughABrowseEvent() async throws {
+        let (alpha, beta) = try await twoDevices()
+        await beta.trust.beforeSaving { [discovery = beta.discovery, session = beta.session] in
+            await discovery.grantAccess()
+            _ = await session.resync()
+        }
+        try await alpha.pair(with: beta)
+        try await alpha.whenSynced(with: beta)
+        #expect(await beta.session.state.peer(alpha.deviceID)?.activity.hasDialledIn == true)
+    }
+
+    @Test("A forgotten device is unpinned, and its links end")
+    func unpairs() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await alpha.pair(with: beta)
+        try await alpha.whenSynced(with: beta)
+
+        try await beta.session.unpair(alpha.deviceID)
+        #expect(await beta.session.state.isPaired(with: alpha) == false)
+        #expect(await beta.session.resync() == 0)
+        #expect(await alpha.session.resync() == 1)
+        try await alpha.when { state in
+            if case .failed = state.peer(beta.deviceID)?.activity.link { true } else { false }
+        }
+    }
+
+    @Test("Off closes everything, and on again takes the same port and finds its peers")
+    func restarts() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await alpha.pair(with: beta)
+        try await alpha.whenSynced(with: beta)
+        try await alpha.session.setEnabled(false)
+
+        let off = await alpha.session.state
+        #expect(!off.isOn)
+        #expect(off.syncPort == nil)
+        #expect(off.isPaired(with: beta))
+        #expect(off.peer(beta.deviceID)?.sighting == nil)
+        #expect(await alpha.session.resync() == 0)
+        try await beta.when { $0.peer(alpha.deviceID)?.sighting == nil }
+
+        try await alpha.session.setEnabled(true)
+        try await alpha.whenSynced(with: beta)
+    }
+
+    @Test("Quick flips of the switch end where the last one left it")
+    func flips() async throws {
+        let device = try SessionDevice("alone", on: FakeNetwork())
+        let on = Task { try await device.session.setEnabled(true) }
+        try await device.when { $0.isOn }
+        try await device.session.setEnabled(false)
+        async let again: Void = device.session.setEnabled(true)
+        try await again
+        _ = await on.result
+        #expect(await device.session.state.isOn)
+        try await device.session.setEnabled(false)
+        #expect(await device.session.state.isOn == false)
+    }
+
+    @Test("A roster that cannot be read once keeps sync off, and the next try pairs nobody anew")
+    func survivesAFailedRead() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await alpha.pair(with: beta)
+        try await alpha.session.setEnabled(false)
+
+        await alpha.trust.failReads(1)
+        let again = alpha.restarted(with: alpha.discovery)
+        await #expect(throws: FaultyTrustStore.Fault.self) { try await again.setEnabled(true) }
+        try await again.setEnabled(true)
+        let state = await again.state
+        #expect(state.isPaired(with: beta))
+        #expect(state.problems.isEmpty)
+        try await again.setEnabled(false)
+    }
+
+    @Test("A store that stops answering while sync is on costs no pairing")
+    func readsOnlyOnce() async throws {
+        let (alpha, beta) = try await twoDevices()
+        await beta.trust.failReads(.max)
+        try await alpha.pair(with: beta)
+        try await alpha.whenSynced(with: beta)
+    }
+
+    @Test("Pairings and settings can be changed with sync off")
+    func worksWhileOff() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await alpha.pair(with: beta)
+        try await alpha.session.setEnabled(false)
+        #expect(try await alpha.session.setLivePush(.off, for: beta.deviceID).isOn == false)
+        #expect(await alpha.trust.livePushChoice(for: beta.deviceID) == .off)
+        try await alpha.session.unpair(beta.deviceID)
+        #expect(await alpha.session.state.peers.isEmpty)
+    }
+}
+
+extension SessionDevice {
+    /// The same device after a relaunch — its stores and a new session — or
+    /// another device altogether, given an `identity` of its own.
+    func restarted(with discovery: FakeDiscovery, as identity: DeviceCertificate? = nil) -> SyncSession {
+        var policy = SyncPolicy.linux(ports: .any)
+        policy.listenHost = LoopbackHarness.host
+        return SyncSession(
+            name: "relaunched",
+            policy: policy,
+            trust: identity.map { InMemoryTrustStore(identity: $0) } ?? trust,
+            history: store,
+            fileSync: FileSyncPolicy(),
+            transfers: TransferMonitor(),
+            discovery: { discovery },
+            clipboard: { _, _ in nil },
+            log: { _ in }
+        )
+    }
+}
