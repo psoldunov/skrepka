@@ -20,7 +20,7 @@ extension DialFailure {
     }
 
     /// Why a dial to pair with `peer` on `port` failed, as a sentence.
-    func pairingSentence(peer: String, port: UInt16) -> String {
+    func pairingSentence(peer: String, port: Int) -> String {
         switch self {
         case .noAnswer:
             """

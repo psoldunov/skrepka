@@ -29,11 +29,7 @@ struct LinkWriteTests {
             originDeviceID: device,
             representations: []
         )
-        let generation = await daemon.syncGeneration
-        await daemon.awaitBytes(meta.contentHash)
-
-        let targets = await daemon.handoffTargets(
-            meta, payloads: [:], generation: generation, requiringClipboard: false)
+        let targets = await daemon.handoffTargets(meta, payloads: [:])
 
         #expect(targets == ["text/plain;charset=utf-8": Data(Self.url.utf8)])
     }

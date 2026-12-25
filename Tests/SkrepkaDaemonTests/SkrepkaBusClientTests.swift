@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaSync
 import Testing
 
 @testable import SkrepkaDaemon
@@ -12,7 +13,7 @@ struct SkrepkaBusClientTests {
     /// timeout for a dial that was still running.
     @Test("a pairing call waits longer than the daemon's own dial deadline")
     func pairingCallOutlastsTheDial() {
-        #expect(SkrepkaBus.pairingCallTimeout > Daemon.pairDialTimeout)
+        #expect(SkrepkaBus.pairingCallTimeout > SyncPolicy.linux(ports: .any).pairingLimit)
         #expect(SkrepkaBus.pairingCallTimeout > SkrepkaBus.callTimeout)
     }
 

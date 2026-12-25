@@ -5,11 +5,9 @@ extension Daemon {
 
     /// Runs `work` after everything already queued, and returns a handle to it.
     ///
-    /// The daemon's own `enqueueLifecycle`. Bring-up, tear-down, opening the
-    /// pairing window and restarting a listener all mutate the same half-dozen
-    /// properties across several awaits, and an actor guarantees only that one
-    /// of them runs at a time between suspension points — not that one finishes
-    /// before the next begins.
+    /// Bring-up, tear-down and settings changes each span several awaits, and an
+    /// actor guarantees only that one of them runs at a time between suspension
+    /// points — not that one finishes before the next begins.
     ///
     /// **Anything already inside queued work calls the `perform…` half
     /// directly.** Awaiting this from within it waits for itself.

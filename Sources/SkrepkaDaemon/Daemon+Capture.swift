@@ -243,9 +243,11 @@ extension Daemon {
 extension Daemon: CaptureSink {
     package var fileLimit: Int { settings.fileSync.maximumBytes }
 
-    package func noteCopy(_ contentHash: String) -> UUID { livePushGate.noteDeferredCopy(contentHash) }
+    package func noteCopy(_ contentHash: String) async -> CopyTicket {
+        await session.copied(contentHash)
+    }
 
-    package func noteRefusedCopy() { livePushGate.noteUnrecordedCopy() }
+    package func noteRefusedCopy() async { await session.copied(nil) }
 
     /// Stores a copy, calling a copied picture file one first: this store
     /// decodes no pictures, so the row's kind and size come from the header.
@@ -257,7 +259,12 @@ extension Daemon: CaptureSink {
         return refined
     }
 
-    package func offer(_ item: ClipItem, ticket: UUID) async {
-        await offerLivePush(item, deferredCopy: ticket)
+    /// Asks the store for the row at offer time: a repeat of a concealed copy
+    /// stays concealed there, and is then not offered.
+    package func offer(_ item: ClipItem, ticket: CopyTicket) async {
+        await ticket.offer { [store] deviceID in
+            guard let stored = await store.livePushSummary(for: item) else { return nil }
+            return item.livePush(storedAs: stored, from: deviceID)
+        }
     }
 }

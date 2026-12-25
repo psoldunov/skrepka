@@ -99,11 +99,12 @@ struct PictureFilePreviewTests {
         let picture = ClipItem(kind: .imageFile, text: "2 pictures", payload: payload, fileURLs: files)
         let repeatCopy = ClipItem(kind: .file, text: "2 pictures", payload: payload, fileURLs: files)
         try #require(picture.contentHash == repeatCopy.contentHash)
-        try #require(await daemon.historyStore.capture(picture))
-        try #require(await daemon.historyStore.capture(repeatCopy))
+        try #require(await daemon.store.capture(picture))
+        try #require(await daemon.store.capture(repeatCopy))
 
         let device = try #require(SyncDeviceID(hex: FileSyncDocumentTests.peer))
-        let meta = try #require(await daemon.meta(for: repeatCopy, originDeviceID: device))
+        let stored = try #require(await daemon.store.livePushSummary(for: repeatCopy))
+        let meta = try #require(repeatCopy.livePush(storedAs: stored, from: device)).meta
         #expect(meta.kind == ClipKind.imageFile.rawValue)
         #expect(meta.fileCount == 2)
     }
@@ -118,7 +119,7 @@ struct PictureFilePreviewTests {
             FileBundle.File(name: "loop.gif", bytes: Self.gif),
         ])
         let payloads = [FileBundle.key: try bundle.encoded()]
-        try await daemon.historyStore.capture(
+        try await daemon.store.capture(
             try FileSyncDocumentTests.fileMeta(hash: hash, withBundle: true), payloads: payloads)
 
         let selector = ClipSelector.hash(hash)
@@ -159,7 +160,7 @@ struct PictureFilePreviewTests {
         try Self.gif.write(to: file)
         #expect(await Self.submitCopy(of: file, to: daemon))
 
-        let entry = try #require(try await daemon.historyStore.listing().first)
+        let entry = try #require(try await daemon.store.listing().first)
         #expect(!entry.localRepresentationTypes.contains(FileBundle.storageType))
         let clip = try #require(await daemon.historyDocument(limit: 0).clips.first)
         #expect(clip.kind == ClipKind.imageFile.rawValue)
@@ -212,7 +213,7 @@ struct PictureFilePreviewTests {
                 RepresentationDescriptor(key: FileBundle.key, byteCount: 128),
             ]
         )
-        try await daemon.historyStore.capture(meta, payloads: [key: Data(file.absoluteString.utf8)])
+        try await daemon.store.capture(meta, payloads: [key: Data(file.absoluteString.utf8)])
 
         let clip = try #require(await daemon.historyDocument(limit: 0).clips.first { $0.contentHash == hash })
         #expect(!clip.hasPreview)
@@ -229,7 +230,7 @@ struct PictureFilePreviewTests {
         let bundle = FileBundle(files: [FileBundle.File(name: "loop.gif", bytes: Self.gif)])
         let encoded = try bundle.encoded()
         let payloads = FileSyncDocumentTests.uriPayload.merging([FileBundle.key: encoded]) { held, _ in held }
-        try await daemon.historyStore.capture(
+        try await daemon.store.capture(
             try FileSyncDocumentTests.fileMeta(hash: hash, withBundle: true), payloads: payloads)
 
         let clip = try #require(await daemon.historyDocument(limit: 0).clips.first)
