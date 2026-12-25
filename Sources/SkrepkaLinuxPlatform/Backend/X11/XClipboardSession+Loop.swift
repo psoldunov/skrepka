@@ -153,6 +153,8 @@ extension XClipboardSession {
     /// `XNextEvent` can block, so call it only with an event already queued.
     /// Both command processing and event dispatch can enqueue X requests,
     /// so both flush before waiting on the display fd and the wakeup pipe.
+    /// A flush can itself read events off the socket into Xlib's queue, where
+    /// `poll` cannot see them, so the queue is checked again before waiting.
     ///
     /// - Parameters:
     ///   - commands: The queue drained before each wait.
@@ -173,6 +175,7 @@ extension XClipboardSession {
             }
             guard !connectionLost else { break }
             XFlush(display)
+            if !connectionLost, XEventsQueued(display, QueuedAlready) > 0 { continue }
             guard !connectionLost, waitForEvents(display, connection: connection, wakeup: wakeup) else {
                 break
             }

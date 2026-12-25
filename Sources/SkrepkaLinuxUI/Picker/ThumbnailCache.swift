@@ -1,6 +1,5 @@
 import CGtk4
 import Foundation
-import SkrepkaIPC
 
 /// Decoded thumbnails, one `GdkTexture` per ``PreviewTarget``, kept small.
 ///

@@ -1,5 +1,6 @@
 #if canImport(ImageIO)
     import Foundation
+    import SkrepkaSync
     import Testing
 
     @testable import SkrepkaCore
