@@ -15,8 +15,8 @@ import SkrepkaSync
 /// daemon links no image decoder, so at copy time it records only what the
 /// file's header says — that it is a picture, and its size — and the picture
 /// itself is read when `skrepka-gui` asks to draw the row, which decodes it on
-/// GdkPixbuf there and then. Portable, so its tests run on both platforms, but
-/// only the Linux daemon and store call it.
+/// GdkPixbuf there and then. The Mac asks it one thing, ``arrivedPicture(in:)``, so a
+/// picture a peer sends is told apart the same way on both.
 public enum ImageFileProbe {
     /// A bundle's one file, and what its header says.
     public typealias BundledPicture = (header: PictureHeader, bytes: Data)
@@ -84,6 +84,16 @@ public enum ImageFileProbe {
             let bytes = bundle.files.first?.bytes, let header = PictureHeader(bytes)
         else { return nil }
         return (header, bytes)
+    }
+
+    /// The size of the picture among bytes a peer sent, nil when there is none:
+    /// a bundle's one file, or a picture sent as itself.
+    static func arrivedPicture(in representations: [String: Data]) -> (width: Int?, height: Int?)? {
+        let header =
+            bundledPicture(in: representations)?.header
+            ?? PasteboardType.imageReadOrder.lazy
+            .compactMap { representations[$0].flatMap { PictureHeader($0) } }.first
+        return header.map { ($0.displaySize?.width, $0.displaySize?.height) }
     }
 
     /// Returns the picture and its bytes at `index` in the bundle held by `representations`.

@@ -122,15 +122,15 @@
 
             try await store.setPinned(id, to: true)
             let pinned = try #require(try await store.clipRow(id: id))
-            #expect(pinned.isPinned)
-            #expect(pinned.pinnedAt != nil)
-            #expect(pinned.pinnedBy == EngineFixtures.localDevice.hex)
+            #expect(pinned.clip.isPinned)
+            #expect(pinned.clip.pinnedAt != nil)
+            #expect(pinned.clip.pinnedBy == EngineFixtures.localDevice.hex)
 
             try await store.setPinned(id, to: true)
             #expect(try await store.clipRow(id: id) == pinned)
 
             try await store.setPinned(id, to: false)
-            #expect(try await store.clipRow(id: id)?.isPinned == false)
+            #expect(try await store.clipRow(id: id)?.clip.isPinned == false)
         }
 
         @Test("Checked deletion and clearing report removed rows")

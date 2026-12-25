@@ -50,7 +50,7 @@
         #endif
 
         public var retention: RetentionPolicy {
-            didSet { applyRetention() }
+            didSet { sweepRetention() }
         }
 
         /// This device's sync identity, once it has one.
@@ -176,7 +176,7 @@
                 let deletion = (record.contentHash, record.isConcealed, record.createdAt)
                 context.delete(record)
                 // A deletion is a fact peers have to learn, or the next sync brings
-                // it straight back. Eviction is not — see applyRetention().
+                // it straight back. Eviction is not — see sweepRetention().
                 try recordDeletions(of: [deletion])
                 try context.save()
                 project(removals: [id])
@@ -235,7 +235,7 @@
                 guard let record = try record(withID: id) else { return }
                 change(record)
                 try context.save()
-                project(upserts: [record])
+                project(upserts: [ClipRecordMapping.summary(from: record)])
             } catch {
                 // Same reason as capture(_:): a delta that never got published
                 // leaves the list describing a store that has moved on.

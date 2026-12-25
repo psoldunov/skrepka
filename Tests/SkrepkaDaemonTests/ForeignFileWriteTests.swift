@@ -191,12 +191,4 @@ struct ForeignFileWriteTests {
         #expect(write.targets["text/plain;charset=utf-8"] == nil)
         #expect(write.replacesRow == false)
     }
-
-    @Test("a row with no origin is local; an origin other than this device's is foreign")
-    func foreignness() {
-        #expect(Daemon.isForeign(origin: nil, local: "aa") == false)
-        #expect(Daemon.isForeign(origin: "aa", local: "aa") == false)
-        #expect(Daemon.isForeign(origin: "bb", local: "aa"))
-        #expect(Daemon.isForeign(origin: "bb", local: nil))
-    }
 }

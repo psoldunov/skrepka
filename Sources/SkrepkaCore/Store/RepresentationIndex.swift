@@ -19,7 +19,7 @@
     ///
     /// Keys are the *platform's own* representation names — macOS pasteboard type
     /// raw values — not the canonical media types the wire carries. Mapping to the
-    /// wire vocabulary is ``SyncMetaMapping``'s job, and it needs the origin key to
+    /// wire vocabulary is `RepresentationKeyMap`'s job, and it needs the origin key to
     /// keep a Mac↔Mac round trip lossless. See `RepresentationKey.origin`.
     ///
     /// Binary property list, matching ``ClipRecordMapping``: the index is written in

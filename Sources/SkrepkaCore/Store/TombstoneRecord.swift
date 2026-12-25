@@ -13,7 +13,7 @@
     /// because two machines that copied the same string generated different ones.
     ///
     /// **Eviction writes none of these.** A 500-item cap on one machine must not
-    /// wipe a peer configured to keep 5000 — see `HistoryStore.applyRetention()`.
+    /// wipe a peer configured to keep 5000 — see `HistoryStore.sweepRetention()`.
     ///
     /// Thin, like ``ClipRecord``: mapped to `SkrepkaSync.Tombstone` at the store
     /// boundary by ``TombstoneRecordMapping``.

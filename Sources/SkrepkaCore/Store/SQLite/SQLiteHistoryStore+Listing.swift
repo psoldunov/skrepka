@@ -42,35 +42,18 @@
             /// can draw a capability without claiming a preview they cannot send.
             public let localRepresentationTypes: [String]
             /// The device that recorded the row, as hex — nil for a row
-            /// recorded here before this device had a sync identity. What
-            /// tells a file row from another machine, whose paths do not
-            /// exist here, from one copied on this one.
-            public let originDeviceID: String?
+            /// recorded here before this device had a sync identity.
+            public var originDeviceID: String? { clip.originDeviceID }
             /// The size the row's index gives its file bundle, held or not —
             /// what tells a bundle still to come from one over this device's
             /// file-size limit. Nil for a row with no bundle.
             public let fileBundleBytes: Int?
-            /// ``ForeignFileGuard/mayBeLearned(pinnedBy:fileURLStrings:)``
-            /// for the stored row.
-            public let mayBeLearned: Bool
+            let clip: ClipState
 
-            public init(
-                summary: ClipSummary,
-                contentHash: String,
-                representationTypes: [String],
-                localRepresentationTypes: [String],
-                originDeviceID: String? = nil,
-                fileBundleBytes: Int? = nil,
-                mayBeLearned: Bool = false
-            ) {
-                self.summary = summary
-                self.contentHash = contentHash
-                self.representationTypes = representationTypes
-                self.localRepresentationTypes = localRepresentationTypes
-                self.originDeviceID = originDeviceID
-                self.fileBundleBytes = fileBundleBytes
-                self.mayBeLearned = mayBeLearned
-            }
+            /// See ``SkrepkaSync/ClipState/isForeign(to:)``.
+            ///
+            /// - Parameter localDeviceID: this device's identity as hex, nil when unknown.
+            public func isForeign(to localDeviceID: String?) -> Bool { clip.isForeign(to: localDeviceID) }
         }
 
         /// The whole history, newest first with pinned entries hoisted.
@@ -90,30 +73,19 @@
             let rows = try clipRows(.everything, trailing: "ORDER BY created_at DESC, rowid ASC")
             let indexes = try representationIndexes(.everything)
             let localTypes = try locallyHeldRepresentationTypes()
-            let hashes = Dictionary(rows.map { ($0.id, $0.contentHash) }) { first, _ in first }
-            let origins = Dictionary(
-                rows.compactMap { row in row.originDeviceID.map { (row.id, $0) } }
-            ) { first, _ in first }
-            let learned = Set(
-                rows.filter {
-                    ForeignFileGuard.mayBeLearned(pinnedBy: $0.pinnedBy, fileURLStrings: $0.fileURLStrings)
-                }.map(\.id))
-            let ordered = ClipProjection(ordered: rows.map(SQLiteClipMapping.summary(from:))).items
-            return ordered.map { summary in
-                ClipListing(
-                    summary: summary,
-                    // A row that came out of `clipRows` always has a hash — the
-                    // column is `NOT NULL` and `SQLiteClipRow` refuses to decode
-                    // without one. The fallback is unreachable and is an empty
-                    // string rather than a force-unwrap, because an unreachable
-                    // crash is still a crash.
-                    contentHash: hashes[summary.id] ?? "",
-                    representationTypes: (indexes[summary.id]?.keys).map { $0.sorted() } ?? [],
-                    localRepresentationTypes: localTypes[summary.id] ?? [],
-                    originDeviceID: origins[summary.id],
-                    fileBundleBytes: indexes[summary.id]?[FileBundle.storageType],
-                    mayBeLearned: learned.contains(summary.id)
-                )
+            let rowsByID = Dictionary(rows.map { ($0.id, $0) }) { first, _ in first }
+            let ordered = ClipProjection(ordered: rows.map(\.summary)).items
+            return ordered.compactMap { summary in
+                rowsByID[summary.id].map { row in
+                    ClipListing(
+                        summary: summary,
+                        contentHash: row.contentHash,
+                        representationTypes: (indexes[row.id]?.keys).map { $0.sorted() } ?? [],
+                        localRepresentationTypes: localTypes[row.id] ?? [],
+                        fileBundleBytes: indexes[row.id]?[FileBundle.storageType],
+                        clip: row.clip
+                    )
+                }
             }
         }
 

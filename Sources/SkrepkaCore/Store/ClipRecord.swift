@@ -4,6 +4,7 @@
 #if canImport(SwiftData)
 
     import Foundation
+    import SkrepkaSync
     import SwiftData
 
     /// The persisted shape of a history entry.
@@ -81,7 +82,7 @@
 
         /// When the pin was last written — the timestamp half of the pin's
         /// last-writer-wins register. `nil` on a row pinned before sync existed;
-        /// ``SyncMetaMapping`` falls back to ``createdAt`` for those.
+        /// ``SkrepkaSync/ClipState`` falls back to ``createdAt`` for those.
         var pinnedAt: Date?
         /// `SyncDeviceID.hex` of whoever last wrote the pin, for the register's
         /// tie-break. Stored as a string because `SyncDeviceID` is a `SkrepkaSync`
@@ -99,49 +100,23 @@
         /// Representation byte counts for bytes held locally. Nil marks a row awaiting backfill.
         var heldRepresentationIndex: Data?
 
-        /// Assembles a captured or received clip from the values the store persists.
-        init(
-            id: UUID,
-            kindRaw: String,
-            text: String,
-            sourceBundleID: String?,
-            createdAt: Date,
-            isPinned: Bool,
-            isConcealed: Bool,
-            contentHash: String,
-            imageWidth: Int?,
-            imageHeight: Int?,
-            byteCount: Int?,
-            thumbnailData: Data?,
-            stackIcons: [Data]? = nil,
-            fileURLStrings: [String]? = nil,
-            fileCount: Int? = nil,
-            payloadData: Data,
-            pinnedAt: Date? = nil,
-            pinnedBy: String? = nil,
-            originDeviceID: String? = nil,
-            representationIndex: Data? = nil
-        ) {
+        /// A row with no bytes and nothing measured yet.
+        init(id: UUID = UUID(), contentHash: String, clip: ClipState) {
             self.id = id
-            self.kindRaw = kindRaw
-            self.text = text
-            self.sourceBundleID = sourceBundleID
-            self.createdAt = createdAt
-            self.isPinned = isPinned
-            self.isConcealed = isConcealed
             self.contentHash = contentHash
-            self.imageWidth = imageWidth
-            self.imageHeight = imageHeight
-            self.byteCount = byteCount
-            self.thumbnailData = thumbnailData
-            self.stackIcons = stackIcons
-            self.fileURLStrings = fileURLStrings
-            self.fileCount = fileCount
-            self.payloadData = payloadData
-            self.pinnedAt = pinnedAt
-            self.pinnedBy = pinnedBy
-            self.originDeviceID = originDeviceID
-            self.representationIndex = representationIndex
+            kindRaw = clip.kind
+            text = clip.text
+            sourceBundleID = clip.sourceBundleID
+            createdAt = clip.createdAt
+            isPinned = clip.isPinned
+            pinnedAt = clip.pinnedAt
+            pinnedBy = clip.pinnedBy
+            isConcealed = clip.isConcealed
+            imageWidth = clip.imageWidth
+            imageHeight = clip.imageHeight
+            originDeviceID = clip.originDeviceID
+            fileURLStrings = clip.fileURLStrings
+            fileCount = clip.fileCount
         }
     }
 

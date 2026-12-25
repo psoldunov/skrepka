@@ -1,6 +1,6 @@
 // Eviction, split from HistoryStore.swift so the store there stays under the
 // file ceiling. Linux gets a separate SQLite conformance in `Store/SQLite/`,
-// which carries the same rule in `SQLiteHistoryStore.applyRetention()` (D-3, D-9).
+// which carries the same rule in `SQLiteHistoryStore.sweepRetention()` (D-3, D-9).
 #if canImport(SwiftData)
 
     import Foundation
@@ -8,7 +8,10 @@
     import os
 
     extension HistoryStore {
-        /// Evicts entries past the retention cap.
+        /// Evicts entries past the retention limits.
+        ///
+        /// Runs after every local copy and on
+        /// ``RetentionPolicy/keepSweeping(isolation:_:)``'s schedule.
         ///
         /// **This writes no tombstones, and that is the point.** It is one file
         /// away from ``delete(_:)`` and the difference is invisible to anyone who
@@ -21,17 +24,22 @@
         ///
         /// Anything that starts writing tombstones from this method is a bug, not
         /// a fix.
-        func applyRetention() {
-            let doomed = retention.idsToEvict(from: items)
-            guard !doomed.isEmpty else { return }
+        ///
+        /// - Returns: how many entries it evicted.
+        @discardableResult
+        public func sweepRetention(now: Date = Date()) -> Int {
+            let doomed = retention.idsToEvict(from: items, now: now)
+            guard !doomed.isEmpty else { return 0 }
             do {
                 try context.delete(model: ClipRecord.self, where: #Predicate { doomed.contains($0.id) })
                 try context.save()
                 // The evicted id set is the delta, so the list is edited rather
                 // than rebuilt — see ``project(upserts:removals:)``.
                 project(removals: doomed)
+                return doomed.count
             } catch {
                 SkrepkaLog.store.error("Failed to apply retention: \(error.localizedDescription)")
+                return 0
             }
         }
     }

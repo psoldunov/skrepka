@@ -18,10 +18,10 @@
         public func livePushSummary(for item: ClipItem) -> ClipSummary? {
             guard !item.isConcealed else { return nil }
             do {
-                guard let row = try clipRow(contentHash: item.contentHash), !row.isConcealed else {
+                guard let row = try clipRow(contentHash: item.contentHash), !row.clip.isConcealed else {
                     return nil
                 }
-                return SQLiteClipMapping.summary(from: row)
+                return row.summary
             } catch {
                 SkrepkaLog.store.error(
                     "Failed to check whether a clip can be pushed: \(error.localizedDescription)")
@@ -71,6 +71,19 @@
             try clipRows(.contentHash(contentHash), trailing: "LIMIT 1").first
         }
 
+        /// What the rows for these hashes say, by hash, in one query.
+        func clips(matching contentHashes: [String]) throws -> [String: ClipState] {
+            guard !contentHashes.isEmpty else { return [:] }
+            let rows = try clipRows(.contentHashes(contentHashes))
+            return Dictionary(rows.map { ($0.contentHash, $0.clip) }) { first, _ in first }
+        }
+
+        /// Rewrites the row for a content hash. Caller owns the transaction.
+        func update(_ contentHash: String, to clip: ClipState) throws {
+            try database.run(
+                SQLiteClipRow.update, SQLiteClipRow.updateBindings(contentHash: contentHash, clip: clip))
+        }
+
         /// Inserts a clip and its representations. Caller owns the transaction.
         func insert(_ row: SQLiteClipRow, representations: [SQLiteRepresentationRow]) throws {
             try database.run(SQLiteClipRow.insert, row.bindings)
@@ -96,6 +109,20 @@
                 rows.append(row)
             }
             return rows
+        }
+
+        /// The types one clip has bytes for, read without touching the bytes.
+        func heldRepresentationTypes(clipID: UUID) throws -> Set<String> {
+            var types: Set<String> = []
+            try database.query(
+                """
+                SELECT "type" FROM clip_representation WHERE clip_id = ? AND bytes IS NOT NULL
+                """,
+                [.value(clipID)]
+            ) { statement in
+                if let type = statement.text(0) { types.insert(type) }
+            }
+            return types
         }
 
         /// The representation index of every clip the filter admits, keyed by clip

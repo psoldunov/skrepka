@@ -157,7 +157,7 @@ extension Daemon {
             return .unavailable("that entry has no files to preview", contentHash: hash)
         }
         let local = await localDeviceHex(ifAnyOf: [entry])
-        if Self.isForeign(entry, local: local) {
+        if entry.isForeign(to: local) {
             guard
                 let picture = ImageFileProbe.bundledPicture(
                     at: index, in: contents.payload.representations)
@@ -196,7 +196,7 @@ extension Daemon {
         let hash = entry.contentHash
         let local = await localDeviceHex(ifAnyOf: [entry])
         guard entry.summary.kind == .imageFile, fileURLs.count == 1, let url = fileURLs.first,
-            !Self.isForeign(entry, local: local)
+            !entry.isForeign(to: local)
         else { return .unavailable("that entry has no picture to preview", contentHash: hash) }
         return await Self.previewFile(at: url, hash: hash, limit: limit)
     }

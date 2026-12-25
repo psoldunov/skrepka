@@ -1,3 +1,5 @@
+import SkrepkaSync
+
 #if canImport(os)
     import os
 #else
@@ -41,5 +43,16 @@ public enum SkrepkaLog {
         #else
             Logger(label: "\(subsystem).\(category)")
         #endif
+    }
+}
+
+extension SkrepkaLog {
+    /// Reports concealed content a peer offered, which no peer should.
+    static func noteConcealedOffers(in actions: [MergeAction]) {
+        let refused = actions.count { action in
+            if case .insert(let meta) = action { meta.isConcealed } else { false }
+        }
+        guard refused > 0 else { return }
+        store.error("Refused \(refused) concealed items offered by a peer; concealed content does not sync.")
     }
 }

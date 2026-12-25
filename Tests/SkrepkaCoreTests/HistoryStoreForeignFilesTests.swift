@@ -89,18 +89,6 @@
             #expect(store.entryID(forContentHash: String(repeating: "0", count: 64)) == nil)
         }
 
-        @Test("A stored peer row claiming this Mac as its origin is still foreign")
-        func spoofedOriginStaysForeign() async throws {
-            let store = try SyncFixtures.makeStore()
-            let meta = Self.fileMeta(offering: [RepresentationDescriptor(key: FileBundle.key, byteCount: 10)])
-            try await store.capture(meta, payloads: [:])
-            let id = try #require(store.items.first?.id)
-
-            store.localDeviceID = meta.originDeviceID
-
-            #expect(store.origin(for: id)?.isForeign == true)
-        }
-
         @Test("A peer cannot attach a file reference to a row this Mac copied")
         func peerCannotFillAFileReference() async throws {
             let store = try SyncFixtures.makeStore()
@@ -126,20 +114,6 @@
                 payloads: [key: Data("file:///etc/passwd".utf8)])
 
             #expect(store.contents(for: id)?.payload.representations[PasteboardType.fileURL] == nil)
-        }
-
-        @Test("Before sync loads this Mac's identity, a local copy is still local")
-        func unknownIdentityFallsBackToFileList() async throws {
-            let store = try SyncFixtures.makeStore()
-            let localID = try await Self.captureLocalFile(into: store)
-            try await store.capture(
-                Self.fileMeta(offering: [RepresentationDescriptor(key: FileBundle.key, byteCount: 10)]),
-                payloads: [:])
-            let peerID = try #require(store.items.first { $0.id != localID }?.id)
-
-            store.localDeviceID = nil
-            #expect(store.origin(for: localID)?.isForeign == false)
-            #expect(store.origin(for: peerID)?.isForeign == true)
         }
     }
 

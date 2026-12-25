@@ -114,18 +114,26 @@ public enum ForeignFileGuard {
         return clipboard(forNames: preview).payload.representations
     }
 
-    /// Whether a stored row may have come from a peer whatever origin it names.
+    /// The bytes of a peer's offer a row takes in: those it lacks.
     ///
-    /// A row made from a peer's offer always records who set its pin and never a
-    /// file list. A local capture records no pin author until it is pinned, so a
-    /// pinned local row without a file list also matches: the safe side.
+    /// Held bytes are never replaced, so a peer cannot swap what was copied
+    /// here, and a row recorded here takes no file reference at all.
     ///
     /// - Parameters:
-    ///   - pinnedBy: the stored author of the row's pin.
-    ///   - fileURLStrings: the stored file list.
-    /// - Returns: true when the row's file references must not be trusted.
-    public static func mayBeLearned(pinnedBy: String?, fileURLStrings: [String]?) -> Bool {
-        pinnedBy != nil && fileURLStrings == nil
+    ///   - payloads: everything the peer sent, listed in its offer or not.
+    ///   - held: the row, nil when the offer makes a new one.
+    ///   - heldTypes: the local types the row has bytes for.
+    /// - Returns: the missing bytes, keyed by local type.
+    static func missing(
+        from payloads: [RepresentationKey: Data],
+        in held: ClipState?,
+        holding heldTypes: Set<String>,
+        localDeviceID: SyncDeviceID?
+    ) -> [String: Data] {
+        // shortcut: a file reference refused here is fetched again each round; record refusals if that shows up.
+        let offered = RepresentationKeyMap.utiKeyed(payloads)
+        let isOwn = held?.isForeign(to: localDeviceID?.hex) == false
+        return (isOwn ? withoutFileReferences(offered) : offered).filter { !heldTypes.contains($0.key) }
     }
 
     /// Whether a URL representation points into a filesystem.

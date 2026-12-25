@@ -12,8 +12,8 @@ import SkrepkaCore
 /// every arrow press. So a miss reads the bytes from the store and decodes them
 /// once, and a hit does neither.
 ///
-/// An entry's *preview* never changes — `HistoryStore.backfillPreview` writes
-/// one only where there was none — so its id alone is a safe key. Its *stack*
+/// An entry's *preview* never changes — `HistoryStore` writes one only
+/// where there was none — so its id alone is a safe key. Its *stack*
 /// does change: a repeat copy rewrites the file list and the stack drawn from
 /// it, and the row's id does not change with them. So that half of the cache
 /// keys on the entry's ``ClipSummary/createdAt`` as well, which a repeat copy is

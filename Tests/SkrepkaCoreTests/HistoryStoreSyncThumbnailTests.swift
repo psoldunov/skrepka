@@ -14,7 +14,7 @@
     /// A row learned from a peer draws its own picture.
     ///
     /// No thumbnail crosses the wire — `SyncClipMeta` carries a text preview and
-    /// dimensions, and `SyncMetaMapping.makeRecord` leaves `thumbnailData` nil —
+    /// dimensions, and `ClipRecordMapping.makeRecord` leaves `thumbnailData` nil —
     /// and the local detail pass never sees content a peer sent. So the arriving
     /// bytes are the only chance a synced picture has of being drawn, and without
     /// it the picker shows a kind symbol on a text-height row: `ThumbnailCache`
@@ -125,9 +125,7 @@
         /// refusing, so ``ThumbnailMaker/pixelSize(of:)`` measured a PDF at
         /// `0 × 0` — a real value, and coalescing cannot decline one. A row
         /// learned as `2560 × 1440` read `0 × 0` from the moment its picture
-        /// landed, and permanently: the thumbnail is set by then, so the guard in
-        /// ``HistoryStore/backfillPreview(_:into:)`` stops a later round carrying
-        /// the PNG from putting it right.
+        /// landed, and permanently.
         ///
         /// A round that carries an item's PDF and not its PNG is ordinary rather
         /// than contrived. `SyncExchange.fetchPayloads` spends one

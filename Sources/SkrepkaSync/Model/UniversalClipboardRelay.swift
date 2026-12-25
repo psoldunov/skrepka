@@ -111,16 +111,15 @@ public enum UniversalClipboardRelay {
         by deviceID: SyncDeviceID,
         at now: Date
     ) -> [MergeAction] {
-        [
-            .deleteLocally(contentHash: meta.contentHash),
-            .recordTombstone(
-                Tombstone(
-                    contentHash: meta.contentHash,
-                    deletedAt: max(now, meta.createdAt),
-                    deviceID: deviceID
-                )
-            ),
-        ]
+        let tombstone = HistoryRules.tombstone(
+            deleting: meta.contentHash,
+            createdAt: meta.createdAt,
+            isConcealed: meta.isConcealed,
+            by: deviceID,
+            now: now
+        )
+        return [.deleteLocally(contentHash: meta.contentHash)]
+            + (tombstone.map { [.recordTombstone($0)] } ?? [])
     }
 
     /// The URLs one file-list representation names, or none if it is not UTF-8
