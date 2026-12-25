@@ -58,12 +58,12 @@ struct ClipStateTests {
         #expect(restored == offer)
     }
 
-    @Test("A row that names no device is described as this one's, pinned when it was made")
+    @Test("A row that names no device is described as this one's, never pinned")
     func anonymousRowIsThisDevices() {
         var clip = Rules.copy()
         clip.originDeviceID = nil
         let meta = clip.meta(contentHash: Rules.hash, representations: [], localDeviceID: Rules.here)
         #expect(meta.originDeviceID == Rules.here)
-        #expect(meta.isPinned == LWWRegister(value: false, timestamp: clip.createdAt, deviceID: Rules.here))
+        #expect(meta.isPinned == .neverPinned(on: Rules.here))
     }
 }

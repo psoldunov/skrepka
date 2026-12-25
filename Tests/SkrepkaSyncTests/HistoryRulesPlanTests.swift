@@ -47,6 +47,16 @@ struct HistoryRulesPlanTests {
         #expect(Self.writes([.bumpCreatedAt(contentHash: Self.hash, to: Rules.at(1))]).isEmpty)
     }
 
+    @Test("A pin from before pins were dated beats a default nobody chose, whichever device is greater")
+    func undatedPin() {
+        var pinned = Rules.copy()
+        pinned.isPinned = true
+        for (author, other) in [(Rules.here, Rules.peer), (Rules.peer, Rules.here)] {
+            let pin = pinned.pin(writtenBy: author)
+            #expect(pin.merged(with: Rules.copy(at: Rules.at(5)).pin(writtenBy: other)) == pin)
+        }
+    }
+
     @Test("A pin is adopted whole, unless the row holds a newer one")
     func pinComparison() throws {
         let register = LWWRegister(value: true, timestamp: Rules.now, deviceID: Rules.peer)
