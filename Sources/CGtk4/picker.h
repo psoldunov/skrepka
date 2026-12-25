@@ -149,6 +149,12 @@ static inline void skrepka_fixed_put_tilted(GtkWidget *fixed, GtkWidget *child,
 #include <X11/Xatom.h>
 #include <gdk/x11/gdkx.h>
 
+/// Whether the display GTK opened is an X server's.
+static inline gboolean skrepka_display_is_x11(void) {
+	GdkDisplay *display = gdk_display_get_default();
+	return display != NULL && GDK_IS_X11_DISPLAY(display);
+}
+
 /// Whether `surface` is backed by X11, so the calls below apply.
 static inline gboolean skrepka_surface_is_x11(GdkSurface *surface) {
 	return surface != NULL && GDK_IS_X11_DISPLAY(gdk_surface_get_display(surface));
@@ -204,6 +210,7 @@ static inline void skrepka_x11_ungrab_keyboard(GdkSurface *surface) {
 
 #else
 
+static inline gboolean skrepka_display_is_x11(void) { return FALSE; }
 static inline gboolean skrepka_surface_is_x11(GdkSurface *surface) { return FALSE; }
 static inline void skrepka_x11_mark_utility(GdkSurface *surface) {}
 static inline void skrepka_x11_center(GdkSurface *surface, int width, int height) {}
