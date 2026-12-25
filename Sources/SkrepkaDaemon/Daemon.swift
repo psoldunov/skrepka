@@ -193,6 +193,8 @@ public actor Daemon {
 
     // MARK: - Clipboard state
 
+    /// Every copy goes through here, watched or submitted.
+    let intake = CaptureIntake()
     var clipboard: ClipboardBackend.Running?
     var watcher: ClipboardWatcher?
     var captureTask: Task<Void, Never>?

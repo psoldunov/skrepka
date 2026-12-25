@@ -99,12 +99,12 @@ enum ClipProbe {
 
     /// Runs the real capture pipeline over the backend and prints each decision.
     private static func follow(_ running: ClipboardBackend.Running) async {
-        let watcher = ClipboardWatcher(source: running.source)
+        let watcher = ClipboardWatcher(source: running.session)
         let decisions = await watcher.start()
         for await decision in decisions {
             print(describe(decision))
         }
-        await running.stop()
+        await running.session.stop()
     }
 
     private static func describe(_ decision: CaptureDecision) -> String {
@@ -154,7 +154,7 @@ enum ClipProbe {
                 }
                 payload[target] = bytes
             }
-            await running.setSelection(payload, as: .copy)
+            await running.session.setSelection(payload, as: .copy)
             print("serving \(payload.count) targets — ^C to release the selection")
             // Both platforms' clipboards are ownership rather than storage: the
             // bytes live in this process and are served on request, so exiting

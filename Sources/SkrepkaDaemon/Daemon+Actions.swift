@@ -23,41 +23,40 @@ extension Daemon {
         // the whole payload, so checking the size afterwards let any client on
         // the session bus make this process allocate as much as it liked by
         // sending one oversized submission. The encoded length bounds the
-        // decoded one from above, so this refuses early and the exact check
-        // below still decides.
+        // decoded one from above, so this refuses early and the capture rules
+        // still decide on what it lets through.
         guard request.isWithinEncodedLimit else {
+            await intake.take(.rejectedTooLarge(byteCount: SubmitRequest.encodedSizeLimit), into: self)
             return .refused("that clip is over the \(SubmitRequest.sizeLimit)-byte limit")
         }
         guard let payloads = request.decodedRepresentations() else {
             return .refused("one of the representations was not valid base64")
         }
-        let total = payloads.values.reduce(0) { $0 + $1.count }
-        guard total <= SubmitRequest.sizeLimit else {
-            return .refused("that clip is \(total) bytes, over the \(SubmitRequest.sizeLimit) limit")
-        }
-        guard !payloads.isEmpty else { return .refused("the submission carried no representations") }
         refreshShellExtensionRegistration()
 
-        let snapshot = LinuxSubmission.snapshot(
-            representations: payloads,
-            sourceApplication: request.sourceApplication,
-            isConcealed: request.isConcealed
-        )
-        let decision = CaptureRules().decide(snapshot)
-        guard let accepted = decision.item else {
+        let decision = Self.decision(on: request, payloads: payloads)
+        switch await intake.take(decision, into: self).value {
+        case .recorded(let contentHash):
+            return .succeeded("recorded", subject: contentHash)
+        case .storeFailed:
+            return .refused("that clip could not be stored")
+        case .refused:
             return .refused(decision.rejectionLogMessage ?? "nothing in that clip could be recorded")
+        case .dropped:
+            return .refused("a newer file copy came before that one was read")
         }
-        // The Shell extension's copy names files on this machine, so they are
-        // read here exactly as a copy the daemon watched would be.
-        let deferredCopy = livePushGate.noteDeferredCopy(accepted.contentHash)
-        let item = await prepared(accepted)
-        guard await store.capture(item) else {
-            return .succeeded("already held", subject: item.contentHash)
-        }
-        lastCapturedAt = Date()
-        notifyHistoryChanged()
-        await offerLivePush(item, deferredCopy: deferredCopy)
-        return .succeeded("recorded", subject: item.contentHash)
+    }
+
+    /// Judges a submission. One with no content and no concealment mark is a
+    /// copy the client could not read.
+    private static func decision(on request: SubmitRequest, payloads: [String: Data]) -> CaptureDecision {
+        guard !payloads.isEmpty || request.isConcealed else { return .rejectedUnreadable }
+        return CaptureRules().decide(
+            LinuxSubmission.snapshot(
+                representations: payloads,
+                sourceApplication: request.sourceApplication,
+                isConcealed: request.isConcealed
+            ))
     }
 
     /// Registers the Shell extension, refreshes its heartbeat, or clears it on

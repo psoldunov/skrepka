@@ -81,9 +81,9 @@ struct DiagnosticsGatherer {
         reader.accessBehavior()
     }
 
-    /// Provokes the system's pasteboard access alert and reports whether the
-    /// read that follows it actually worked.
-    func probeAccess() -> Bool {
+    /// Provokes the system's pasteboard access alert — see
+    /// ``PasteboardReader/probeAccess()``.
+    func probeAccess() -> (changeCount: Int, answer: Bool) {
         reader.probeAccess()
     }
 

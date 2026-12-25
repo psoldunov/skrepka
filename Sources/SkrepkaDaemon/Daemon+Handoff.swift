@@ -81,7 +81,7 @@ extension Daemon {
                 meta, payloads: payloads, generation: generation, requiringClipboard: true),
             let clipboard
         else { return }
-        await clipboard.setSelection(targets, as: .handoff)
+        await clipboard.session.setSelection(targets, as: .handoff)
     }
 
     /// The targets to hand over for a push the gate is waiting on, or nil when
@@ -112,16 +112,19 @@ extension Daemon {
         generation: Int,
         requiringClipboard: Bool
     ) async -> [String: Data]? {
-        let source = WritableRow(
+        let row = PastePlan.Row(
             kind: ClipKind(rawValue: meta.kind) ?? .text,
-            representations: RepresentationKeyMap.utiKeyed(payloads),
-            fileURLs: [],
-            preview: meta.preview,
+            contents: ClipContents(
+                payload: ClipPayload(representations: RepresentationKeyMap.utiKeyed(payloads)),
+                fileURLs: []
+            ),
+            text: meta.preview,
             contentHash: meta.contentHash,
             isForeign: true
         )
-        let targets = await clipboardWrite(for: source).targets
-        guard isSyncCurrent(generation), !targets.isEmpty,
+        let plan = await pastePlan(for: row, style: .rich)
+        guard let targets = plan.map(LinuxClipboardWriter.targets), !targets.isEmpty,
+            isSyncCurrent(generation),
             clipboard != nil || !requiringClipboard,
             livePushGate.claimFetched(meta.contentHash, at: Date())
         else { return nil }

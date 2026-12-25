@@ -1,0 +1,132 @@
+import Foundation
+
+/// Where ``CaptureIntake`` sends what it lets through: the app's composition
+/// root on each platform.
+package protocol CaptureSink: Sendable {
+    /// The most bytes of copied files' contents the user lets Skrepka keep.
+    var fileLimit: Int { get async }
+
+    /// An accepted copy is about to be prepared, so any push still waiting for
+    /// the clipboard has lost it.
+    ///
+    /// - Returns: the ticket ``offer(_:ticket:)`` is made with.
+    func noteCopy(_ contentHash: String) async -> UUID
+
+    /// Something was copied that the rules refused, which ends a waiting push
+    /// as a recorded copy does.
+    func noteRefusedCopy() async
+
+    /// Stores a copy.
+    ///
+    /// - Returns: the item as it was stored, or nil when it was not.
+    func record(_ item: ClipItem) async -> ClipItem?
+
+    /// Offers a stored copy to peers.
+    func offer(_ item: ClipItem, ticket: UUID) async
+}
+
+/// Takes every capture decision, watched or submitted, and sees it through.
+///
+/// - A refused copy ends a push still waiting for the clipboard.
+/// - Text and pictures are stored before ``take(_:from:into:)`` returns.
+/// - Copied files are read outside the caller's loop, one copy at a time with
+///   one more waiting. A newer file copy takes the waiting one's place, so a
+///   stalled disk holds up neither other copies nor memory.
+/// - A copy is offered to peers only after it is stored, and only while it is
+///   still the newest.
+package actor CaptureIntake {
+    /// What became of one decision.
+    package enum Outcome: Sendable, Equatable {
+        case recorded(contentHash: String)
+        case storeFailed
+        case refused
+        /// A newer file copy took this one's place in the queue, or the intake
+        /// stopped.
+        case dropped
+    }
+
+    private struct Copy {
+        let item: ClipItem
+        /// Nil when something newer was on the clipboard already.
+        let ticket: UUID?
+        let watcher: ClipboardWatcher?
+        let sink: any CaptureSink
+    }
+
+    private var newest: ClipItem.ID?
+    /// The last file copy in the queue: the one being read, or the one waiting.
+    private var lastFile: (id: ClipItem.ID, task: Task<Outcome, Never>)?
+    private var waitingFile: Copy?
+    private var isStopped = false
+
+    package init() {}
+
+    /// Takes one decision.
+    ///
+    /// - Parameters:
+    ///   - watcher: the watcher that made the decision, asked whether the copy
+    ///     is still on the clipboard. Nil for a copy a client submitted.
+    /// - Returns: a task that finishes with the outcome. Only a file copy's is
+    ///   still running when this returns.
+    @discardableResult
+    package func take(
+        _ decision: CaptureDecision,
+        from watcher: ClipboardWatcher? = nil,
+        into sink: any CaptureSink
+    ) async -> Task<Outcome, Never> {
+        guard let item = decision.item else {
+            newest = nil
+            if decision.isRefusedCopy { await sink.noteRefusedCopy() }
+            return Task { .refused }
+        }
+        newest = item.id
+        let isNewest = await watcher?.isNewest(item.id) ?? true
+        let ticket = isNewest ? await sink.noteCopy(item.contentHash) : nil
+        let copy = Copy(item: item, ticket: ticket, watcher: watcher, sink: sink)
+        guard item.kind.isFileSystemEntry else {
+            let outcome = await record(item, of: copy)
+            return Task { outcome }
+        }
+        return queue(copy)
+    }
+
+    /// Drops the waiting file copy, and whatever the one being read finds.
+    package func stop() {
+        isStopped = true
+        waitingFile = nil
+    }
+
+    private func queue(_ copy: Copy) -> Task<Outcome, Never> {
+        let id = copy.item.id
+        let task: Task<Outcome, Never>
+        if let previous = lastFile?.task {
+            waitingFile = copy
+            task = Task {
+                _ = await previous.value
+                guard let next = waitingFile, next.item.id == id else { return .dropped }
+                waitingFile = nil
+                return await read(next)
+            }
+        } else {
+            task = Task { await read(copy) }
+        }
+        lastFile = (id, task)
+        return task
+    }
+
+    private func read(_ copy: Copy) async -> Outcome {
+        let bundled = await FileBundleReader.attachingBundle(to: copy.item, limit: copy.sink.fileLimit)
+        let outcome = await record(bundled, of: copy)
+        if lastFile?.id == copy.item.id { lastFile = nil }
+        return outcome
+    }
+
+    private func record(_ item: ClipItem, of copy: Copy) async -> Outcome {
+        guard !isStopped else { return .dropped }
+        guard let stored = await copy.sink.record(item) else { return .storeFailed }
+        if let ticket = copy.ticket, newest == item.id, await copy.watcher?.isNewest(item.id) ?? true {
+            await copy.sink.offer(stored, ticket: ticket)
+        }
+        return .recorded(contentHash: stored.contentHash)
+    }
+}

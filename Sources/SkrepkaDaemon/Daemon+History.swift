@@ -31,15 +31,7 @@ extension Daemon {
         guard let style = CopyStyle(wireValue: style) else {
             return .refused("unknown copy style \"\(style)\"")
         }
-        switch style {
-        case .rich: return await copy(selector)
-        case .plain:
-            return await copy(
-                selector,
-                targetBuilder: \.plainTargets,
-                emptyTargetDetail: "that entry has no text to copy as plain text"
-            )
-        }
+        return await copy(selector, style: style == .plain ? .plainText : .rich)
     }
 
     /// Pins or unpins an entry only when its state differs, so an idempotent

@@ -99,19 +99,20 @@
         /// Writes a marker and reads it straight back, which is what provokes the
         /// system's pasteboard access alert on a first run.
         ///
-        /// - Returns: true when the marker came back intact — direct proof that
-        ///   programmatic reads are allowed. The policy cannot answer this: an
-        ///   "Allow Once" leaves `accessBehavior` reporting `.ask`.
+        /// The marker is Skrepka's own content, so nothing of the user's is read
+        /// to provoke the prompt. Call it through
+        /// ``ClipboardWatcher/makeOwnWrite(_:)``, or the marker is captured.
         ///
-        /// The round trip is Skrepka's own content, so nothing of the user's is
-        /// touched to provoke the prompt. Callers must pause the watcher around it;
-        /// otherwise the marker is captured as a history entry.
-        public func probeAccess() -> Bool {
+        /// - Returns: the change count the marker left, and whether it came back
+        ///   intact — direct proof that programmatic reads are allowed. The
+        ///   policy cannot answer this: an "Allow Once" leaves `accessBehavior`
+        ///   reporting `.ask`.
+        public func probeAccess() -> (changeCount: Int, answer: Bool) {
             let marker = "Skrepka is ready"
             let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
+            let changeCount = pasteboard.clearContents()
             pasteboard.setString(marker, forType: .string)
-            return pasteboard.pasteboardItems?.first?.string(forType: .string) == marker
+            return (changeCount, pasteboard.pasteboardItems?.first?.string(forType: .string) == marker)
         }
     }
 

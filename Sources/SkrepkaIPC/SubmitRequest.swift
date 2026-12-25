@@ -26,6 +26,10 @@ public struct SubmitRequest: SkrepkaDocument, Hashable {
     /// Keys are the same canonical MIME strings the sync wire uses, so an
     /// extension that reads `text/plain;charset=utf-8` off the clipboard writes
     /// exactly that here.
+    ///
+    /// Empty when the content is not being handed over: it is concealed, or
+    /// the client could not read it. The daemon records nothing, but a copy was
+    /// made, and it has to win over whatever a peer pushed before it.
     public let representations: [String: String]
 
     /// What put it on the clipboard, where the client can say. Used for the
