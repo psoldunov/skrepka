@@ -1,8 +1,8 @@
 import Foundation
-import SkrepkaSync
 import Testing
 
 @testable import SkrepkaCore
+@testable import SkrepkaSync
 
 /// Every history store this build has, as one interchangeable surface.
 ///
@@ -60,6 +60,7 @@ protocol HistoryStoreConforming: Sendable {
     func pairedPeers() async throws -> [PairedPeer]
     func pairedPeer(_ deviceID: SyncDeviceID) async throws -> PairedPeer?
     func savePairedPeer(_ peer: PairedPeer) async throws
+    func refreshPeerIdentity(_ identity: PeerIdentity) async throws
     func forgetPairedPeer(_ deviceID: SyncDeviceID) async throws
     func highestProtocolVersion(for deviceID: SyncDeviceID) async throws -> ProtocolVersion?
     func recordProtocolVersion(_ version: ProtocolVersion, for deviceID: SyncDeviceID) async throws

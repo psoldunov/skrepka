@@ -35,6 +35,14 @@ extension ProbeStore: PairedDeviceStoring {
         try persist()
     }
 
+    public func refreshPeerIdentity(_ identity: PeerIdentity) throws {
+        guard var peer = storedPeers[identity.deviceID.hex] else { return }
+        peer.deviceName = identity.deviceName
+        peer.platform = identity.platform.rawValue
+        storedPeers[identity.deviceID.hex] = peer
+        try persist()
+    }
+
     public func forgetPairedPeer(_ deviceID: SyncDeviceID) throws {
         storedPeers[deviceID.hex] = nil
         try persist()

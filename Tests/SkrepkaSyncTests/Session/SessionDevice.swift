@@ -172,6 +172,8 @@ actor FaultyTrustStore: TrustStore {
         await held.savePairedPeer(peer)
     }
 
+    func refreshPeerIdentity(_ identity: PeerIdentity) async { await held.refreshPeerIdentity(identity) }
+
     func forgetPairedPeer(_ deviceID: SyncDeviceID) async { await held.forgetPairedPeer(deviceID) }
 
     func highestProtocolVersion(for deviceID: SyncDeviceID) async -> ProtocolVersion? {
