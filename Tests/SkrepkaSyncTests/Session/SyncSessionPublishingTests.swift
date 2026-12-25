@@ -17,7 +17,7 @@ struct SyncSessionPublishingTests {
         try await device.session.setEnabled(true)
         try await device.when { state in
             state.problems.contains {
-                if case .publishing(_, willRetry: true) = $0 { true } else { false }
+                if case .publishing = $0 { true } else { false }
             }
         }
         try await device.when { $0.isPublished && $0.problems.isEmpty }
@@ -44,7 +44,7 @@ struct SyncSessionPublishingTests {
         try await device.session.setEnabled(true)
         try await device.when { state in
             state.problems.contains {
-                if case .publishing(_, willRetry: true) = $0 { true } else { false }
+                if case .publishing = $0 { true } else { false }
             }
         }
         try await device.when { $0.isPublished && $0.problems.isEmpty }

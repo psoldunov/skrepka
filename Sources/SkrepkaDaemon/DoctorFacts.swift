@@ -95,7 +95,7 @@ extension SyncProblem {
     /// What the mDNS responder refused with, or nil for a problem elsewhere.
     var responderError: (any Error)? {
         switch self {
-        case .discovery(let error), .publishing(let error, _): error
+        case .discovery(let error), .publishing(let error): error
         case .listener, .roster, .oneSidedPairing, .pairingRefused: nil
         }
     }

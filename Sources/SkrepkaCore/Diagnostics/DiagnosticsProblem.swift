@@ -30,7 +30,7 @@ public enum DiagnosticsProblem: Sendable, Hashable {
     // What can be synced.
     case localNetworkDenied
     case networkUnseen(reason: String)
-    case notPublished(reason: String, willRetry: Bool)
+    case notPublished(reason: String)
     /// Nothing failed, and yet this device's record is not out there.
     case notVisible
     case listenerFailed(reason: String)
@@ -85,7 +85,7 @@ public enum DiagnosticsProblem: Sendable, Hashable {
 
     private var reason: String? {
         switch self {
-        case .storageUnreadable(let reason), .networkUnseen(let reason), .notPublished(let reason, _),
+        case .storageUnreadable(let reason), .networkUnseen(let reason), .notPublished(let reason),
             .listenerFailed(let reason), .rosterUnreadable(let reason):
             reason
         default: nil

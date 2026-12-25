@@ -129,7 +129,7 @@ struct DoctorFactsTests {
         let refused = DiscoveryError.resolutionTimedOut(peer: "avahi")
         let state = SyncFixtures.state(
             isPublished: false,
-            problems: [.discovery(refused), .publishing(refused, willRetry: true)])
+            problems: [.discovery(refused), .publishing(refused)])
         #expect(Self.problems(sync: state) == [.networkUnseen(reason: String(describing: refused))])
         #expect(Self.problems(sync: SyncFixtures.state(isPublished: false)) == [.notVisible])
     }
