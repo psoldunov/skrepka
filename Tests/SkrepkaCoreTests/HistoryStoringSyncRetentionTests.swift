@@ -20,7 +20,10 @@ extension HistoryStoringTests {
         #expect(try await store.summaries().map(\.text) == ["new"])
         #expect(!result.actions.contains(.insert(EngineFixtures.meta("old", at: EngineFixtures.at(1)))))
         #expect(try await store.tombstones(since: nil).isEmpty)
-        #expect(try await !store.capture(EngineFixtures.meta("old", at: EngineFixtures.at(1)), payloads: [:]))
+        let pushed = EngineFixtures.meta("old", at: EngineFixtures.at(1))
+        try await store.capture(pushed, payloads: [EngineFixtures.plainTextKey: Data("old".utf8)])
+        #expect(try await store.summaries().map(\.text) == ["new"])
+        #expect(try await store.payload(for: pushed.contentHash, key: EngineFixtures.plainTextKey) == nil)
     }
     @Test("Age limits skip old offers while pins cross", arguments: HistoryStoreEngine.all)
     func syncAgeLimitAndPins(engine: HistoryStoreEngine) async throws {
@@ -53,5 +56,17 @@ extension HistoryStoringTests {
             tombstones: [],
             receivedAt: now)
         #expect(try await store.summaries().map(\.text) == ["new"])
+    }
+    @Test("Filling an existing row does not run a retention sweep", arguments: HistoryStoreEngine.all)
+    func fillingBytesDoesNotSweep(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(
+            engine, retention: RetentionPolicy(maximumItems: 1, maximumAge: 100))
+        let meta = EngineFixtures.meta("held", at: EngineFixtures.at(1))
+        try await store.mergeRemote(items: [meta], tombstones: [], receivedAt: EngineFixtures.at(2))
+        let bytes = Data("held".utf8)
+        #expect(try await store.capture(meta, payloads: [EngineFixtures.plainTextKey: bytes]))
+        #expect(try await store.payload(for: meta.contentHash, key: EngineFixtures.plainTextKey) == bytes)
+        #expect(try await store.summaries().map(\.text) == ["held"])
+        #expect(try await store.sweepRetention(now: Date()) == 1)
     }
 }

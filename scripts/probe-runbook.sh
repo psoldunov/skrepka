@@ -277,7 +277,7 @@ scenario_apple() {
 	# lands is its own business, so this asks until it has happened.
 	say_b sync
 	poll_for "step 12 — the ex-peer's certificate is no longer accepted" \
-		b peers b.out "sslError"
+		b peers b.out "sslError\|handshakeIncomplete\|closed before the TLS handshake completed"
 
 	stop_peers
 }

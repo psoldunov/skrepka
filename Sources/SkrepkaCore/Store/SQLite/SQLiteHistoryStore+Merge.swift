@@ -44,12 +44,17 @@
         /// SQLite has no such pressure, and a single transaction is both faster and
         /// a stronger guarantee: a failure leaves the store exactly as the plan
         /// found it.
+        /// `HistoryStoring.discardRelay` uses this path to delete relays by hash.
         /// - Parameter actions: The proposed history writes.
         public func applyRemote(_ actions: [MergeAction]) throws {
             try applyHistoryPlan(retentionPlan(actions, now: Date()))
         }
 
         /// Commits an already constrained plan.
+        ///
+        /// Prunes expired tombstones because a store that only receives never
+        /// takes the deletion paths that would otherwise prune them. Sweeps the
+        /// file cache because a peer's tombstone removes rows and their files.
         /// - Parameter actions: The retained writes to apply.
         private func applyHistoryPlan(_ actions: [MergeAction]) throws {
             guard !actions.isEmpty else { return }
@@ -101,7 +106,7 @@
         /// writes a row with no bytes and they arrive here later, on a fetch the
         /// transport decided to make.
         ///
-        /// Applies local retention without writing tombstones.
+        /// Only a new row runs retention; filling existing bytes does not rescan history.
         ///
         /// - Returns: true if the offer was accepted, including when its bytes were already held.
         /// - Parameters:
@@ -110,12 +115,11 @@
         @discardableResult
         public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
             SkrepkaLog.noteConcealedOffers(in: [.insert(meta)])
-            guard try retentionAllows(meta, now: Date()) else { return false }
-            let accepted = try database.transaction {
+            let result = try database.transaction {
                 let row = try clipRow(contentHash: meta.contentHash)
                 let deletion = try tombstone(for: meta.contentHash)
                 guard HistoryRules.admits(meta, onto: row?.clip, deletion: deletion, now: Date()) else {
-                    return false
+                    return (accepted: false, inserted: false)
                 }
                 let arrived = ForeignFileGuard.missing(
                     from: payloads,
@@ -127,10 +131,10 @@
                     meta, onto: row?.clip, picture: ImageFileProbe.arrivedPicture(in: arrived))
                 if let row, row.clip != clip { try update(row.id, to: clip) }
                 try fill(arrived, clipID: try row?.id ?? insertLearned(meta, clip: clip))
-                return true
+                return (accepted: true, inserted: row == nil)
             }
-            if accepted { try sweepRetention() }
-            return accepted
+            if result.inserted { try sweepRetention() }
+            return result.accepted
         }
 
         /// Adds a row for content this store did not have, with the sizes the

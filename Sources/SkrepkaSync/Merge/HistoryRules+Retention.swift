@@ -39,34 +39,6 @@ extension HistoryRules {
             }
     }
 
-    /// Checks whether an incoming row survives local retention.
-    /// - Parameters:
-    ///   - meta: The offered row.
-    ///   - clips: Every local row.
-    ///   - maximumItems: The unpinned count limit, or nil.
-    ///   - maximumAge: The unpinned age limit in seconds, or nil.
-    ///   - now: The retention clock.
-    /// - Returns: Whether storing the offer is useful locally.
-    public static func retains(
-        _ meta: SyncClipMeta,
-        clips: [String: ClipState],
-        maximumItems: Int?,
-        maximumAge: TimeInterval?,
-        now: Date
-    ) -> Bool {
-        guard maximumItems != nil || maximumAge != nil else { return true }
-        let incoming = received(meta, onto: clips[meta.contentHash], picture: nil)
-        let projected = clips.merging([meta.contentHash: incoming]) { _, new in new }
-        return !idsToEvict(
-            from: projected.sorted { $0.key < $1.key }.map {
-                (id: $0.key, createdAt: $0.value.createdAt, isPinned: $0.value.isPinned)
-            },
-            maximumItems: maximumItems,
-            maximumAge: maximumAge,
-            now: now
-        ).contains(meta.contentHash)
-    }
-
     /// Selects unpinned rows beyond the local age or count limit.
     /// - Parameters:
     ///   - entries: Row identities, copy times and pin states.

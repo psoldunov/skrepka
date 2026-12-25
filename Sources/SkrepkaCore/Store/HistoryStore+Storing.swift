@@ -49,7 +49,7 @@
         /// Records an item learned from a peer, with whatever payload bytes came
         /// with it.
         ///
-        /// Applies local retention without writing tombstones.
+        /// Only a new row runs retention; filling existing bytes does not rescan history.
         ///
         /// **Draws the row's picture out of the arriving bytes**, because nothing
         /// else will: no thumbnail crosses the wire, and the local detail pass
@@ -77,7 +77,6 @@
             SkrepkaLog.noteConcealedOffers(in: [.insert(meta)])
             let preview = try await preview(for: meta, from: payloads)
 
-            guard try retentionAllows(meta, now: Date()) else { return false }
             let existing = try recordMatching(contentHash: meta.contentHash)
             let held = existing.map(ClipRecordMapping.clip(from:))
             let deletion = try tombstone(for: meta.contentHash)
@@ -106,7 +105,7 @@
                 context.rollback()
                 throw error
             }
-            sweepRetention()
+            if existing == nil { sweepRetention() }
             return true
         }
 

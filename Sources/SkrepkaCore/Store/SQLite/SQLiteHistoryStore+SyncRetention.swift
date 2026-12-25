@@ -20,20 +20,6 @@
                 now: now)
         }
 
-        /// Checks an incoming payload against retention before storing its bytes.
-        /// - Parameters:
-        ///   - meta: The offered row.
-        ///   - now: The retention clock.
-        /// - Returns: Whether the row survives local retention.
-        func retentionAllows(_ meta: SyncClipMeta, now: Date) throws -> Bool {
-            try HistoryRules.retains(
-                meta,
-                clips: retentionClips(),
-                maximumItems: retention.maximumItems,
-                maximumAge: retention.maximumAge,
-                now: now)
-        }
-
         /// Reads all local row states, including rows concealed from sync.
         /// - Returns: Rows by content identity.
         private func retentionClips() throws -> [String: ClipState] {

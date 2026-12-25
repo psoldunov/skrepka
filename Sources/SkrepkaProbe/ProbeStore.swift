@@ -49,11 +49,11 @@ public actor ProbeStore: HistoryStoring {
     }
 
     private let url: URL
+    private(set) var maximumItems: Int?
+    private(set) var maximumAge: TimeInterval?
+
     /// Internal rather than private: Swift scopes `private` to the file, and
     /// the writes are in `ProbeStore+Rules.swift`.
-    public var maximumItems: Int?
-    public var maximumAge: TimeInterval?
-
     var contents: Contents
 
     /// The peer table, for the `PairedDeviceStoring` half in
@@ -73,11 +73,7 @@ public actor ProbeStore: HistoryStoring {
     /// investigating, and quietly starting over destroys the evidence.
     /// - Parameters:
     ///   - url: The probe history file.
-    ///   - maximumItems: The unpinned count limit, or nil.
-    ///   - maximumAge: The unpinned age limit in seconds, or nil.
-    public init(url: URL, maximumItems: Int? = nil, maximumAge: TimeInterval? = nil) throws {
-        self.maximumItems = maximumItems
-        self.maximumAge = maximumAge
+    public init(url: URL) throws {
         self.url = url
         guard FileManager.default.fileExists(atPath: url.path) else {
             contents = Contents()
@@ -89,6 +85,17 @@ public actor ProbeStore: HistoryStoring {
             return
         }
         contents = try JSONDecoder().decode(Contents.self, from: try Data(contentsOf: url))
+    }
+
+    /// Applies this probe's retention limits without sending deletions to peers.
+    /// - Parameters:
+    ///   - maximumItems: The unpinned count limit, or nil.
+    ///   - maximumAge: The unpinned age limit in seconds, or nil.
+    func setRetention(maximumItems: Int?, maximumAge: TimeInterval?) throws {
+        self.maximumItems = maximumItems
+        self.maximumAge = maximumAge
+        perform(retentionPlan([], now: Date()))
+        try save()
     }
 
     // MARK: - HistoryStoring
@@ -137,14 +144,6 @@ public actor ProbeStore: HistoryStoring {
     /// Stores visible peer content and fills missing representations, returning whether the offer was accepted.
     @discardableResult
     public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
-        guard
-            HistoryRules.retains(
-                meta,
-                clips: contents.items.mapValues { ClipState($0.meta) },
-                maximumItems: maximumItems,
-                maximumAge: maximumAge,
-                now: Date())
-        else { return false }
         let entry = contents.items[meta.contentHash]
         let held = entry.map { ClipState($0.meta) }
         let deletion = contents.tombstones[meta.contentHash]
@@ -154,7 +153,7 @@ public actor ProbeStore: HistoryStoring {
             for: meta,
             payloads: Self.canonical(payloads).merging(entry?.payloads ?? [:]) { _, held in held }
         )
-        perform(retentionPlan([], now: Date()))
+        if entry == nil { perform(retentionPlan([], now: Date())) }
         try save()
         return true
     }

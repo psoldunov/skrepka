@@ -1,8 +1,8 @@
 import Foundation
-import SkrepkaProbe
 import SkrepkaTestSupport
 import Testing
 
+@testable import SkrepkaProbe
 @testable import SkrepkaSync
 
 @Suite(.temporaryFolders)
@@ -11,7 +11,8 @@ struct RetentionExchangeTests {
     func raisingLimitFetchesOlderRows() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let store = try ProbeStore(url: TemporaryFolders.path("retention.json"), maximumItems: 1)
+        let store = try ProbeStore(url: TemporaryFolders.path("retention.json"))
+        try await store.setRetention(maximumItems: 1, maximumAge: nil)
         let local = SyncClipMeta(
             contentHash: String(
                 repeating: "f",

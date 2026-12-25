@@ -58,12 +58,18 @@
 
         /// Applies the actions with one pair of lookups and one save per chunk,
         /// then updates the list projection with the applied delta.
+        /// `HistoryStoring.discardRelay` uses this path to delete relays by hash.
         /// - Parameter actions: The proposed history writes.
         public func applyRemote(_ actions: [MergeAction]) throws {
             try applyHistoryPlan(retentionPlan(actions, now: Date()))
         }
 
         /// Commits an already constrained plan.
+        ///
+        /// Prunes expired tombstones here because a store that only receives
+        /// never takes the deletion paths that would otherwise prune them.
+        /// Rolls back a failed chunk because `mainContext` autosaves: staged
+        /// inserts would otherwise be committed on the next runloop turn.
         /// - Parameter actions: The retained writes to apply.
         private func applyHistoryPlan(_ actions: [MergeAction]) throws {
             guard !actions.isEmpty else { return }

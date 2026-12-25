@@ -131,7 +131,6 @@ public struct PeerActivity: Sendable {
         default: false
         }
     }
-
 }
 
 /// What this device's own connection to a paired peer last did.
