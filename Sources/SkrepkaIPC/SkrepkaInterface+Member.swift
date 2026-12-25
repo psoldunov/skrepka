@@ -7,7 +7,6 @@ extension SkrepkaInterface {
         package static let interfaceVersion = BusOperation(
             "InterfaceVersion",
             .empty,
-            mayWait: false,
             reply: .number("version")
         )
 
@@ -16,7 +15,6 @@ extension SkrepkaInterface {
         package static let history = BusOperation(
             "History",
             .number("limit"),
-            mayWait: false,
             reply: .json("history", HistoryDocument.self)
         )
 
@@ -25,7 +23,6 @@ extension SkrepkaInterface {
         package static let copy = BusOperation(
             "Copy",
             .selector,
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -36,7 +33,6 @@ extension SkrepkaInterface {
         package static let submit = BusOperation(
             "Submit",
             .json("clip", SubmitRequest.self),
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -46,7 +42,6 @@ extension SkrepkaInterface {
         package static let setShellExtensionActive = BusOperation(
             "SetShellExtensionActive",
             .flag("active"),
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -54,7 +49,6 @@ extension SkrepkaInterface {
         package static let peers = BusOperation(
             "Peers",
             .empty,
-            mayWait: false,
             reply: .json("peers", PeersDocument.self)
         )
 
@@ -63,7 +57,6 @@ extension SkrepkaInterface {
         package static let diagnostics = BusOperation(
             "Diagnostics",
             .empty,
-            mayWait: false,
             reply: .json("diagnostics", DiagnosticsDocument.self)
         )
 
@@ -80,7 +73,6 @@ extension SkrepkaInterface {
         package static let closePairing = BusOperation(
             "ClosePairing",
             .empty,
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -109,7 +101,6 @@ extension SkrepkaInterface {
         package static let unpair = BusOperation(
             "Unpair",
             .text("fingerprint"),
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -122,7 +113,6 @@ extension SkrepkaInterface {
         package static let setLivePush = BusOperation(
             "SetLivePush",
             BusBody.text("device").followed(by: .text("choice")),
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -144,7 +134,6 @@ extension SkrepkaInterface {
         package static let search = BusOperation(
             "Search",
             BusBody.text("query").followed(by: .number("limit")),
-            mayWait: false,
             reply: .json("history", HistoryDocument.self)
         )
 
@@ -156,7 +145,6 @@ extension SkrepkaInterface {
         package static let copyAs = BusOperation(
             "CopyAs",
             BusBody.selector.followed(by: .copyStyle),
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -167,7 +155,6 @@ extension SkrepkaInterface {
         package static let setPinned = BusOperation(
             "SetPinned",
             BusBody.selector.followed(by: .flag("pinned")),
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -177,7 +164,6 @@ extension SkrepkaInterface {
         package static let delete = BusOperation(
             "Delete",
             .selector,
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -187,7 +173,6 @@ extension SkrepkaInterface {
         package static let clear = BusOperation(
             "Clear",
             .flag("keepPinned"),
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -229,7 +214,6 @@ extension SkrepkaInterface {
         package static let settings = BusOperation(
             "Settings",
             .empty,
-            mayWait: false,
             reply: .json("settings", SettingsDocument.self)
         )
 
@@ -242,7 +226,6 @@ extension SkrepkaInterface {
         package static let setSettings = BusOperation(
             "SetSettings",
             .json("patch", SettingsPatch.self),
-            mayWait: false,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -253,7 +236,6 @@ extension SkrepkaInterface {
         package static let transfers = BusOperation(
             "Transfers",
             .empty,
-            mayWait: false,
             reply: .json("transfers", TransfersDocument.self)
         )
     }

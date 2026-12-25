@@ -6,7 +6,7 @@ package struct BusOperation<Input: Sendable, Reply: Sendable>: Sendable {
     package let reply: BusBody<Reply>
 
     /// Declares `name`, its bodies and whether the operation may wait on external work.
-    init(_ name: String, _ input: BusBody<Input>, mayWait: Bool, reply: BusBody<Reply>) {
+    init(_ name: String, _ input: BusBody<Input>, mayWait: Bool = false, reply: BusBody<Reply>) {
         self.name = name
         self.mayWait = mayWait
         self.input = input
