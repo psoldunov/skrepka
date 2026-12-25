@@ -44,6 +44,7 @@ final class AppCoordinator {
     private var captureTask: Task<Void, Never>?
     /// The app that should receive a paste, captured before opening the picker.
     private var pasteTarget: NSRunningApplication?
+    private var pasteChoices = PasteChoices()
     /// Skrepka asks for Accessibility at most once per launch, at the moment the
     /// user actually needs it — not on a cold first run, when the request has
     /// no context.
@@ -196,6 +197,7 @@ final class AppCoordinator {
             return
         }
 
+        let choice = pasteChoices.choose(changeCount: NSPasteboard.general.changeCount)
         let target = pasteTarget
         let shouldPaste = preferences.pasteAutomatically
         let didPrompt = shouldPaste && requestAccessibilityIfNeeded()
@@ -218,11 +220,12 @@ final class AppCoordinator {
                     target: target,
                     shouldPaste: shouldPaste,
                     staysOnThisMac: false,
-                    isConcealed: item.isConcealed
+                    isConcealed: item.isConcealed,
+                    mayWrite: { self.pasteChoices.mayWrite(choice, currentChangeCount: $0) }
                 )
             )
 
-            if case .copiedOnly(let reason) = outcome, let reason, !didPrompt {
+            if case .copiedOnly(let reason) = outcome, let reason, !didPrompt, pasteChoices.isLatest(choice) {
                 presentNotice(reason)
             }
         }

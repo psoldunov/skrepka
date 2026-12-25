@@ -29,8 +29,8 @@
                         deletion: try tombstone(for: item.contentHash),
                         now: Date()
                     )
-                    if held != nil {
-                        try update(item.contentHash, to: clip)
+                    if let held {
+                        try update(held.id, to: clip)
                     } else {
                         try insert(
                             SQLiteClipRow(id: item.id, contentHash: item.contentHash, clip: clip),

@@ -83,7 +83,7 @@ struct DiagnosticsGatherer {
 
     /// Provokes the system's pasteboard access alert — see
     /// ``PasteboardReader/probeAccess()``.
-    func probeAccess() -> (changeCount: Int, answer: Bool) {
+    func probeAccess() -> (changeCount: Int?, answer: Bool) {
         reader.probeAccess()
     }
 
