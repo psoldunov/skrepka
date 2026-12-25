@@ -44,11 +44,17 @@ extension AvahiDiscovery {
         var name = descriptor.displayName
         var isRetry = false
         for attempt in 1...Self.nameAttempts {
-            let states = try await commit(
-                descriptor, name: name, record: record, at: path, afterCollision: isRetry)
+            let outcome: CommitOutcome
+            do {
+                let states = try await commit(
+                    descriptor, name: name, record: record, at: path, afterCollision: isRetry)
+                outcome = try await Self.firstOutcome(
+                    states, at: path, within: Self.registrationTimeout)
+            } catch {
+                guard Self.isNameCollision(error) else { throw error }
+                outcome = .collision
+            }
             isRetry = true
-            let outcome = try await Self.firstOutcome(
-                states, at: path, within: Self.registrationTimeout)
             if case .established = outcome {
                 grant(name, of: descriptor, losses: losses, at: path)
                 return
@@ -121,11 +127,16 @@ extension AvahiDiscovery {
             )
             return states
         } catch {
-            // Passed through unwrapped so `publish(_:)` can tell avahi
-            // refusing to publish anything from avahi refusing this record.
-            if Self.isPublishingRefusal(error) { throw error }
+            if Self.isPublishingRefusal(error) || Self.isNameCollision(error) { throw error }
             throw DiscoveryError.advertisingFailed(reason: describe(error))
         }
+    }
+
+    /// Whether a synchronous refusal is the name collision the rename loop handles.
+    static func isNameCollision(_ error: any Error) -> Bool {
+        guard case .refused(let method, let name, _) = error as? AvahiError else { return false }
+        return method == AvahiNames.EntryGroup.addService
+            && name == "org.freedesktop.Avahi.CollisionError"
     }
 
     /// The name avahi would try next, given this one.

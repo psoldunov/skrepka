@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaIPC
 import Testing
 
 @testable import SkrepkaDaemon

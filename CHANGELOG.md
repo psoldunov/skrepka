@@ -30,7 +30,24 @@ words.
   entries still sync, and raising a limit lets older entries arrive again.
 - **A clipboard push being prepared when its sender is unpaired stays cancelled**
   even if the devices pair again before preparation finishes.
-
+- **Linux capture recovers when its display starts late or restarts.** Skrepka
+  keeps trying, and diagnostics name a display that is not answering.
+- **Copying in another Linux app takes precedence over a pick still being
+  prepared.** Skrepka's own earlier writes do not cancel the next pick.
+- **Pairing no longer holds up the Linux daemon's other clients.** History,
+  diagnostics and Settings remain available while a pairing waits.
+- **Piping the CLI into `head` ends quietly** when the reader closes the pipe.
+- **`skrepka --version` and `skrepka version` show the installed version**
+  without connecting to the daemon.
+- **Raising the file sync limit does not read files copied under a lower
+  limit** while those copies were waiting to be prepared.
+- **Devices keep trying to become visible while sharing is on.** A Linux device
+  also chooses another service name when Avahi already holds its name locally.
+- **A record that disappears just after publishing no longer retries every
+  second.** Retries slow down until the record stays up.
+- **Linux reports when Avahi stops**, and resumes discovery when it returns.
+- **A pairing window closed just after opening no longer stays open on Linux
+  peers** for minutes.
 - **Searching on Linux selects the top result.** The picker kept the row that
   was selected before the search, so Return pasted that one.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**

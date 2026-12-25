@@ -65,6 +65,7 @@ extension SkrepkaInterface {
         package static let openPairing = BusOperation(
             "OpenPairing",
             .number("seconds"),
+            mayWait: true,
             reply: .json("window", PairingWindowDocument.self)
         )
 
@@ -82,6 +83,7 @@ extension SkrepkaInterface {
         package static let pairWith = BusOperation(
             "PairWith",
             .text("fingerprint"),
+            mayWait: true,
             reply: .json("proposal", PairingProposalDocument.self)
         )
 
@@ -91,6 +93,7 @@ extension SkrepkaInterface {
         package static let confirmPairing = BusOperation(
             "ConfirmPairing",
             BusBody.text("deviceId").followed(by: .flag("accept")),
+            mayWait: true,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -118,6 +121,7 @@ extension SkrepkaInterface {
         package static let syncNow = BusOperation(
             "SyncNow",
             .empty,
+            mayWait: true,
             reply: .json("result", ActionDocument.self)
         )
 
@@ -182,6 +186,7 @@ extension SkrepkaInterface {
         package static let preview = BusOperation(
             "Preview",
             BusBody.selector.followed(by: .number("maxBytes")),
+            mayWait: true,
             reply: .json("preview", PreviewDocument.self)
         )
 
@@ -199,6 +204,7 @@ extension SkrepkaInterface {
             "PreviewLayer",
             BusBody.selector.followed(
                 by: BusBody.number("index").followed(by: .number("maxBytes"))),
+            mayWait: true,
             reply: .json("preview", PreviewDocument.self)
         )
 

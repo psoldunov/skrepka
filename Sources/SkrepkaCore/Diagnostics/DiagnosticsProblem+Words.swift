@@ -116,9 +116,9 @@ extension DiagnosticsProblem {
             "Allow it in System Settings ▸ Privacy & Security ▸ Local Network."
         case .networkUnseen:
             "Check that this device is on a network. Skrepka tries again by itself."
-        case .notPublished(_, willRetry: true):
+        case .notPublished:
             "Skrepka tries again by itself."
-        case .notPublished, .listenerFailed:
+        case .listenerFailed:
             "Turn sharing off and on again to retry."
         case .notVisible:
             "A firewall here is the usual cause: allow UDP 5353."

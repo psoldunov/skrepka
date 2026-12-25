@@ -535,7 +535,7 @@ release, and it is the one to tag.
 ## Publishing a release
 
 1. **Bump the version:** `Info.plist` (`CFBundleShortVersionString` and
-   `CFBundleVersion`), `Sources/SkrepkaDaemon/DaemonVersion.swift` —
+   `CFBundleVersion`), `Sources/SkrepkaIPC/DaemonVersion.swift` —
    `DaemonVersionTests` fails the gate when the two disagree — the `CHANGELOG.md`
    heading, the `--version` examples in `README.md`, `install.sh` and this file,
    `SECURITY.md`, the bug-report placeholder and the smoke tests' default

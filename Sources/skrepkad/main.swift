@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaDaemon
+import SkrepkaIPC
 
 /// The daemon's entry point, and nothing else.
 ///

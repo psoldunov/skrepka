@@ -112,7 +112,7 @@ enum BackendHarness {
         #expect(session.paste(mimeType: "STRING", encoding: .isoLatin1) == text)
 
         #expect(await reader.changeCount() == before + 1)
-        guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
+        guard case .ownWrite(let snapshot) = await reader.read(sourceBundleID: nil) else {
             Issue.record("expected readable contents")
             return
         }

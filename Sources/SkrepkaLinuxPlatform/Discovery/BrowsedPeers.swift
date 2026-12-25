@@ -19,11 +19,11 @@ struct BrowsedPeers: Sendable {
     }
 
     /// The report to resolve `peer` by: its own while that stands, else the
-    /// oldest that does. `peer` itself once none is left.
-    func standing(_ peer: DiscoveredPeer) -> DiscoveredPeer {
+    /// oldest that does, or nil once none is left.
+    func standing(_ peer: DiscoveredPeer) -> DiscoveredPeer? {
         let standing = (reports[peer.instanceName] ?? []).map(\.peer)
         if standing.contains(where: { $0.interfaceIndex == peer.interfaceIndex }) { return peer }
-        return standing.first ?? peer
+        return standing.first
     }
 
     /// The browser reported a peer on one interface and protocol.
