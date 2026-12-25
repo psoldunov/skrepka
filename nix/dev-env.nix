@@ -182,6 +182,7 @@ let
     # The headless compositor and clipboard clients the live Wayland and X11
     # suites drive. scripts/doctor-linux.sh sets SKREPKA_REQUIRE_HEADLESS, so
     # a missing one here is a failure rather than a silent skip.
+    dbus
     sway
     xorg.xorgserver
     wl-clipboard

@@ -72,8 +72,7 @@ public struct CaptureRules: Sendable {
         guard kind == .image || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return .rejectedEmpty
         }
-        let stored = ClipPayload(
-            representations: LinkPlainText.completing(payload.representations, kind: kind, text: text))
+        let stored = Self.stored(payload, kind: kind, text: text)
         let storedBytes = stored.byteCount + fileURLBytes
         guard storedBytes <= maximumItemBytes else {
             return .rejectedTooLarge(byteCount: storedBytes)
@@ -90,6 +89,19 @@ public struct CaptureRules: Sendable {
                 fileURLs: fileURLs
             )
         )
+    }
+
+    /// The payload as it is stored: a link gains its URL as plain text when it
+    /// came without any.
+    ///
+    /// A link copied on an iPhone reaches the Mac as a lone `public.url`, which
+    /// has no wire form and no Linux target, so without the text the row could
+    /// neither cross to a peer nor paste there.
+    private static func stored(_ payload: ClipPayload, kind: ClipKind, text: String) -> ClipPayload {
+        guard kind == .link, payload.data(forType: PasteboardType.string) == nil else { return payload }
+        var representations = payload.representations
+        representations[PasteboardType.string] = Data(text.utf8)
+        return ClipPayload(representations: representations)
     }
 
     /// The files the copy holds, with the payload's own file leading.

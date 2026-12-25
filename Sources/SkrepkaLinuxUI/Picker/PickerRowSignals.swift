@@ -9,27 +9,26 @@ import CGtk4
 /// ``PaletteWindow`` and ``GtkSignal`` use, written once for the wider
 /// signatures. Every closure runs on GTK's loop thread, so none is `Sendable`.
 enum PickerRowSignals {
-    /// Selects a row when the pointer enters it.
+    /// Runs `run` when the pointer enters the widget.
     static func onEnter(_ controller: OpaquePointer, _ run: @escaping () -> Void) {
-        skrepka_connect(
-            UnsafeMutableRawPointer(controller),
-            "enter",
-            unsafeBitCast(EnterBox.thunk, to: GCallback.self),
-            Unmanaged.passRetained(EnterBox(run)).toOpaque(),
-            EnterBox.release
-        )
+        connect(controller, "enter") { _, _ in run() }
     }
 
-    /// Fires when the pointer moves over the widget — how the picker learns the
-    /// pointer has actually moved, rather than merely appeared under a still one
-    /// when the surface mapped.
-    static func onMotion(_ controller: OpaquePointer, _ run: @escaping () -> Void) {
+    /// Reports each move of the pointer over the widget, in its coordinates.
+    static func onMotion(_ controller: OpaquePointer, _ run: @escaping (Double, Double) -> Void) {
+        connect(controller, "motion", run)
+    }
+
+    /// Connects to a motion controller's `signal`, which carries a position.
+    private static func connect(
+        _ controller: OpaquePointer, _ signal: String, _ run: @escaping (Double, Double) -> Void
+    ) {
         skrepka_connect(
             UnsafeMutableRawPointer(controller),
-            "motion",
-            unsafeBitCast(EnterBox.thunk, to: GCallback.self),
-            Unmanaged.passRetained(EnterBox(run)).toOpaque(),
-            EnterBox.release
+            signal,
+            unsafeBitCast(MotionBox.thunk, to: GCallback.self),
+            Unmanaged.passRetained(MotionBox(run)).toOpaque(),
+            MotionBox.release
         )
     }
 
@@ -87,16 +86,16 @@ enum PickerRowSignals {
         )
     }
 
-    private final class EnterBox {
-        let run: () -> Void
-        init(_ run: @escaping () -> Void) { self.run = run }
+    private final class MotionBox {
+        let run: (Double, Double) -> Void
+        init(_ run: @escaping (Double, Double) -> Void) { self.run = run }
         static let thunk: @convention(c) (OpaquePointer?, Double, Double, gpointer?) -> Void = {
             guard let data = $3 else { return }
-            Unmanaged<EnterBox>.fromOpaque(data).takeUnretainedValue().run()
+            Unmanaged<MotionBox>.fromOpaque(data).takeUnretainedValue().run($1, $2)
         }
         static let release: GClosureNotify = { data, _ in
             guard let data else { return }
-            Unmanaged<EnterBox>.fromOpaque(data).release()
+            Unmanaged<MotionBox>.fromOpaque(data).release()
         }
     }
 

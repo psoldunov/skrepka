@@ -1,19 +1,6 @@
 import Foundation
 
 extension ClipContents {
-    /// What a row another device recorded may put on this clipboard.
-    ///
-    /// - Parameter preview: the row's text, written when nothing but file
-    ///   references were held.
-    /// - Returns: contents with no file reference and no file list.
-    public func fromAnotherDevice(preview: String) -> ClipContents {
-        ClipContents(
-            payload: ClipPayload(
-                representations: ForeignFileGuard.pasteable(payload.representations, preview: preview)),
-            fileURLs: []
-        )
-    }
-
     /// Rebuilds a row's file references from its file list when the stored
     /// payload may be a peer's.
     ///

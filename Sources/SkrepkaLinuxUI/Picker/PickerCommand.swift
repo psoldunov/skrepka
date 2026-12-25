@@ -7,10 +7,7 @@ import SkrepkaCore
 /// says; nothing about the decision needs a display, so all of it is tested.
 public enum PickerCommand: Equatable, Sendable {
     case dismiss
-    /// Rows to move, signed. Clamping belongs to whoever holds the results.
-    case moveSelection(by: Int)
-    case selectFirst
-    case selectLast
+    case move(PickerMove)
     case choose(PasteStyle)
     /// Alt+1–9, which chooses that row outright.
     case chooseRow(index: Int)
@@ -47,37 +44,31 @@ public enum PickerKeyMap {
     /// - Parameter keycode: the hardware key, which is the same number on every
     ///   keyboard layout. Only Alt+1–9 reads it — see
     ///   ``rowIndex(keysym:keycode:)``. Pass 0 when there is none.
-    /// - Parameter pageJump: rows a Page Up or Page Down moves. The macOS
-    ///   picker takes this from its own metrics, so it is a parameter rather
-    ///   than a constant here.
     public static func command(
         keysym: UInt32,
         keycode: UInt32,
-        modifiers: PickerModifiers,
-        pageJump: Int
+        modifiers: PickerModifiers
     ) -> PickerCommand {
         if modifiers.contains(.alt) {
             return altCommand(keysym: keysym, keycode: keycode, modifiers: modifiers)
         }
-        if let offset = moveOffset(for: keysym, pageJump: pageJump) {
-            return .moveSelection(by: offset)
-        }
+        if let move = move(for: keysym) { return .move(move) }
         switch keysym {
         case Keysym.escape: return .dismiss
-        case Keysym.home: return .selectFirst
-        case Keysym.end: return .selectLast
         case Keysym.enter, Keysym.keypadEnter: return .choose(.rich)
         default: return .type
         }
     }
 
-    /// Rows to move for a navigation key, or `nil` if it is not one.
-    private static func moveOffset(for keysym: UInt32, pageJump: Int) -> Int? {
+    /// The move a navigation key makes, or `nil` if it is not one.
+    private static func move(for keysym: UInt32) -> PickerMove? {
         switch keysym {
-        case Keysym.up: -1
-        case Keysym.down: 1
-        case Keysym.pageUp: -pageJump
-        case Keysym.pageDown: pageJump
+        case Keysym.up: .up
+        case Keysym.down: .down
+        case Keysym.pageUp: .pageUp
+        case Keysym.pageDown: .pageDown
+        case Keysym.home: .first
+        case Keysym.end: .last
         default: nil
         }
     }

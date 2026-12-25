@@ -5,138 +5,106 @@ import Testing
 
 @testable import SkrepkaLinuxUI
 
-/// The model is the whole keyboard contract as a value: selection by hash so a
-/// refresh keeps the entry, and one effect per acting key.
+/// The keyboard contract as a value: one effect per acting key, on the entry
+/// the selection names. Where the selection goes is `PickerSelectionTests`'.
 struct PickerModelTests {
-    private func rows(_ hashes: [String]) -> [ClipDocument] {
-        hashes.map {
+    /// One page of text entries; "b" is pinned.
+    ///
+    /// - Parameters:
+    ///   - hashes: Their content hashes.
+    ///   - total: What the daemon holds, when that is more.
+    /// - Returns: The page.
+    private func page(_ hashes: [String], total: Int? = nil) -> HistoryDocument {
+        let clips = hashes.map {
             ClipDocument(
                 contentHash: $0,
                 preview: $0,
                 kind: "text",
                 isPinned: $0 == "b",
-                createdAt: Date(),
+                createdAt: Date(timeIntervalSince1970: 0),
                 byteCount: nil,
                 representations: [])
         }
+        return HistoryDocument(clips: clips, total: total ?? clips.count)
     }
 
-    private func model(_ hashes: [String]) -> PickerModel {
-        PickerModel(rows: rows(hashes)).reset()
+    private var model: PickerModel { PickerModel(page(["a", "b", "c"])) }
+
+    @Test("Return pastes the top hit of a new query, even when the old row still matches")
+    func returnPastesTheTopHit() {
+        let results = model.searching(for: "x").showing(page(["c", "a"]))
+        #expect(results.handling(.choose(.rich)).effect == .choose(hash: "c", style: .rich))
     }
 
-    @Test func resetSelectsFirst() {
-        let model = model(["a", "b", "c"])
-        #expect(model.selectedIndex == 0)
-        #expect(model.selection?.contentHash == "a")
-        #expect(model.query.isEmpty)
+    @Test("between typing and the reply no key acts on a selection, and a numbered row still can")
+    func nothingToActOnWhileSearching() {
+        let waiting = model.searching(for: "x")
+        for command in [PickerCommand.choose(.rich), .togglePin, .deleteSelection] {
+            #expect(waiting.handling(command).effect == nil)
+            #expect(waiting.handling(.move(.down)).model.handling(command).effect == nil)
+        }
+        #expect(waiting.handling(.chooseRow(index: 1)).effect == .choose(hash: "b", style: .rich))
     }
 
-    @Test func moveSelectionClamps() {
-        let start = model(["a", "b", "c"])
-        let (down, _) = start.handling(.moveSelection(by: 1))
-        #expect(down.selectedIndex == 1)
-        let (past, _) = down.handling(.moveSelection(by: 9))
-        #expect(past.selectedIndex == 2)
-        let (up, _) = past.handling(.moveSelection(by: -9))
-        #expect(up.selectedIndex == 0)
+    @Test("reporting the query already held does not start a search")
+    func theSameQueryIsNoSearch() {
+        #expect(model.searching(for: "") == model)
     }
 
-    @Test func chooseYieldsSelectedHash() {
-        let (_, effect) = model(["a", "b", "c"]).handling(.moveSelection(by: 1)).model
-            .handling(.choose(.plainText))
-        #expect(effect == .choose(hash: "b", style: .plain))
+    @Test("a refresh of the same query keeps the selected entry")
+    func aRefreshKeepsTheSelection() {
+        let selected = model.handling(.move(.down)).model.showing(page(["new", "a", "b"]))
+        #expect(selected.handling(.choose(.plainText)).effect == .choose(hash: "b", style: .plain))
     }
 
     @Test func chooseRowByIndex() {
-        let (_, effect) = model(["a", "b", "c"]).handling(.chooseRow(index: 2))
-        #expect(effect == .choose(hash: "c", style: .rich))
+        #expect(model.handling(.chooseRow(index: 2)).effect == .choose(hash: "c", style: .rich))
+        #expect(model.handling(.chooseRow(index: 3)).effect == nil)
     }
 
     @Test func togglePinFlipsCurrentState() {
-        // "b" is pinned in the fixture, "a" is not.
-        let (_, pinA) = model(["a", "b"]).handling(.togglePin)
-        #expect(pinA == .setPinned(hash: "a", pinned: true))
-        let (_, unpinB) = model(["a", "b"]).handling(.moveSelection(by: 1)).model.handling(.togglePin)
-        #expect(unpinB == .setPinned(hash: "b", pinned: false))
-    }
-
-    @Test func dismissIsAnEffect() {
-        let (_, effect) = model(["a"]).handling(.dismiss)
-        #expect(effect == .dismiss)
-    }
-
-    @Test func aSearchResultKeepsASelectionThatReturnChooses() {
-        // A history selection is replaced by a fresh set of search results that
-        // no longer contains it; the model must still have a selection (the top
-        // result), so Return chooses something rather than nothing.
-        let history = model(["a", "b", "c"])
-        let results = history.withRows(rows(["x", "y"]))
-        #expect(results.selection?.contentHash == "x")
-        let (_, effect) = results.handling(.choose(.rich))
-        #expect(effect == .choose(hash: "x", style: .rich))
-    }
-
-    @Test func refreshKeepsSelectionByHash() {
-        let selectedB = model(["a", "b", "c"]).handling(.moveSelection(by: 1)).model
-        let refreshed = selectedB.withRows(rows(["x", "b", "y"]))
-        #expect(refreshed.selection?.contentHash == "b")
-    }
-
-    @Test func refreshDropsToFirstWhenGone() {
-        let selectedB = model(["a", "b", "c"]).handling(.moveSelection(by: 1)).model
-        let refreshed = selectedB.withRows(rows(["x", "y"]))
-        #expect(refreshed.selection?.contentHash == "x")
+        #expect(model.handling(.togglePin).effect == .setPinned(hash: "a", pinned: true))
+        let onB = model.handling(.move(.down)).model
+        #expect(onB.handling(.togglePin).effect == .setPinned(hash: "b", pinned: false))
     }
 
     @Test func deleteSelectionYieldsDeleteEffect() {
-        let (_, effect) = model(["a", "b", "c"]).handling(.moveSelection(by: 1)).model
-            .handling(.deleteSelection)
-        #expect(effect == .delete(hash: "b"))
+        #expect(model.handling(.move(.down)).model.handling(.deleteSelection).effect == .delete(hash: "b"))
     }
 
-    @Test func removingKeepsTheNeighbourThatSlidesUp() {
-        let selectedB = model(["a", "b", "c"]).handling(.moveSelection(by: 1)).model
-        let after = selectedB.removing(hash: "b")
-        #expect(after.rows.map(\.contentHash) == ["a", "c"])
-        #expect(after.selection?.contentHash == "c")
-    }
-
-    @Test func removingTheLastRowFallsBackOne() {
-        let selectedC = model(["a", "b", "c"]).handling(.selectLast).model
-        #expect(selectedC.removing(hash: "c").selection?.contentHash == "b")
-    }
-
-    @Test func removingTheOnlyRowEmpties() {
-        let after = model(["a"]).removing(hash: "a")
-        #expect(after.isEmpty)
-        #expect(after.selection == nil)
+    @Test func dismissIsAnEffect() {
+        #expect(PickerModel().handling(.dismiss).effect == .dismiss)
     }
 
     @Test func typeChangesNothing() {
-        let start = model(["a", "b"]).handling(.moveSelection(by: 1)).model
-        let (after, effect) = start.handling(.type)
-        #expect(after == start)
+        let (after, effect) = model.handling(.type)
+        #expect(after == model)
         #expect(effect == nil)
     }
 
-    @Test("a reply with the rows already held is not drawn again")
-    func identicalRowsAreSkipped() {
-        // One array for both sides: `rows(_:)` stamps each call with `Date()`.
-        let held = rows(["a", "b"])
-        #expect(!PickerModel(rows: held).needsDrawing(held, overFailure: false))
-        #expect(!model([]).needsDrawing([], overFailure: false))
+    @Test("a deleted row leaves the list and the total at once")
+    func removing() {
+        let after = PickerModel(page(["a", "b", "c"], total: 9812)).removing(hash: "a")
+        #expect(after.rows.map(\.contentHash) == ["b", "c"])
+        #expect(after.total == 9811)
+        #expect(after.handling(.choose(.rich)).effect == .choose(hash: "b", style: .rich))
+        #expect(after.removing(hash: "gone") == after)
     }
 
-    @Test("a reply with different rows is drawn")
-    func changedRowsAreDrawn() {
-        #expect(model(["a"]).needsDrawing(rows(["a", "b"]), overFailure: false))
+    @Test("a reply that changes nothing leaves the model equal, and one with a new total does not")
+    func whatNeedsDrawing() {
+        #expect(model.showing(page(["a", "b", "c"])) == model)
+        #expect(model.showing(page(["a", "b", "c"], total: 300)) != model)
+        #expect(model.showing(page(["a", "b"])) != model)
     }
 
-    @Test("over a failure, a reply is drawn even when its rows match — an empty history included")
-    func aReplyEndsAFailureEvenWithTheSameRows() {
-        let held = rows(["a"])
-        #expect(model([]).needsDrawing([], overFailure: true))
-        #expect(PickerModel(rows: held).needsDrawing(held, overFailure: true))
+    @Test("a visible picker draws only the reply to what the field holds, and a hidden one none")
+    func draws() {
+        let searching = model.searching(for: "abc")
+        #expect(model.draws(replyTo: "", isVisible: true))
+        #expect(searching.draws(replyTo: "abc", isVisible: true))
+        #expect(!searching.draws(replyTo: "ab", isVisible: true))
+        #expect(!searching.draws(replyTo: "", isVisible: true))
+        #expect(!searching.draws(replyTo: "abc", isVisible: false))
     }
 }

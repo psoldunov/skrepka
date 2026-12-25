@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SkrepkaCore
+import UniformTypeIdentifiers
 
 /// Decoded row thumbnails and file-icon stacks, keyed by entry id.
 ///
@@ -31,6 +32,8 @@ final class ThumbnailCache {
     /// Stacks are cached whole: a row draws all of its layers or none of them,
     /// and `NSCache` cannot hold a Swift array, so the box is what goes in.
     private let stacks = NSCache<NSUUID, StackBox>()
+    /// The system's icons by file name extension.
+    private let fileIcons = NSCache<NSString, NSImage>()
 
     init(store: HistoryStore) {
         self.store = store
@@ -38,18 +41,34 @@ final class ThumbnailCache {
         stacks.countLimit = Self.capacity
     }
 
-    /// The decoded thumbnail, or nil when the entry has none, is concealed, or
-    /// its stored bytes will not decode — in every case the row falls back to a
-    /// kind symbol.
+    /// The pictures `visual` draws for `item`, front first; empty when it draws
+    /// none, or the stored bytes will not decode.
     ///
-    /// The ``ClipSummary/hasThumbnail`` guard is what keeps a history of text
-    /// entries off the store entirely: without it every text row would ask for
-    /// bytes that are not there, on every body evaluation, because a miss is not
-    /// cached. Caching misses instead would be wrong — a repeat copy backfills a
-    /// preview onto an entry that had none.
-    func image(for item: ClipSummary) -> NSImage? {
-        guard item.hasThumbnail, !item.isConcealed else { return nil }
+    /// Only a visual that shows a stored picture reads the store, which keeps a
+    /// history of text entries off it entirely.
+    func pictures(for item: ClipSummary, leading visual: PickerRow.Visual) -> [NSImage] {
+        switch visual {
+        case .preview: image(for: item).map { [$0] } ?? []
+        case .stack: stackImages(for: item)
+        case .fileIcon(let name): [fileIcon(named: name)]
+        case .symbol, .lock: []
+        }
+    }
 
+    /// The icon Finder gives a file of this name, which need not exist: a row
+    /// from another device names files this one never had.
+    private func fileIcon(named name: String) -> NSImage {
+        let pathExtension = (name as NSString).pathExtension.lowercased()
+        let key = pathExtension as NSString
+        if let cached = fileIcons.object(forKey: key) { return cached }
+        let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: pathExtension) ?? .data)
+        fileIcons.setObject(icon, forKey: key)
+        return icon
+    }
+
+    /// The decoded thumbnail, or nil when its bytes will not decode. A miss is
+    /// not cached: a repeat copy backfills a preview onto an entry that had none.
+    private func image(for item: ClipSummary) -> NSImage? {
         let key = item.id as NSUUID
         if let cached = images.object(forKey: key) { return cached }
         guard let data = store.thumbnail(for: item.id), let image = NSImage(data: data) else {
@@ -59,8 +78,7 @@ final class ThumbnailCache {
         return image
     }
 
-    /// The decoded icons of the files this entry holds, front first, or empty
-    /// when it holds too few to stack.
+    /// The decoded icons of the files this entry holds, front first.
     ///
     /// Cached for the same reason as the preview, and more so: a stack is three
     /// decodes per row rather than one, and the rows re-evaluate on every
@@ -81,12 +99,7 @@ final class ThumbnailCache {
     /// one layer promotes the second file to the front, and the front layer is
     /// the file the row leads with — see
     /// ``FileIconStack/icons(forFilesAt:maximum:)``.
-    ///
-    /// The ``ClipSummary/hasStackIcons`` guard keeps every other row off the
-    /// store, for the reason ``image(for:)`` gives about text rows.
-    func stackImages(for item: ClipSummary) -> [NSImage] {
-        guard item.hasStackIcons, !item.isConcealed else { return [] }
-
+    private func stackImages(for item: ClipSummary) -> [NSImage] {
         let key = item.id as NSUUID
         if let cached = stacks.object(forKey: key), cached.capturedAt == item.createdAt {
             return cached.images

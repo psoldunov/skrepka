@@ -1,257 +1,93 @@
 import DBUS
-import Foundation
 import SkrepkaIPC
 import SkrepkaSync
 
 extension DaemonService {
-    /// The object this daemon exports, and every member on it.
-    ///
-    /// The `inputArgs`/`outputArgs` declared here are what
-    /// `org.freedesktop.DBus.Introspectable.Introspect` answers with, so they
-    /// are the machine-readable half of ``SkrepkaIPC/SkrepkaInterface`` — a
-    /// `busctl introspect dev.soldunov.Skrepka /dev/soldunov/Skrepka` has to
-    /// show the same signatures that type documents, or a client generated from
-    /// introspection will not match one written by hand.
+    /// Publishes methods in legacy introspection order.
     func exportedObject() -> DBusObjectServer.ExportedObject {
         DBusObjectServer.ExportedObject(
             path: SkrepkaInterface.objectPath,
             interfaces: [
                 DBusObjectServer.Interface(
                     name: SkrepkaInterface.name,
-                    methods: readMethods() + clipboardMethods() + pickerMethods() + peerMethods()
-                        + pairingWindowMethods() + pairingAnswerMethods() + settingsMethods()
-                        + transferMethods(),
+                    methods: methods,
                     signals: [
-                        DBusObjectServer.Signal(name: SkrepkaInterface.Signal.historyChanged),
-                        DBusObjectServer.Signal(
-                            name: SkrepkaInterface.Signal.pairingRequested,
-                            args: [DBusObjectServer.MethodArg(name: "proposal", type: "s")]
-                        ),
-                        DBusObjectServer.Signal(
-                            name: SkrepkaInterface.Signal.transfersChanged,
-                            args: [DBusObjectServer.MethodArg(name: "transfers", type: "s")]
-                        ),
+                        SkrepkaInterface.Signal.historyChanged.exported,
+                        SkrepkaInterface.Signal.pairingRequested.exported,
+                        SkrepkaInterface.Signal.transfersChanged.exported,
                     ]
                 )
             ]
         )
     }
 
-    private func readMethods() -> [DBusObjectServer.Method] {
+    /// Binds each wire declaration to the daemon method that implements it.
+    private var methods: [DBusObjectServer.Method] {
         let daemon = daemonReference
         return [
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.interfaceVersion,
-                outputArgs: [DBusObjectServer.MethodArg(name: "version", type: "u")]
-            ) { _ in [.uint32(SkrepkaInterface.version)] },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.history,
-                inputArgs: [DBusObjectServer.MethodArg(name: "limit", type: "u")],
-                outputArgs: [DBusObjectServer.MethodArg(name: "history", type: "s")]
-            ) { context in
-                let limit = Self.uint32(context.arguments.first) ?? 0
-                return [.string(try SkrepkaDocumentCoding.encode(await daemon.historyDocument(limit: limit)))]
+            bind(SkrepkaInterface.Member.interfaceVersion) { _ in SkrepkaInterface.version },
+            bind(SkrepkaInterface.Member.history) { await daemon.historyDocument(limit: $0) },
+            bind(SkrepkaInterface.Member.peers) { _ in await daemon.peersDocument() },
+            bind(SkrepkaInterface.Member.diagnostics) { _ in await daemon.diagnosticsDocument() },
+            bind(SkrepkaInterface.Member.copy) { await daemon.copy($0) },
+            bind(SkrepkaInterface.Member.submit) { await daemon.submit($0) },
+            bind(SkrepkaInterface.Member.setShellExtensionActive) {
+                await daemon.setShellExtensionActive($0)
             },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.peers,
-                outputArgs: [DBusObjectServer.MethodArg(name: "peers", type: "s")]
-            ) { _ in
-                [.string(try SkrepkaDocumentCoding.encode(await daemon.peersDocument()))]
+            bind(SkrepkaInterface.Member.search) { await daemon.searchDocument(query: $0.0, limit: $0.1) },
+            bind(SkrepkaInterface.Member.copyAs) { await daemon.copyAs($0.0, style: $0.1.wireValue) },
+            bind(SkrepkaInterface.Member.setPinned) { await daemon.setPinned($0.0, pinned: $0.1) },
+            bind(SkrepkaInterface.Member.delete) { await daemon.delete($0) },
+            bind(SkrepkaInterface.Member.clear) { await daemon.clear(keepingPinned: $0) },
+            bind(SkrepkaInterface.Member.preview) { await daemon.preview($0.0, maxBytes: $0.1) },
+            bind(SkrepkaInterface.Member.previewLayer) {
+                await daemon.previewLayer($0.0, index: $0.1.0, maxBytes: $0.1.1)
             },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.diagnostics,
-                outputArgs: [DBusObjectServer.MethodArg(name: "diagnostics", type: "s")]
-            ) { _ in
-                [.string(try SkrepkaDocumentCoding.encode(await daemon.diagnosticsDocument()))]
-            },
-        ]
-    }
-
-    /// The two members that act on the clipboard: taking one entry out of the
-    /// history, and putting one a client observed into it.
-    private func clipboardMethods() -> [DBusObjectServer.Method] {
-        let daemon = daemonReference
-        return [
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.copy,
-                inputArgs: [DBusObjectServer.MethodArg(name: "selector", type: "s")],
-                outputArgs: [DBusObjectServer.MethodArg(name: "result", type: "s")]
-            ) { context in
-                guard let raw = Self.string(context.arguments.first) else {
-                    throw ServiceError.badArguments(SkrepkaInterface.Member.copy)
+            bind(SkrepkaInterface.Member.syncNow) { _ in await daemon.syncNow() },
+            bind(SkrepkaInterface.Member.unpair) { await daemon.unpair(fingerprint: $0) },
+            bind(SkrepkaInterface.Member.setLivePush) { arguments in
+                guard let choice = LivePushChoice(rawValue: arguments.1) else {
+                    throw ServiceError.badArguments(SkrepkaInterface.Member.setLivePush.name)
                 }
-                let result = await daemon.copy(ClipSelector(raw))
-                return [.string(try SkrepkaDocumentCoding.encode(result))]
+                return await daemon.setLivePush(device: arguments.0, choice: choice)
             },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.submit,
-                inputArgs: [DBusObjectServer.MethodArg(name: "clip", type: "s")],
-                outputArgs: [DBusObjectServer.MethodArg(name: "result", type: "s")]
-            ) { context in
-                guard let json = Self.string(context.arguments.first) else {
-                    throw ServiceError.badArguments(SkrepkaInterface.Member.submit)
-                }
-                let request = try SkrepkaDocumentCoding.decode(SubmitRequest.self, from: json)
-                return [.string(try SkrepkaDocumentCoding.encode(await daemon.submit(request)))]
+            bind(SkrepkaInterface.Member.openPairing) { seconds in
+                let duration = seconds == 0 ? Daemon.defaultPairingWindow : .seconds(Int64(seconds))
+                return try await daemon.openPairing(for: duration)
             },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.setShellExtensionActive,
-                inputArgs: [DBusObjectServer.MethodArg(name: "active", type: "b")],
-                outputArgs: [DBusObjectServer.MethodArg(name: "result", type: "s")]
-            ) { context in
-                guard context.arguments.count == 1,
-                    case .boolean(let active)? = context.arguments.first
-                else {
-                    throw ServiceError.badArguments(SkrepkaInterface.Member.setShellExtensionActive)
-                }
-                let result = await daemon.setShellExtensionActive(active)
-                return [.string(try SkrepkaDocumentCoding.encode(result))]
-            },
-        ]
-    }
-
-    /// The three members that act on paired peers.
-    private func peerMethods() -> [DBusObjectServer.Method] {
-        let daemon = daemonReference
-        return [
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.syncNow,
-                outputArgs: [DBusObjectServer.MethodArg(name: "result", type: "s")]
-            ) { _ in
-                [.string(try SkrepkaDocumentCoding.encode(await daemon.syncNow()))]
-            },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.unpair,
-                inputArgs: [DBusObjectServer.MethodArg(name: "fingerprint", type: "s")],
-                outputArgs: [DBusObjectServer.MethodArg(name: "result", type: "s")]
-            ) { context in
-                guard let fingerprint = Self.string(context.arguments.first) else {
-                    throw ServiceError.badArguments(SkrepkaInterface.Member.unpair)
-                }
-                let result = await daemon.unpair(fingerprint: fingerprint)
-                return [.string(try SkrepkaDocumentCoding.encode(result))]
-            },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.setLivePush,
-                inputArgs: [
-                    DBusObjectServer.MethodArg(name: "device", type: "s"),
-                    DBusObjectServer.MethodArg(name: "choice", type: "s"),
-                ],
-                outputArgs: [DBusObjectServer.MethodArg(name: "result", type: "s")]
-            ) { context in
-                guard let arguments = Self.livePushArguments(context.arguments) else {
-                    throw ServiceError.badArguments(SkrepkaInterface.Member.setLivePush)
-                }
-                let result = await daemon.setLivePush(device: arguments.device, choice: arguments.choice)
-                return [.string(try SkrepkaDocumentCoding.encode(result))]
-            },
-        ]
-    }
-
-    /// Opening and closing the window in which this device will accept a dial
-    /// from a peer it has never met.
-    private func pairingWindowMethods() -> [DBusObjectServer.Method] {
-        let daemon = daemonReference
-        return [
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.openPairing,
-                inputArgs: [DBusObjectServer.MethodArg(name: "seconds", type: "u")],
-                outputArgs: [DBusObjectServer.MethodArg(name: "window", type: "s")]
-            ) { context in
-                let seconds = Self.uint32(context.arguments.first) ?? 0
-                let duration: Duration =
-                    seconds == 0 ? Daemon.defaultPairingWindow : .seconds(Int64(seconds))
-                let window = try await daemon.openPairing(for: duration)
-                return [.string(try SkrepkaDocumentCoding.encode(window))]
-            },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.closePairing,
-                outputArgs: [DBusObjectServer.MethodArg(name: "result", type: "s")]
-            ) { _ in
+            bind(SkrepkaInterface.Member.closePairing) { _ in
                 await daemon.closePairing()
-                return [.string(try SkrepkaDocumentCoding.encode(ActionDocument.succeeded()))]
+                return .succeeded()
             },
+            bind(SkrepkaInterface.Member.pairWith) { try await daemon.pair(withFingerprint: $0) },
+            bind(SkrepkaInterface.Member.confirmPairing) { arguments in
+                guard let deviceID = SyncDeviceID(hex: arguments.0) else {
+                    throw ServiceError.badArguments(SkrepkaInterface.Member.confirmPairing.name)
+                }
+                return await daemon.answerPairing(deviceID: deviceID, accept: arguments.1)
+            },
+            bind(SkrepkaInterface.Member.settings) { _ in await daemon.settingsDocument() },
+            bind(SkrepkaInterface.Member.setSettings) { await daemon.applySettings($0) },
+            bind(SkrepkaInterface.Member.transfers) { _ in await daemon.transfersDocument() },
         ]
     }
 
-    /// Starting a pairing, and answering one — the two halves a person stands
-    /// between, comparing six words on two screens.
-    private func pairingAnswerMethods() -> [DBusObjectServer.Method] {
-        let daemon = daemonReference
-        return [
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.pairWith,
-                inputArgs: [DBusObjectServer.MethodArg(name: "fingerprint", type: "s")],
-                outputArgs: [DBusObjectServer.MethodArg(name: "proposal", type: "s")]
-            ) { context in
-                guard let fingerprint = Self.string(context.arguments.first) else {
-                    throw ServiceError.badArguments(SkrepkaInterface.Member.pairWith)
-                }
-                let proposal = try await daemon.pair(withFingerprint: fingerprint)
-                return [.string(try SkrepkaDocumentCoding.encode(proposal))]
-            },
-            DBusObjectServer.Method(
-                name: SkrepkaInterface.Member.confirmPairing,
-                inputArgs: [
-                    DBusObjectServer.MethodArg(name: "deviceId", type: "s"),
-                    DBusObjectServer.MethodArg(name: "accept", type: "b"),
-                ],
-                outputArgs: [DBusObjectServer.MethodArg(name: "result", type: "s")]
-            ) { context in
-                guard let hex = Self.string(context.arguments.first),
-                    let deviceID = SyncDeviceID(hex: hex),
-                    case .boolean(let accept)? = context.arguments.dropFirst().first
-                else {
-                    throw ServiceError.badArguments(SkrepkaInterface.Member.confirmPairing)
-                }
-                // The document comes from the daemon rather than being composed
-                // here: refusing an outgoing proposal has to carry the
-                // one-sided-trust warning, and only the daemon knows which
-                // direction the waiting proposal ran in.
-                let result = await daemon.answerPairing(deviceID: deviceID, accept: accept)
-                return [.string(try SkrepkaDocumentCoding.encode(result))]
-            },
-        ]
-    }
-
-    // MARK: - Argument reading
-
-    /// `SetLivePush`'s arguments: a device selector and one of
-    /// ``SkrepkaIPC/PeerDocument/LivePushChoiceName``, and nothing else.
-    ///
-    /// Nil for anything but exactly those two, which the caller answers as a
-    /// malformed call rather than an ordinary refusal — nothing a user did
-    /// produces one, only a client that built the message wrong. The count is
-    /// checked here because the bus library hands a handler whatever body the
-    /// caller sent without comparing it to the declared arguments, so a third
-    /// argument would otherwise be ignored rather than refused.
-    static func livePushArguments(_ arguments: [DBusValue]) -> (device: String, choice: LivePushChoice)? {
-        guard arguments.count == 2,
-            let device = string(arguments.first),
-            let raw = string(arguments.last),
-            let choice = LivePushChoice(rawValue: raw)
-        else { return nil }
-        return (device, choice)
-    }
-
-    static func string(_ value: DBusValue?) -> String? {
-        guard case .string(let text) = value else { return nil }
-        return text
-    }
-
-    /// A `u` argument, tolerating the narrower integers a hand-written client
-    /// might send.
-    ///
-    /// `busctl call … u 20` sends a `uint32`, but a client that built the
-    /// message itself may well send an `int32` for a number it thought of as a
-    /// count. Accepting both costs two lines and turns a puzzling `InvalidArgs`
-    /// into a working call; a negative value is refused rather than wrapped.
-    static func uint32(_ value: DBusValue?) -> UInt32? {
-        switch value {
-        case .uint32(let number): number
-        case .int32(let number) where number >= 0: UInt32(number)
-        case .uint16(let number): UInt32(number)
-        default: nil
+    /// Dispatches a matching request to its implementation. Invalid counts,
+    /// types and unreadable payloads share the same service error.
+    private func bind<Input, Reply>(
+        _ operation: BusOperation<Input, Reply>,
+        _ run: @escaping @Sendable (Input) async throws -> Reply
+    ) -> DBusObjectServer.Method {
+        DBusObjectServer.Method(
+            name: operation.name,
+            inputArgs: operation.input.fields,
+            outputArgs: operation.reply.fields
+        ) { context in
+            guard context.arguments.count == operation.input.fields.count,
+                let input = try? operation.input.decode(context.arguments[...])
+            else { throw ServiceError.badArguments(operation.name) }
+            let reply = try await run(input)
+            return try operation.reply.encode(reply)
         }
     }
 }

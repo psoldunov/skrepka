@@ -101,15 +101,6 @@ struct DaemonHistoryTests {
         #expect(try await daemon.historyStore.listing().isEmpty)
     }
 
-    @Test("plain copy exposes only the text target and refuses entries without one")
-    func plainCopyTargets() {
-        let text = Data("hello".utf8)
-        let targets = Daemon.plainWritableTargets(
-            from: ["public.utf8-plain-text": text, "public.html": Data("<b>hello</b>".utf8)])
-        #expect(targets == ["text/plain;charset=utf-8": text])
-        #expect(Daemon.plainWritableTargets(from: ["public.png": Data([1])]).isEmpty)
-    }
-
     @Test("preview refuses concealed and non-picture entries, and observes the byte limit")
     func previewUnavailableCases() async throws {
         let daemon = try Self.daemon()

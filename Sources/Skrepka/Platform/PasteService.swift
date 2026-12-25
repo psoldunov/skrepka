@@ -8,6 +8,12 @@ import os
 /// app that was frontmost before the picker opened.
 @MainActor
 struct PasteService {
+    /// Makes every write, so that none is captured as a copy.
+    let watcher: ClipboardWatcher
+    /// Where the files a peer sent are written before they are pasted. Nil
+    /// pastes such a row as its files' names.
+    let fileCache: FileCache?
+
     /// `kVK_ANSI_V` from Carbon's `Events.h`.
     private static let virtualKeyV: CGKeyCode = 0x09
     /// Activation is asynchronous; posting ⌘V before the target is frontmost
@@ -21,6 +27,7 @@ struct PasteService {
 
     /// Everything one paste needs.
     ///
+    /// - `items` come from ``items(for:style:)``.
     /// - `target` is the app that was frontmost when the picker opened.
     /// - `shouldPaste` is false when the user prefers to paste themselves.
     /// - `staysOnThisMac` keeps the write out of Universal Clipboard. A sync
@@ -29,21 +36,30 @@ struct PasteService {
     ///   Mac capture it as a fresh copy and push it back — a loop that ends
     ///   with older content overwriting a newer clipboard. A paste the user
     ///   picked leaves it off, so it still reaches their other devices.
-    /// - `fileItems` replaces `contents` for a file row another device
-    ///   recorded: one dictionary per pasteboard item, from
-    ///   ``ForeignFilePasteboard``. Nil writes `contents` as held.
     /// - `isConcealed` marks the write as sensitive again and keeps it out of
     ///   Universal Clipboard.
     struct Request {
-        let contents: ClipContents
-        let fileItems: [[String: Data]]?
-        let plainText: String
-        let style: PasteStyle
+        let items: [ClipPayload]
         let sourceBundleID: String?
         let target: NSRunningApplication?
         let shouldPaste: Bool
         let staysOnThisMac: Bool
         var isConcealed = false
+    }
+
+    /// What `row` puts on this Mac's pasteboard, or nil when it has nothing to
+    /// put there. Writes any files a peer sent with it first.
+    ///
+    /// Off the main actor: that is up to 32 MB of writes, and a peer's JPEG is
+    /// decoded and re-encoded for the apps that read only PNG.
+    @concurrent
+    nonisolated func items(for row: PastePlan.Row, style: PasteStyle) async -> [ClipPayload]? {
+        let plan = PastePlan(row, style: style) { bundle in
+            guard let fileCache else { return [] }
+            return try FileMaterializer.materialize(bundle, contentHash: row.contentHash, in: fileCache)
+        }
+        guard let plan, row.isForeign else { return plan?.items }
+        return plan.items.map(PNGTranscode.completing)
     }
 
     /// Writes the request to the pasteboard and, when asked and still safe,
@@ -54,7 +70,7 @@ struct PasteService {
     /// - Parameter request: what to write and where to paste it.
     /// - Returns: whether it was pasted, or only copied and why.
     func deliver(_ request: Request) async -> Outcome {
-        guard let writtenChangeCount = write(request) else {
+        guard let writtenChangeCount = await write(request) else {
             return .copiedOnly(reason: "Could not put the entry on the clipboard.")
         }
 
@@ -92,13 +108,10 @@ struct PasteService {
 
     /// Replaces the general pasteboard's contents with the request's.
     ///
-    /// - Parameter request: the content and how to mark it.
     /// - Returns: the change count of the contents written, or nil when the
-    ///   pasteboard refused them. The count is the one the clear returned:
-    ///   `writeObjects` keeps it, and reading it afterwards could pick up
-    ///   another app's write.
-    private func write(_ request: Request) -> Int? {
-        let items = Self.pasteboardItems(for: request)
+    ///   pasteboard refused them.
+    private func write(_ request: Request) async -> Int? {
+        let items = request.items.map(Self.pasteboardItem)
         if let head = items.first {
             Self.markSource(of: head, as: request.sourceBundleID)
             let concealedType = NSPasteboard.PasteboardType(PrivacyMarkers.concealedType)
@@ -107,52 +120,29 @@ struct PasteService {
                 return nil
             }
         }
-        let changeCount: Int
-        let pasteboard = NSPasteboard.general
-        if request.staysOnThisMac || request.isConcealed {
+        return await watcher.makeOwnWrite {
+            let pasteboard = NSPasteboard.general
             // `NSPasteboardContentsCurrentHostOnly`: "the pasteboard contents
             // should not be available to other devices" (`NSPasteboard.h`).
-            // Clears the pasteboard as `clearContents()` does.
-            changeCount = pasteboard.prepareForNewContents(with: .currentHostOnly)
-        } else {
-            changeCount = pasteboard.clearContents()
+            // Clears the pasteboard as `clearContents()` does. Either count is
+            // the write's own: `writeObjects` keeps it, and reading it
+            // afterwards could pick up another app's.
+            let changeCount =
+                request.staysOnThisMac || request.isConcealed
+                ? pasteboard.prepareForNewContents(with: .currentHostOnly)
+                : pasteboard.clearContents()
+            guard pasteboard.writeObjects(items) else {
+                SkrepkaLog.paste.error("The pasteboard refused the entry.")
+                return (changeCount, nil)
+            }
+            return (changeCount, changeCount)
         }
-
-        guard pasteboard.writeObjects(items) else {
-            SkrepkaLog.paste.error("The pasteboard refused the entry.")
-            return nil
-        }
-        return changeCount
-    }
-
-    /// The items one request writes, the one carrying the markers first.
-    ///
-    /// - Parameter request: the content and the paste style.
-    /// - Returns: the foreign file items, or the payload followed by one item
-    ///   per further file.
-    private static func pasteboardItems(for request: Request) -> [NSPasteboardItem] {
-        let isPlainText = request.style == .plainText
-        // Pasting as plain text is a request for the names, not the files.
-        if !isPlainText, let fileItems = request.fileItems, !fileItems.isEmpty {
-            return fileItems.map(pasteboardItem)
-        }
-        // `forClipboard`: a local file row also stores its files' contents, up
-        // to 32 MB under a private type no app reads, for sync to send.
-        let effective =
-            isPlainText
-            ? request.contents.payload.plainTextOnly(request.plainText)
-            : request.contents.payload.forClipboard
-        let others = isPlainText ? [] : request.contents.additionalFileURLs
-        return [pasteboardItem(effective.representations)] + others.map(pasteboardItem(forFileAt:))
     }
 
     /// One item holding every representation.
-    ///
-    /// - Parameter representations: data keyed by pasteboard type.
-    /// - Returns: the item.
-    private static func pasteboardItem(_ representations: [String: Data]) -> NSPasteboardItem {
+    private static func pasteboardItem(_ payload: ClipPayload) -> NSPasteboardItem {
         let item = NSPasteboardItem()
-        for (type, data) in representations {
+        for (type, data) in payload.representations {
             item.setData(data, forType: NSPasteboard.PasteboardType(type))
         }
         return item
@@ -162,23 +152,6 @@ struct PasteService {
     /// other clipboard managers do not attribute restored content to Skrepka.
     private static func markSource(of item: NSPasteboardItem, as sourceBundleID: String?) {
         item.setString(sourceBundleID ?? "", forType: NSPasteboard.PasteboardType(PasteboardType.source))
-    }
-
-    /// One pasteboard item per file the payload is not already carrying, which
-    /// is the shape a copy of several files arrives in and the only one that
-    /// pastes back as several.
-    ///
-    /// `NSPasteboard.h` says so directly: the replacement it names for the
-    /// deprecated `NSFilenamesPboardType` is "create multiple pasteboard items
-    /// with NSPasteboardTypeFileURL".
-    ///
-    /// Which files those are is ``ClipContents/additionalFileURLs``, in
-    /// `SkrepkaCore` where the payload and the list sit together and a test can
-    /// reach it. All that is left here is the AppKit object.
-    private static func pasteboardItem(forFileAt url: URL) -> NSPasteboardItem {
-        let item = NSPasteboardItem()
-        item.setString(url.absoluteString, forType: NSPasteboard.PasteboardType(PasteboardType.fileURL))
-        return item
     }
 
     // MARK: - Synthetic keystroke
@@ -210,5 +183,23 @@ struct PasteService {
         keyDown.flags = .maskCommand
         keyUp.flags = .maskCommand
         return (keyDown, keyUp)
+    }
+}
+
+// MARK: - Where received files live
+
+extension FileCache {
+    /// `~/Library/Caches/<bundle id>` — the cache adds its own `files/` —
+    /// or nil when the system names no caches folder.
+    ///
+    /// Caches rather than Application Support: every file here is a copy of
+    /// bytes the history database also holds, so the system purging it costs
+    /// one rewrite at the next paste.
+    nonisolated static func application() -> FileCache? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let bundleID = Bundle.main.bundleIdentifier ?? "dev.soldunov.skrepka"
+        return FileCache(root: caches.appending(path: bundleID, directoryHint: .isDirectory))
     }
 }

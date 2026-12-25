@@ -162,8 +162,12 @@ export default class SkrepkaExtension extends Extension {
                 offered,
                 cancellable
             );
-            if (isConcealed)
+            if (generation !== this._generation)
                 return;
+            if (isConcealed) {
+                submit({}, sourceApplication, true);
+                return;
+            }
 
             const representations = await this._readRepresentations(
                 selection,
@@ -175,8 +179,10 @@ export default class SkrepkaExtension extends Extension {
                 return;
             submit(representations, sourceApplication, false);
         } catch (error) {
-            if (generation === this._generation)
+            if (generation === this._generation) {
                 console.warn(`Skrepka could not read the clipboard: ${error.message}`);
+                submit({}, sourceApplication, false);
+            }
         } finally {
             if (this._transfer === cancellable)
                 this._transfer = null;
