@@ -72,10 +72,14 @@ actor FakeSyncDaemon: SyncDaemon {
         return .succeeded()
     }
 
+    /// Hands out a code dated by the real clock, which is what the link reads.
     func pairWith(deviceID: String) async throws -> PairingProposalDocument {
         await enter("pairWith")
         leave("pairWith")
-        return SyncFixtures.proposal(deviceID, direction: PairingProposalDocument.Direction.outgoing)
+        return SyncFixtures.proposal(
+            deviceID,
+            direction: PairingProposalDocument.Direction.outgoing,
+            expiresIn: Date().timeIntervalSince(SyncFixtures.now) + 120)
     }
 
     func confirmPairing(deviceID: String, accept: Bool) async throws -> ActionDocument {

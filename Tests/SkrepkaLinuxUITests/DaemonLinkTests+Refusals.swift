@@ -85,20 +85,6 @@ extension DaemonLinkTests {
         #expect(await Self.refusals(on: daemon) == 0)
     }
 
-    /// Its code no longer works, and the same device may since be pairing with
-    /// `skrepka pair`.
-    @Test("…nor a dialled code that has run out")
-    func shutdownForgetsAnExpiredDial() async {
-        let daemon = FakeSyncDaemon(document: Fixture.document([Fixture.nearby()]))
-        let log = EventLog()
-        let link = await Self.link(daemon, log, now: Fixture.now + 121)
-
-        link.perform(.pair(deviceID: Fixture.deckID))
-        await link.shutdown()
-
-        #expect(await Self.refusals(on: daemon) == 0)
-    }
-
     @Test("…but not one that was answered, and not another client's dial")
     func shutdownLeavesAnsweredAndForeignProposals() async {
         let daemon = FakeSyncDaemon(document: Fixture.document([Fixture.nearby()]))

@@ -44,7 +44,6 @@ public actor DaemonLink {
 
     private let connect: Connect
     private let report: Report
-    private let now: @Sendable () -> Date
     private let commands: AsyncStream<Command>
     private nonisolated let sink: AsyncStream<Command>.Continuation
     /// Commands queued or running. Behind a `Mutex` rather than on the actor
@@ -56,15 +55,10 @@ public actor DaemonLink {
     private var debts = PairingDebts()
 
     /// A link that reaches the daemon through `connect` and tells `report` what
-    /// it learns, reading the time from `now`.
-    public init(
-        connect: @escaping Connect,
-        report: @escaping Report,
-        now: @escaping @Sendable () -> Date = { Date() }
-    ) {
+    /// it learns.
+    public init(connect: @escaping Connect, report: @escaping Report) {
         self.connect = connect
         self.report = report
-        self.now = now
         (commands, sink) = AsyncStream<Command>.makeStream()
     }
 
@@ -182,7 +176,7 @@ public actor DaemonLink {
         polling?.cancel()
         watching?.cancel()
         sink.finish()
-        let unanswered = debts.unanswered(at: now())
+        let unanswered = debts.unanswered(at: Date())
         guard debts.ownsPairingWindow || !unanswered.isEmpty,
             let daemon = try? await connect()
         else { return }

@@ -16,12 +16,8 @@ struct DaemonLinkTests {
 
     /// A started link with no poll, so every call the fake sees is one a test
     /// asked for.
-    static func link(
-        _ daemon: FakeSyncDaemon,
-        _ log: EventLog,
-        now: Date = Fixture.now
-    ) async -> DaemonLink {
-        let link = DaemonLink(connect: { daemon }, report: { log.append($0) }, now: { now })
+    static func link(_ daemon: FakeSyncDaemon, _ log: EventLog) async -> DaemonLink {
+        let link = DaemonLink(connect: { daemon }, report: { log.append($0) })
         await link.start(pollingEvery: nil, retryingAfter: .milliseconds(10))
         return link
     }
