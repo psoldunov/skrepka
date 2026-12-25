@@ -38,7 +38,7 @@ extension AvahiDiscovery {
 
     /// Stops browsing and finishes every stream ``startBrowsing()`` handed out.
     /// Idempotent.
-    public func stopBrowsing() {
+    func stopBrowsing() {
         for task in browseTasks { task.cancel() }
         browseTasks = []
         isBrowseReady = false

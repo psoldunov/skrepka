@@ -64,7 +64,7 @@ extension AppCoordinator {
     /// - Returns: true when the marker read back intact — the only proof
     ///   available after an "Allow Once", which leaves the policy at `.ask`.
     func probeClipboardAccess() async -> Bool {
-        let granted = await watcher.makeOwnWrite(gatherer.probeAccess)
+        let granted = await watcher.makeOwnWrite { _ in gatherer.probeAccess() }
         if granted { captureHealth.recordSuccessfulProbe() }
         refreshHealth()
         return granted

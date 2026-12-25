@@ -36,6 +36,20 @@ struct BrowsedPeersTests {
         #expect(browsed.peer(named: "laptop") == nil)
     }
 
+    /// The caller's own look at what is left may have timed out, so it asks for the one that went.
+    @Test("a peer is resolved where it is still reported, whichever report the caller holds")
+    func resolvesWhereItStands() {
+        let (cable, wireless) = (Self.item(on: Self.ethernet), Self.item(on: Self.wifi))
+        var browsed = BrowsedPeers()
+        for item in [cable, wireless] { _ = browsed.arrived(item) }
+        #expect(browsed.standing(wireless.peer) == wireless.peer)
+
+        _ = browsed.left(cable)
+        #expect(browsed.standing(cable.peer) == wireless.peer)
+        _ = browsed.left(wireless)
+        #expect(browsed.standing(cable.peer) == cable.peer)
+    }
+
     @Test("a peer reported twice in one place leaves it once, and IPv4 and IPv6 are two places")
     func countsPlaces() {
         let (four, six) = (Self.item(on: Self.wifi), Self.item(on: Self.wifi, ipv6: true))

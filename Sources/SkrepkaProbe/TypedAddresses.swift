@@ -88,12 +88,6 @@ actor TypedAddresses: PeerDiscovery {
         return try await automatic.resolve(peer, timeout: timeout)
     }
 
-    func stopBrowsing() {
-        for browser in browsers { browser.finish() }
-        browsers = []
-        Task { await automatic?.stopBrowsing() }
-    }
-
     // MARK: - Advertising
 
     func updateAdvertisement(_ descriptor: ServiceDescriptor) async throws {
@@ -110,7 +104,8 @@ actor TypedAddresses: PeerDiscovery {
     }
 
     func stopEverything() async {
-        stopBrowsing()
+        for browser in browsers { browser.finish() }
+        browsers = []
         await automatic?.stopEverything()
     }
 }

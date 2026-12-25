@@ -40,8 +40,8 @@
     /// One file held all four and went past the file- and type-length ceilings.
     ///
     /// The caller owns the lifetime: an instance that is dropped without
-    /// ``stopAdvertising()`` and ``stopBrowsing()`` leaks its `DNSServiceRef`,
-    /// because an actor's `deinit` cannot touch isolated state.
+    /// ``stopEverything()`` leaks its `DNSServiceRef`, because an
+    /// actor's `deinit` cannot touch isolated state.
     public actor BonjourDiscovery: PeerDiscovery {
         /// How long the responder gets to confirm a registration.
         static let registrationTimeout: Duration = .seconds(10)

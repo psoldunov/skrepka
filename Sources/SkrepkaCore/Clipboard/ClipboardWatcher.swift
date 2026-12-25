@@ -31,12 +31,12 @@ public actor ClipboardWatcher {
     private let pollInterval: Duration
     private let sourceProvider: SourceProvider
 
-    /// Identity of the last selection this watcher has already dealt with, or
-    /// nil before the first look. Nil is what makes the first check establish a
-    /// baseline instead of emitting whatever happened to be on the clipboard
-    /// when Skrepka launched.
+    /// Identity of the last selection this watcher has dealt with, or nil while
+    /// it is not watching.
     private var lastChangeCount: Int?
-    private var lastFrontmostBundleID: String?
+    /// Every app that may have made a change since ``lastChangeCount``: the one
+    /// in front then, and each one sampled after it.
+    private var appsSeen: Set<String> = []
     /// The last copy captured, until something else lands on the clipboard.
     private var newestCapture: (id: ClipItem.ID, changeCount: Int)?
     /// Whichever of the two loops ``start()`` chose. One property, because only
@@ -80,7 +80,7 @@ public actor ClipboardWatcher {
     /// newest decisions while the consumer is busy. Nil keeps every decision.
     public func start(maximumPendingDecisions: Int? = nil) async -> AsyncStream<CaptureDecision> {
         stop()
-        lastFrontmostBundleID = await sourceProvider().frontmost
+        appsSeen = Set([await sourceProvider().frontmost].compactMap(\.self))
         lastChangeCount = await source.changeCount()
         let (stream, continuation) = AsyncStream<CaptureDecision>.makeStream(
             bufferingPolicy: maximumPendingDecisions.map { .bufferingNewest(max(0, $0)) } ?? .unbounded
@@ -123,6 +123,7 @@ public actor ClipboardWatcher {
         watchTask = nil
         continuation?.finish()
         continuation = nil
+        lastChangeCount = nil
         newestCapture = nil
     }
 
@@ -133,15 +134,19 @@ public actor ClipboardWatcher {
     ///
     /// - Parameter write: writes the clipboard and returns the change count the
     ///   write left, nil when it wrote nothing, with whatever the caller wants
-    ///   to know about it.
+    ///   to know about it. `hasSeen` tells it whether this watcher has dealt
+    ///   with a change. A write that overwrites one it has not loses the copy;
+    ///   one that steps aside leaves it for the next check. With capture off
+    ///   there is no copy to lose, and the answer is yes.
     /// - Returns: the answer `write` gave.
     public func makeOwnWrite<Answer: Sendable>(
-        _ write: @MainActor () -> (changeCount: Int?, answer: Answer)
+        _ write: @MainActor (_ hasSeen: @Sendable (Int) -> Bool) -> (changeCount: Int?, answer: Answer)
     ) async -> Answer {
         ownWrites += 1
-        let (changeCount, answer) = await write()
+        let last = lastChangeCount
+        let (changeCount, answer) = await write { last == nil || $0 == last }
         ownWrites -= 1
-        guard let changeCount else { return answer }
+        guard let changeCount, lastChangeCount != nil else { return answer }
         lastChangeCount = changeCount
         newestCapture = nil
         return answer
@@ -161,39 +166,34 @@ public actor ClipboardWatcher {
     /// beat's worth when polling. Internal rather than private so a test can
     /// drive either loop a step at a time instead of racing a timer.
     ///
-    /// Rechecks the count after each suspension so one of Skrepka's own writes,
-    /// made meanwhile, cannot be captured as a copy.
-    /// Records a change before sampling the foreground app so overlapping
-    /// checks cannot act on it twice.
+    /// Everything it asks suspends it, and one of Skrepka's own writes may be
+    /// made meanwhile. It then gives up, having changed nothing but
+    /// ``appsSeen``, so the next check decides with all this one learned.
     ///
     /// Samples apps even on steady ticks. A selection may have come from an
     /// excluded app seen at either endpoint or activated during the interval.
     /// When the sample includes an exclusion, checks the count again to
     /// reject any selection that landed during app sampling.
     func checkForChange() async {
-        let previous = lastChangeCount
+        guard let last = lastChangeCount else { return }
         let current = await source.changeCount()
-        guard ownWrites == 0, lastChangeCount == previous else { return }
-        guard let last = previous else {
-            lastChangeCount = current
+        let (frontmost, activated) = await sourceProvider()
+        appsSeen = appsSeen.union(activated).union([frontmost].compactMap(\.self))
+
+        if let excluded = appsSeen.first(where: rules.excludedBundleIDs.contains) {
+            let confirmed = await source.changeCount()
+            guard settle(confirmed, after: last, frontmost: frontmost), confirmed != last else { return }
+            emit(.rejectedExcludedApp(bundleID: excluded))
             return
         }
-        lastChangeCount = current
-
-        let (bundleID, activated) = await sourceProvider()
-        let excluded = excludedApp(among: [bundleID, lastFrontmostBundleID], activated: activated)
-        guard isStillCurrent(current) else { return handBack(current, to: last, excluded: excluded) }
-        lastFrontmostBundleID = bundleID
-
-        if let excluded {
-            await rejectExcludedInterval(bundleID: excluded, sampledCount: current, previousCount: last)
+        guard isUndisturbed(since: last) else { return }
+        guard current != last else {
+            _ = settle(current, after: last, frontmost: frontmost)
             return
         }
 
-        guard current != last else { return }
-        newestCapture = nil
-        let read = await source.read(sourceBundleID: bundleID)
-        guard await canEmitRead(at: current) else { return handBack(current, to: last, excluded: excluded) }
+        let read = await source.read(sourceBundleID: frontmost)
+        guard await isCovered(current), settle(current, after: last, frontmost: frontmost) else { return }
 
         switch read {
         case .contents(let snapshot):
@@ -206,43 +206,31 @@ public actor ClipboardWatcher {
         }
     }
 
-    /// The excluded app a change may have come from: in front at either end of
-    /// the interval, or activated during it.
-    private func excludedApp(among endpoints: [String?], activated: Set<String>) -> String? {
-        endpoints.compactMap { $0 }.first(where: rules.excludedBundleIDs.contains)
-            ?? rules.excludedBundleIDs.first(where: activated.contains)
-    }
-
-    /// Leaves a change for the next check, unless another check or write has
-    /// dealt with it: the write this one gave way to may step aside in turn.
-    ///
-    /// Never for a change an excluded app may have made. The app sample that
-    /// says so is drained, so the next check would capture it.
-    private func handBack(_ changeCount: Int, to previousCount: Int, excluded: String?) {
-        if excluded == nil, lastChangeCount == changeCount { lastChangeCount = previousCount }
-    }
-
-    /// Checks that a read belongs to the clipboard count whose app activity was sampled.
+    /// Whether what was just read is the change whose apps were sampled.
     ///
     /// An overwrite after sampling can have come from an activation still
-    /// waiting for the next poll. When exclusions are configured, only emit
-    /// the read when the source still reports `changeCount`.
-    private func canEmitRead(at changeCount: Int) async -> Bool {
-        let confirmed = rules.excludedBundleIDs.isEmpty ? changeCount : await source.changeCount()
-        return confirmed == changeCount && isStillCurrent(changeCount)
+    /// waiting for the next check. It matters only when apps are excluded.
+    private func isCovered(_ changeCount: Int) async -> Bool {
+        if rules.excludedBundleIDs.isEmpty { return true }
+        return await source.changeCount() == changeCount
     }
 
-    /// Rejects a changed selection after sampling an excluded bundle ID.
+    /// Whether neither one of Skrepka's own writes nor another check has got
+    /// there since `last` was dealt with.
+    private func isUndisturbed(since last: Int) -> Bool {
+        ownWrites == 0 && lastChangeCount == last
+    }
+
+    /// Marks a change as dealt with and starts the next interval, in which
+    /// `frontmost` is the only app seen so far.
     ///
-    /// Rechecks the count after the app sample to include copies that landed
-    /// after `sampledCount`, provided no other check or write took over.
-    /// A count equal to `previousCount` means the clipboard stayed steady.
-    private func rejectExcludedInterval(bundleID: String, sampledCount: Int, previousCount: Int) async {
-        let confirmed = await source.changeCount()
-        guard isStillCurrent(sampledCount), confirmed != previousCount else { return }
-        lastChangeCount = confirmed
-        newestCapture = nil
-        emit(.rejectedExcludedApp(bundleID: bundleID))
+    /// - Returns: false, with nothing marked, unless ``isUndisturbed(since:)``.
+    private func settle(_ changeCount: Int, after last: Int, frontmost: String?) -> Bool {
+        guard isUndisturbed(since: last) else { return false }
+        if changeCount != last { newestCapture = nil }
+        lastChangeCount = changeCount
+        appsSeen = Set([frontmost].compactMap(\.self))
+        return true
     }
 
     /// Delivers a decision and reports when it displaces one waiting in the stream.
@@ -253,13 +241,5 @@ public actor ClipboardWatcher {
         if case .dropped = continuation?.yield(decision) {
             SkrepkaLog.clipboard.notice("Skipped a clipboard decision because capture was busy.")
         }
-    }
-
-    /// Whether the change this check picked up is still the one to act on.
-    ///
-    /// False once Skrepka has begun a write of its own: the clipboard now holds
-    /// something this check never read.
-    private func isStillCurrent(_ changeCount: Int) -> Bool {
-        ownWrites == 0 && lastChangeCount == changeCount
     }
 }

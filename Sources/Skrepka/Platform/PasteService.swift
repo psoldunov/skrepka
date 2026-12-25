@@ -38,8 +38,8 @@ struct PasteService {
     ///   picked leaves it off, so it still reaches their other devices.
     /// - `isConcealed` marks the write as sensitive again and keeps it out of
     ///   Universal Clipboard.
-    /// - `mayWrite` is asked with the current change count right before the
-    ///   pasteboard is cleared.
+    /// - `mayWrite` is asked right before the pasteboard is cleared, with the
+    ///   current change count and whether the watcher has dealt with it.
     struct Request {
         let items: [ClipPayload]
         let sourceBundleID: String?
@@ -47,7 +47,7 @@ struct PasteService {
         let shouldPaste: Bool
         let staysOnThisMac: Bool
         var isConcealed = false
-        var mayWrite: (Int) -> Bool = { _ in true }
+        let mayWrite: (_ changeCount: Int, _ isSeen: Bool) -> Bool
     }
 
     /// What became of one write to the pasteboard.
@@ -133,9 +133,10 @@ struct PasteService {
                 return .refused
             }
         }
-        return await watcher.makeOwnWrite {
+        return await watcher.makeOwnWrite { hasSeen in
             let pasteboard = NSPasteboard.general
-            guard request.mayWrite(pasteboard.changeCount) else { return (nil, .steppedAside) }
+            let current = pasteboard.changeCount
+            guard request.mayWrite(current, hasSeen(current)) else { return (nil, .steppedAside) }
             // `NSPasteboardContentsCurrentHostOnly`: "the pasteboard contents
             // should not be available to other devices" (`NSPasteboard.h`).
             // Clears the pasteboard as `clearContents()` does. Either count is
