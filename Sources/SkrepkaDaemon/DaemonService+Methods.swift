@@ -35,7 +35,7 @@ extension DaemonService {
                 await daemon.setShellExtensionActive($0)
             },
             bind(SkrepkaInterface.Member.search) { await daemon.searchDocument(query: $0.0, limit: $0.1) },
-            bind(SkrepkaInterface.Member.copyAs) { await daemon.copyAs($0.0, style: $0.1.wireValue) },
+            bind(SkrepkaInterface.Member.copyAs) { await daemon.copyAs($0.0, style: $0.1) },
             bind(SkrepkaInterface.Member.setPinned) { await daemon.setPinned($0.0, pinned: $0.1) },
             bind(SkrepkaInterface.Member.delete) { await daemon.delete($0) },
             bind(SkrepkaInterface.Member.clear) { await daemon.clear(keepingPinned: $0) },

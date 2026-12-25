@@ -3,6 +3,9 @@ import Foundation
 /// Where ``CaptureIntake`` sends what it lets through: the app's composition
 /// root on each platform.
 package protocol CaptureSink: Sendable {
+    /// One copy's right to be offered.
+    associatedtype Ticket: Sendable
+
     /// The most bytes of copied files' contents the user lets Skrepka keep.
     var fileLimit: Int { get async }
 
@@ -10,7 +13,7 @@ package protocol CaptureSink: Sendable {
     /// the clipboard has lost it.
     ///
     /// - Returns: the ticket ``offer(_:ticket:)`` is made with.
-    func noteCopy(_ contentHash: String) async -> UUID
+    func noteCopy(_ contentHash: String) async -> Ticket
 
     /// Something was copied that the rules refused, which ends a waiting push
     /// as a recorded copy does.
@@ -22,7 +25,7 @@ package protocol CaptureSink: Sendable {
     func record(_ item: ClipItem) async -> ClipItem?
 
     /// Offers a stored copy to peers.
-    func offer(_ item: ClipItem, ticket: UUID) async
+    func offer(_ item: ClipItem, ticket: Ticket) async
 }
 
 /// Takes every capture decision, watched or submitted, and sees it through.
@@ -47,8 +50,9 @@ package actor CaptureIntake {
 
     private struct Copy {
         let item: ClipItem
-        /// Nil when something newer was on the clipboard already.
-        let ticket: UUID?
+        /// Offers the copy as it was stored. Nil when something newer was on the
+        /// clipboard already.
+        let offer: (@Sendable (ClipItem) async -> Void)?
         let watcher: ClipboardWatcher?
         let sink: any CaptureSink
     }
@@ -69,10 +73,10 @@ package actor CaptureIntake {
     /// - Returns: a task that finishes with the outcome. Only a file copy's is
     ///   still running when this returns.
     @discardableResult
-    package func take(
+    package func take<Sink: CaptureSink>(
         _ decision: CaptureDecision,
         from watcher: ClipboardWatcher? = nil,
-        into sink: any CaptureSink
+        into sink: Sink
     ) async -> Task<Outcome, Never> {
         guard let item = decision.item else {
             newest = nil
@@ -82,7 +86,12 @@ package actor CaptureIntake {
         newest = item.id
         let isNewest = await watcher?.isNewest(item.id) ?? true
         let ticket = isNewest ? await sink.noteCopy(item.contentHash) : nil
-        let copy = Copy(item: item, ticket: ticket, watcher: watcher, sink: sink)
+        let copy = Copy(
+            item: item,
+            offer: ticket.map { ticket in { @Sendable item in await sink.offer(item, ticket: ticket) } },
+            watcher: watcher,
+            sink: sink
+        )
         guard item.kind.isFileSystemEntry else {
             let outcome = await record(item, of: copy)
             return Task { outcome }
@@ -124,8 +133,8 @@ package actor CaptureIntake {
     private func record(_ item: ClipItem, of copy: Copy) async -> Outcome {
         guard !isStopped else { return .dropped }
         guard let stored = await copy.sink.record(item) else { return .storeFailed }
-        if let ticket = copy.ticket, newest == item.id, await copy.watcher?.isNewest(item.id) ?? true {
-            await copy.sink.offer(stored, ticket: ticket)
+        if let offer = copy.offer, newest == item.id, await copy.watcher?.isNewest(item.id) ?? true {
+            await offer(stored)
         }
         return .recorded(contentHash: stored.contentHash)
     }

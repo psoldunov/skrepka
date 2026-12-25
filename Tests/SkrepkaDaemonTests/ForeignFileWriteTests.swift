@@ -100,4 +100,32 @@ struct ForeignFileWriteTests {
 
         #expect(targets == ["text/plain;charset=utf-8": Data("CleanShot 2026.png".utf8)])
     }
+
+    @Test("a pushed file copy is handed over as local files, not the sender's path")
+    func pushedFileIsMaterialised() async throws {
+        let (daemon, _) = try Self.daemon()
+        let sender = SyncDeviceID(certificateDER: Data("a paired Mac".utf8))
+        let meta = SyncClipMeta(
+            contentHash: Self.hash,
+            kind: ClipKind.file.rawValue,
+            preview: "shot.png",
+            createdAt: Date(),
+            isPinned: LWWRegister(value: false, timestamp: Date(), deviceID: sender),
+            originDeviceID: sender,
+            representations: []
+        )
+        let bundle = FileBundle(files: [FileBundle.File(name: "shot.png", bytes: Self.png)])
+
+        let targets = await daemon.handoffTargets(
+            meta,
+            payloads: [
+                FileBundle.key: try bundle.encoded(),
+                RepresentationKey(canonical: "text/uri-list", origin: "public.file-url"):
+                    Data(Self.macPath.utf8),
+            ])
+
+        #expect(Self.text(targets["x-special/gnome-copied-files"]).hasPrefix("copy\nfile://"))
+        #expect(targets.values.allSatisfy { !Self.text($0).contains("/Users/") })
+        #expect(targets["image/png"] == Self.png)
+    }
 }

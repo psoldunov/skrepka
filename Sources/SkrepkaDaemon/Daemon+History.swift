@@ -25,13 +25,9 @@ extension Daemon {
         return HistoryDocument(clips: limited, total: clips.count)
     }
 
-    /// Copies with the requested wire style, refusing an unknown style before
-    /// it could silently turn a plain-text request into a rich copy.
-    public func copyAs(_ selector: ClipSelector, style: String) async -> ActionDocument {
-        guard let style = CopyStyle(wireValue: style) else {
-            return .refused("unknown copy style \"\(style)\"")
-        }
-        return await copy(selector, style: style == .plain ? .plainText : .rich)
+    /// Copies one entry in the style a client asked for.
+    public func copyAs(_ selector: ClipSelector, style: CopyStyle) async -> ActionDocument {
+        await copy(selector, style: style == .plain ? .plainText : .rich)
     }
 
     /// Pins or unpins an entry only when its state differs, so an idempotent

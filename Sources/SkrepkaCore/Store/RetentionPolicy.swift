@@ -33,13 +33,13 @@ public struct RetentionPolicy: Sendable, Hashable, Codable {
         return doomed
     }
 
-    /// Calls `sweep` now and then every hour, until the task is cancelled.
+    /// Calls `sweep` now and then every hour, on the caller's actor, until the
+    /// task is cancelled.
     ///
     /// Otherwise the policy runs only when something is copied, and an age limit
     /// on a machine nobody copies on would never age anything out.
-    public static func keepSweeping(
-        isolation: isolated (any Actor)? = #isolation,
-        _ sweep: () async -> Void
+    public nonisolated(nonsending) static func keepSweeping(
+        _ sweep: nonisolated(nonsending) () async -> Void
     ) async {
         while !Task.isCancelled {
             await sweep()

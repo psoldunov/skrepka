@@ -11,7 +11,7 @@
         /// Evicts entries past the retention limits.
         ///
         /// Runs after every local copy and on
-        /// ``RetentionPolicy/keepSweeping(isolation:_:)``'s schedule.
+        /// ``RetentionPolicy/keepSweeping(_:)``'s schedule.
         ///
         /// **This writes no tombstones, and that is the point.** It is one file
         /// away from ``delete(_:)`` and the difference is invisible to anyone who

@@ -24,7 +24,7 @@ public enum SkrepkaBus {
     /// How long a client waits for ``DaemonProxy/pair(with:)``.
     ///
     /// Longer than ``callTimeout`` because the daemon bounds a dial-to-pair by
-    /// its own `Daemon.pairDialTimeout`, thirty seconds, and resolving the
+    /// its own `SyncPolicy.pairingLimit`, thirty seconds, and resolving the
     /// peer, the TLS handshake and the pairing exchange all happen inside that
     /// one call. A client that gave up at ten reported a timeout for a dial the
     /// daemon was still running — and whose proposal, if it landed, then

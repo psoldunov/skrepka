@@ -35,39 +35,24 @@ struct PeerSelectionTests {
         )
     }
 
-    static func sighting(_ deviceID: SyncDeviceID) -> Sighting {
-        Sighting(
-            peer: DiscoveredPeer(
-                instanceName: "peer-\(deviceID.hex.prefix(4))",
-                serviceType: ServiceDescriptor.serviceType,
-                domain: "local.",
-                interfaceIndex: nil,
-                advertisement: .unread
-            ),
-            advertisement: PeerAdvertisement(
-                deviceID: deviceID,
-                displayName: "a peer",
-                platform: .macos,
-                protocolVersion: .current,
-                pairingPort: 5555
-            )
-        )
-    }
-
     // MARK: - Dialling
 
     @Test(
         "no sighting matches a blank selector",
         arguments: ["", " ", "\t", "\n", "   \n "]
     )
-    func aBlankSelectorMatchesNoSighting(_ blank: String) throws {
-        let deviceID = try #require(SyncDeviceID(hex: String(repeating: "ab", count: 32)))
-        let sighted = [deviceID: Self.sighting(deviceID)]
-
-        #expect(Daemon.sighting(matching: blank, in: sighted) == nil)
+    func aBlankSelectorMatchesNoSighting(_ blank: String) {
+        let peer = SyncFixtures.stranger("a stranger", named: "a peer")
+        #expect(Daemon.sighted(matching: blank, in: [peer]) == nil)
         // And the same table still resolves a real prefix, so the guard has not
         // simply broken matching.
-        #expect(Daemon.sighting(matching: "abab", in: sighted) != nil)
+        #expect(Daemon.sighted(matching: String(peer.id.hex.prefix(4)), in: [peer])?.id == peer.id)
+    }
+
+    @Test("a paired device that is not in sight cannot be dialled")
+    func absentDeviceIsNotSighted() {
+        let absent = SyncFixtures.peer(SyncFixtures.paired("a Mac", named: "BigMac"), isSighted: false)
+        #expect(Daemon.sighted(matching: absent.id.fingerprint, in: [absent]) == nil)
     }
 
     @Test("a blank selector is refused before the network is consulted")
