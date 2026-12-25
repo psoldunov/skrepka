@@ -35,7 +35,9 @@ words.
 - **Linux capture recovers when its display starts late or restarts.** Skrepka
   keeps trying, and diagnostics name a display that is not answering.
 - **Copying in another Linux app takes precedence over a pick still being
-  prepared.** Skrepka's own earlier writes do not cancel the next pick.
+  prepared.** Skrepka's own earlier writes do not cancel the next pick. On
+  GNOME, pasting plain text or receiving a peer's clipboard no longer creates
+  an extra history entry or sends it back to peers.
 - **Pairing no longer holds up the Linux daemon's other clients.** History,
   diagnostics and Settings remain available while a pairing waits.
 - **Piping the CLI into `head` ends quietly** when the reader closes the pipe.

@@ -161,12 +161,19 @@ extension AvahiDiscovery {
     /// `AvahiDiscovery+Reconnect.swift` holds the second route — why it is
     /// dormant, what would make it fire, and how the two are kept from each
     /// spending a rebuild for one event once it does.
+    ///
+    /// A spent budget with no live browser ends the browse as failed: the owner
+    /// loss only stalled it, and a caller retries a failed browse, not a stalled one.
     func recover() async {
         let descriptor = announcer == nil ? published : nil
         let wasBrowsing = browserPath != nil || !browseTasks.isEmpty || !eventSinks.isEmpty
         guard descriptor != nil || wasBrowsing else { return }
-        if wasBrowsing, spendBrowseAttempt() {
-            restartBrowse()
+        if wasBrowsing {
+            if spendBrowseAttempt() {
+                restartBrowse()
+            } else if browserPath == nil, browseTasks.isEmpty {
+                emit(.failed(.browsingFailed(reason: "avahi-daemon kept restarting")))
+            }
         }
         if let descriptor, spendPublishAttempt() {
             await republish(descriptor)

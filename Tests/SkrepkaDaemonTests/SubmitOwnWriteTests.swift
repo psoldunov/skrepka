@@ -1,6 +1,7 @@
 import Foundation
 import SkrepkaCore
 import SkrepkaIPC
+import SkrepkaSync
 import SkrepkaTestSupport
 import Testing
 
@@ -9,7 +10,7 @@ import Testing
 
 @Suite("GNOME submissions preserve own-write origin", .temporaryFolders)
 struct SubmitOwnWriteTests {
-    /// A watcher's own-copy hash identifies late submissions without reading the clipboard.
+    /// The selection's written bytes identify late submissions without reading the clipboard.
     /// - Parameter payloads: The MIME representations of the daemon's own selection.
     @Test(
         "a late own-write submission leaves a preparing pick current",
@@ -35,14 +36,101 @@ struct SubmitOwnWriteTests {
             sourceApplication: "org.gnome.TextEditor",
             isConcealed: false)
         #expect(CaptureRules().decide(submitted).item?.contentHash == ownCopy.contentHash)
-        _ = await daemon.noteOwnCopy(ownCopy.contentHash)
+        _ = await daemon.store.capture(ownCopy)
+        let clipboard = await daemon.useSubmissionClipboard()
+        #expect(await daemon.copy(.position(1)).ok)
+        let echoed = await clipboard.payloads.filter { payloads[$0.key] != nil }
         let preparingPick = await daemon.latestPick
 
         let answer = await daemon.submit(
-            SubmitRequest(representations: payloads.mapValues { $0.base64EncodedString() }))
+            SubmitRequest(representations: echoed.mapValues { $0.base64EncodedString() }))
 
         #expect(answer.ok)
         #expect(await daemon.latestPick == preparingPick)
+    }
+
+    /// GNOME reads a plain-text handoff using its canonical text name.
+    @Test("a plain-text handoff submission does not become a new copy")
+    func handoffIsAlreadyRecorded() async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let item = ClipItem(
+            kind: .richText,
+            text: "picked",
+            payload: ClipPayload(representations: [
+                PasteboardType.string: Data("picked".utf8),
+                "public.html": Data("<b>picked</b>".utf8),
+            ]))
+        _ = await daemon.store.capture(item)
+        await daemon.useSubmissionClipboard()
+        #expect(await daemon.copy(.position(1), style: .plainText).ok)
+        let preparingPick = await daemon.latestPick
+
+        let answer = await daemon.submit(
+            SubmitRequest(representations: [
+                "text/plain;charset=utf-8": Data("picked".utf8).base64EncodedString()
+            ]))
+
+        #expect(answer.ok)
+        #expect(await daemon.latestPick == preparingPick)
+        #expect(try await daemon.store.listing().count == 1)
+    }
+
+    /// GNOME submits only supported canonical targets from a materialised peer file.
+    /// - Parameter fallback: Whether GNOME had to read the file-list alias.
+    @Test("a pushed file submission does not record local paths as a new clip", arguments: [false, true])
+    func receivedFileIsAlreadyRecorded(fallback: Bool) async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let clipboard = await daemon.useSubmissionClipboard()
+        let sender = SyncDeviceID(certificateDER: Data("peer".utf8))
+        let meta = SyncClipMeta(
+            contentHash: ForeignFileWriteTests.hash,
+            kind: ClipKind.file.rawValue,
+            preview: "note.txt",
+            createdAt: Date(),
+            isPinned: LWWRegister(value: false, timestamp: Date(), deviceID: sender),
+            originDeviceID: sender)
+        await daemon.store.setLocalDeviceID(SyncDeviceID(certificateDER: Data("local".utf8)))
+        try await daemon.store.mergeRemote(items: [meta], tombstones: [], receivedAt: Date())
+        let bundle = FileBundle(files: [FileBundle.File(name: "note.txt", bytes: Data("hello".utf8))])
+        let write = try #require(await daemon.handoff(meta, payloads: [FileBundle.key: try bundle.encoded()]))
+        await write()
+        let preparingPick = await daemon.latestPick
+        let written = await clipboard.payloads
+        let supported = written.filter { RepresentationKeyMap.linuxTarget(forCanonical: $0.key) != nil }
+        let fileTarget = fallback ? "x-special/gnome-copied-files" : "text/uri-list"
+        let fileList = try #require(written[fileTarget])
+        let echoed = supported.merging(["text/uri-list": fileList]) { $1 }
+        #expect(echoed["text/uri-list"] != nil)
+
+        let answer = await daemon.submit(
+            SubmitRequest(
+                representations: echoed.mapValues { $0.base64EncodedString() }))
+
+        #expect(answer.ok)
+        #expect(await daemon.latestPick == preparingPick)
+        #expect(try await daemon.store.listing().count == 1)
+    }
+
+    /// Equality of one text representation cannot hide a change to the HTML bytes.
+    @Test("a partial match is a new copy")
+    func changedRepresentationIsAnotherCopy() async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let item = ClipItem(
+            kind: .richText,
+            text: "picked",
+            payload: ClipPayload(representations: [
+                PasteboardType.string: Data("picked".utf8), "public.html": Data("<b>picked</b>".utf8),
+            ]))
+        _ = await daemon.store.capture(item)
+        await daemon.useSubmissionClipboard()
+        #expect(await daemon.copy(.position(1)).ok)
+        let preparingPick = await daemon.latestPick
+        _ = await daemon.submit(
+            SubmitRequest(representations: [
+                "text/plain;charset=utf-8": Data("picked".utf8).base64EncodedString(),
+                "text/html": Data("<i>picked</i>".utf8).base64EncodedString(),
+            ]))
+        #expect(await daemon.latestPick == preparingPick + 1)
     }
 
     /// An intervening real copy or refusal clears the last own-write identity.
@@ -58,9 +146,11 @@ struct SubmitOwnWriteTests {
             sourceApplication: nil,
             isConcealed: false)
         let ownCopy = try #require(CaptureRules().decide(snapshot).item)
-        _ = await daemon.noteOwnCopy(ownCopy.contentHash)
+        _ = await daemon.store.capture(ownCopy)
+        await daemon.useSubmissionClipboard()
+        #expect(await daemon.copy(.position(1)).ok)
         if refused {
-            await daemon.noteRefusedCopy()
+            _ = await daemon.submit(SubmitRequest(representations: [:], isConcealed: true))
         } else {
             _ = await daemon.submit(
                 SubmitRequest(representations: [
@@ -74,5 +164,36 @@ struct SubmitOwnWriteTests {
 
         #expect(answer.ok)
         #expect(await daemon.latestPick == preparingPick + 1)
+    }
+}
+
+extension Daemon {
+    /// Installs a clipboard sink for submission tests.
+    /// - Returns: The sink that remembers written representations.
+    @discardableResult
+    fileprivate func useSubmissionClipboard() -> SubmissionClipboard {
+        let session = SubmissionClipboard()
+        clipboard = ClipboardBackend.Running(
+            session: session, report: SessionProbe().run(environment: [:]))
+        return session
+    }
+}
+
+/// A writable clipboard whose echoes are submitted explicitly by each test.
+private actor SubmissionClipboard: ClipboardSession {
+    private(set) var payloads: [String: Data] = [:]
+    /// Starts this sink.
+    func start() {}
+    /// Stops this sink.
+    func stop() {}
+    /// Returns the unchanged observation count.
+    func changeCount() -> Int { 0 }
+    /// Returns no automatic notifications.
+    func changeNotifications() -> AsyncStream<Void>? { nil }
+    /// Returns an unreadable clipboard for the optional application identifier.
+    func read(sourceBundleID _: String?) -> PasteboardRead { .unreadable }
+    /// Accepts the supplied payload and write purpose without reporting it.
+    func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) {
+        payloads = payload ?? [:]
     }
 }

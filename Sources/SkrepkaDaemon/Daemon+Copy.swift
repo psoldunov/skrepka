@@ -9,11 +9,17 @@ import SkrepkaSync
 // `CopyAs`. Split from `Daemon+Documents.swift` at the 300-line ceiling.
 extension Daemon {
     /// Puts one entry on the clipboard.
+    /// - Parameter selector: The history entry to copy.
+    /// - Returns: Whether that entry reached the clipboard.
     public func copy(_ selector: ClipSelector) async -> ActionDocument {
         await copy(selector, style: .rich)
     }
 
-    /// Prepares `selector` in `style` and returns whether it reached the clipboard.
+    /// Prepares one entry in the requested paste style.
+    /// - Parameters:
+    ///   - selector: The history entry to copy.
+    ///   - style: The requested representation style.
+    /// - Returns: Whether that entry reached the clipboard.
     func copy(_ selector: ClipSelector, style: PasteStyle) async -> ActionDocument {
         guard clipboard != nil else {
             return .refused(
@@ -47,13 +53,19 @@ extension Daemon {
 
     /// Writes a prepared entry to the clipboard, unless the session went away
     /// or a newer entry was picked while it was being prepared.
+    /// - Parameters:
+    ///   - targets: The prepared clipboard representations.
+    ///   - write: Whether the write should be captured.
+    ///   - entry: The selected history entry.
+    ///   - pick: The generation that must still be current.
+    /// - Returns: Whether the selection was written, or why it was refused.
     private func write(
         _ targets: [String: Data],
         as write: SelectionWrite,
         for entry: SQLiteHistoryStore.ClipListing,
         pick: Int
     ) async -> ActionDocument {
-        guard let clipboard else {
+        guard clipboard != nil else {
             return .refused(
                 """
                 The clipboard for this session went away while that entry was \
@@ -68,7 +80,7 @@ extension Daemon {
                 subject: entry.contentHash
             )
         }
-        await clipboard.session.setSelection(targets, as: write)
+        await setSelection(targets, as: write)
         return .succeeded(Self.copiedDetail(entry), subject: entry.contentHash)
     }
 

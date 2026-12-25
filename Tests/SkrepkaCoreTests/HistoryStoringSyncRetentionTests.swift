@@ -25,6 +25,18 @@ extension HistoryStoringTests {
         #expect(try await store.summaries().map(\.text) == ["new"])
         #expect(try await store.payload(for: pushed.contentHash, key: EngineFixtures.plainTextKey) == nil)
     }
+    @Test("Unlimited retention keeps every offered row", arguments: HistoryStoreEngine.all)
+    /// Verifies that a merge with neither limit set drops and evicts nothing.
+    /// - Parameter engine: The store engine under test.
+    func unlimitedRetentionKeepsOffers(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        #expect(await store.capture(EngineFixtures.item("mine", at: EngineFixtures.at(2))))
+        try await store.mergeRemote(
+            items: [EngineFixtures.meta("old", at: EngineFixtures.at(1))],
+            tombstones: [],
+            receivedAt: EngineFixtures.at(3))
+        #expect(try await store.summaries().map(\.text) == ["mine", "old"])
+    }
     @Test("Age limits skip old offers while pins cross", arguments: HistoryStoreEngine.all)
     func syncAgeLimitAndPins(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(

@@ -10,6 +10,11 @@ extension Daemon {
     /// Written as a ``SkrepkaLinuxPlatform/SelectionWrite/handoff``, which is
     /// what keeps it out of capture.
     ///
+    /// A large push may deliver its bytes after its row, so observers are
+    /// notified before the selection is prepared.
+    /// - Parameters:
+    ///   - meta: The peer's description of the pushed row.
+    ///   - payloads: The available bytes keyed by wire representation.
     /// - Returns: the write, or nil when nothing should be written: no session
     ///   to write to — GNOME Wayland, where the Shell extension submits clips
     ///   instead — or nothing a Linux clipboard takes.
@@ -17,11 +22,37 @@ extension Daemon {
         _ meta: SyncClipMeta,
         payloads: [RepresentationKey: Data]
     ) async -> (@Sendable () async -> Void)? {
-        // The bytes of a large push land after the row they belong to.
         notifyHistoryChanged()
         let targets = await handoffTargets(meta, payloads: payloads)
-        guard !targets.isEmpty, let clipboard else { return nil }
-        return { await clipboard.session.setSelection(targets, as: .handoff) }
+        guard !targets.isEmpty, clipboard != nil else { return nil }
+        return { await self.setSelection(targets, as: .handoff) }
+    }
+
+    /// Writes and remembers one selection without copying its payload storage.
+    /// - Parameters:
+    ///   - targets: The target names and bytes offered by the session.
+    ///   - purpose: Whether capture should record this write.
+    func setSelection(_ targets: [String: Data], as purpose: SelectionWrite) async {
+        guard let clipboard else { return }
+        lastSelectionWrite = (targets, purpose)
+        await clipboard.session.setSelection(targets, as: purpose)
+    }
+
+    /// Identifies a nonempty submitted subset of the last selection's bytes.
+    /// - Parameter payloads: Canonical representations submitted by GNOME.
+    /// - Returns: The matching write purpose, or nil for another copy.
+    func selectionWrite(matching payloads: [String: Data]) -> SelectionWrite? {
+        guard let lastSelectionWrite, !payloads.isEmpty else { return nil }
+        let matches = payloads.allSatisfy { type, bytes in
+            if lastSelectionWrite.targets[type] == bytes { return true }
+            guard let identifier = LinuxRepresentationMap.pasteboardType(forTarget: type) else {
+                return false
+            }
+            return lastSelectionWrite.targets.contains { target, written in
+                LinuxRepresentationMap.pasteboardType(forTarget: target) == identifier && written == bytes
+            }
+        }
+        return matches ? lastSelectionWrite.purpose : nil
     }
 
     /// What a push offers applications here.

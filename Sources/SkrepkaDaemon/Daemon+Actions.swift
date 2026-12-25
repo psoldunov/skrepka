@@ -20,7 +20,8 @@ extension Daemon {
     /// the daemon read itself.
     ///
     /// - Parameter request: The client-observed clipboard representations and privacy hints.
-    /// - Returns: Whether the clip was recorded, or why it was refused.
+    /// - Returns: Acceptance for a queued file copy, the storage result for another
+    ///   copy, or why it was refused. File storage can fail after acceptance.
     ///
     /// The encoded size is checked before decoding allocates the full payload.
     public func submit(_ request: SubmitRequest) async -> ActionDocument {
@@ -30,13 +31,31 @@ extension Daemon {
             return .refused("that clip is over the \(SubmitRequest.sizeLimit)-byte limit")
         }
         guard let payloads = request.decodedRepresentations() else {
+            await intake.take(.rejectedUnreadable, into: self)
             return .refused("one of the representations was not valid base64")
         }
         refreshShellExtensionRegistration()
 
+        let write = request.isConcealed ? nil : selectionWrite(matching: payloads)
+        if write == .handoff { return .succeeded("already recorded") }
+        if write == nil { lastSelectionWrite = nil }
         let decision = Self.decision(on: request, payloads: payloads)
-        let isOwnWrite = decision.item?.contentHash == lastOwnCopyHash
-        switch await intake.take(decision, isOwnWrite: isOwnWrite, into: self).value {
+        let capture = await intake.take(decision, isOwnWrite: write == .copy, into: self)
+        if let item = decision.item, item.kind.isFileSystemEntry {
+            return .succeeded("accepted", subject: item.contentHash)
+        }
+        return Self.submissionAnswer(await capture.value, decision: decision)
+    }
+
+    /// Describes a completed capture to its submitting client.
+    /// - Parameters:
+    ///   - outcome: The completed intake result.
+    ///   - decision: The original decision, carrying any refusal reason.
+    /// - Returns: The action reply for this capture.
+    private static func submissionAnswer(
+        _ outcome: CaptureIntake.Outcome, decision: CaptureDecision
+    ) -> ActionDocument {
+        switch outcome {
         case .recorded(let contentHash):
             return .succeeded("recorded", subject: contentHash)
         case .storeFailed:
