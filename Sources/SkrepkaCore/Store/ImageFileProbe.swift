@@ -38,6 +38,12 @@ public enum ImageFileProbe {
     /// kind already on the item. These blocking reads run off the caller's actor.
     @concurrent
     public static func refining(_ item: ClipItem) async -> ClipItem {
+        await refining(item, deadline: FileSelection.deadline)
+    }
+
+    /// ``refining(_:)`` with `deadline` to look at a selection's files in.
+    @concurrent
+    static func refining(_ item: ClipItem, deadline: Duration) async -> ClipItem {
         guard item.kind == .file, !item.isConcealed, item.fileURLs.allSatisfy(\.isFileURL)
         else { return item }
 
@@ -47,7 +53,7 @@ public enum ImageFileProbe {
             header = bundle.files.count == 1 ? bundle.files.first.flatMap { PictureHeader($0.bytes) } : nil
             kind = header == nil ? nil : .imageFile
         } else {
-            kind = FileURLKind.kind(of: CopiedSelection.look(at: item.fileURLs))
+            kind = FileURLKind.kind(of: CopiedSelection.look(at: item.fileURLs, deadline: deadline))
             if item.fileURLs.count == 1, kind != .folder, let url = item.fileURLs.first {
                 header = OpenedFile.head(url.resolvingSymlinksInPath(), length: PictureHeader.length)
                     .flatMap(PictureHeader.init)

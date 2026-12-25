@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -7,7 +8,7 @@ import Testing
 
 /// What the daemon makes of a pairing for its clients. The pairing itself is
 /// `SyncSession`'s, and tested there.
-@Suite("Pairing over the bus")
+@Suite("Pairing over the bus", .temporaryFolders)
 struct PairingMemberTests {
     // MARK: - Naming a proposal by its device
 

@@ -1,11 +1,12 @@
 import Foundation
 import SkrepkaProbe
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaSync
 
 /// Copies on one device reaching the clipboard of another, and only then.
-@Suite("SyncSession live push")
+@Suite("SyncSession live push", .temporaryFolders)
 struct SyncSessionLivePushTests {
     private static let key = RepresentationKey(canonical: "text/plain;charset=utf-8")
 

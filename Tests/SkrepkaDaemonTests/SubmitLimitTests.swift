@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -11,13 +12,16 @@ import Testing
 /// on the session bus could make the daemon allocate the whole payload before
 /// being told no. The check now runs on the encoded length first, and the
 /// decoded check stays as the exact bound.
-@Suite("Submissions are bounded before they are decoded")
+@Suite("Submissions are bounded before they are decoded", .temporaryFolders)
 struct SubmitLimitTests {
+    /// A daemon with sync off, its data in the test's folder.
+    ///
+    /// - Returns: The daemon, not started.
+    /// - Throws: What `Daemon.init` throws.
     static func daemon() throws -> Daemon {
         var options = DaemonOptions()
         options.syncEnabled = false
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-submit-\(UUID().uuidString)", directoryHint: .isDirectory)
+        options.dataDirectory = TemporaryFolders.path("submit")
         return try Daemon(options: options, environment: [:])
     }
 

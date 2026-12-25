@@ -1,10 +1,11 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaSync
 
 /// Being found: the record goes up, comes back, and goes away.
-@Suite("SyncSession publishing")
+@Suite("SyncSession publishing", .temporaryFolders)
 struct SyncSessionPublishingTests {
     private static let refusal = DiscoveryError.advertisingFailed(reason: "a test said no")
 

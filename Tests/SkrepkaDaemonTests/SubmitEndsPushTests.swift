@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -9,7 +10,7 @@ import Testing
 ///
 /// The Shell extension's submissions are the only copies a GNOME daemon hears
 /// of, so one it refuses is still the newest thing on the clipboard.
-@Suite("A submitted copy wins over a push still waiting to be written")
+@Suite("A submitted copy wins over a push still waiting to be written", .temporaryFolders)
 struct SubmitEndsPushTests {
     static let text = [SubmitLimitTests.plainText: Data("hello".utf8).base64EncodedString()]
 

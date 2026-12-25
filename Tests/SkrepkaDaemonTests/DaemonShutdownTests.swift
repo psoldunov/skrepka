@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaTestSupport
 import Synchronization
 import Testing
 
@@ -18,7 +19,7 @@ import Testing
 /// a headless box, and the state a shutdown that awaited a dead bus would hang
 /// in. This guards that half against a future regression, e.g. a teardown step
 /// that waits on a bus that will never answer.
-@Suite("Daemon shutdown")
+@Suite("Daemon shutdown", .temporaryFolders)
 struct DaemonShutdownTests {
     @Test("stop() returns promptly after sync started without a bus")
     func stopReturnsPromptlyWithNoBus() async throws {
@@ -28,8 +29,7 @@ struct DaemonShutdownTests {
         options.syncEnabled = true
         // Ephemeral, so parallel runs of this test do not collide on a port.
         options.port = 0
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-shutdown-\(UUID().uuidString)", directoryHint: .isDirectory)
+        options.dataDirectory = TemporaryFolders.path("shutdown")
         let daemon = try Daemon(options: options, environment: [:])
 
         // Bring-up steps over a clipboard backend the container lacks and a

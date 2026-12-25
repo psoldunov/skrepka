@@ -4,13 +4,14 @@
     import Foundation
     import SkrepkaSync
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
     /// Earlier builds recorded every screenshot Universal Clipboard relayed from
     /// the other Mac as a file of its own, and synced it back. These are the
     /// rows the one-off clean-up has to find, and the ones it must leave.
-    @Suite("Removing Universal Clipboard relays")
+    @Suite("Removing Universal Clipboard relays", .temporaryFolders)
     @MainActor
     struct HistoryStoreRelayTests {
         private static let staged = URL(

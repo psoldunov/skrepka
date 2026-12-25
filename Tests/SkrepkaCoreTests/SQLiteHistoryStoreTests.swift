@@ -7,10 +7,11 @@
     import Foundation
     import SkrepkaSync
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
-    @Suite("SQLite history store")
+    @Suite("SQLite history store", .temporaryFolders)
     struct SQLiteHistoryStoreTests {
         // MARK: - The library
 
@@ -176,10 +177,7 @@
 
         @Test("A store on disk is still there when it is reopened")
         func anOnDiskStorePersists() async throws {
-            let directory = Self.temporaryDirectory()
-            // A cleanup failure is not a test failure: the temporary directory is
-            // named after a fresh UUID, so a leftover collides with nothing.
-            defer { try? FileManager.default.removeItem(at: directory) }
+            let directory = TemporaryFolders.path("sqlite")
             let location = directory.appending(path: "history.sqlite3", directoryHint: .notDirectory)
 
             let first = try SQLiteHistoryStore(location: location, retention: .unlimited)
@@ -207,8 +205,7 @@
         /// next checkpoint, so "it probably inherits" is not good enough.
         @Test("The store, its directory and its sidecars are readable only by their owner")
         func anOnDiskStoreIsReadableOnlyByItsOwner() async throws {
-            let directory = Self.temporaryDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
+            let directory = TemporaryFolders.path("sqlite")
             let location = directory.appending(path: "history.sqlite3", directoryHint: .notDirectory)
 
             let store = try SQLiteHistoryStore(location: location, retention: .unlimited)
@@ -237,8 +234,7 @@
         /// would re-run a migration against a database that has already had it.
         @Test("A database from a newer build is refused, and is not stamped back down")
         func aNewerDatabaseIsRefused() throws {
-            let directory = Self.temporaryDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
+            let directory = TemporaryFolders.path("sqlite")
             let location = directory.appending(path: "history.sqlite3", directoryHint: .notDirectory)
 
             // Opened and dropped: all this needs is the file and its schema, which
@@ -259,12 +255,6 @@
         }
 
         // MARK: - Helpers
-
-        private static func temporaryDirectory() -> URL {
-            URL(filePath: NSTemporaryDirectory(), directoryHint: .isDirectory)
-                .appending(path: "skrepka-store-\(UUID().uuidString)", directoryHint: .isDirectory)
-        }
-
         /// The POSIX mode bits of a path.
         ///
         /// Read as `NSNumber` rather than `Int`: that is what

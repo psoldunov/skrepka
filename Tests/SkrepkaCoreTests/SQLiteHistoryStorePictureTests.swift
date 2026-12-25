@@ -7,10 +7,11 @@
     import Foundation
     import SkrepkaSync
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
-    @Suite("SQLite history store: picture files")
+    @Suite("SQLite history store: picture files", .temporaryFolders)
     struct SQLiteHistoryStorePictureTests {
         typealias Pictures = Fixtures.Pictures
 

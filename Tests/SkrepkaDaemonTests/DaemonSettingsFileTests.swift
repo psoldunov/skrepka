@@ -2,6 +2,7 @@ import Foundation
 import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -10,12 +11,14 @@ import Testing
 ///
 /// The broken cases carry the weight. The daemon must never refuse to start
 /// over this file, and must never silently overwrite a file it could not read.
-@Suite("The settings file")
+@Suite("The settings file", .temporaryFolders)
 struct DaemonSettingsFileTests {
+    /// A settings file in the test's folder.
+    ///
+    /// - Returns: The file, not yet written.
     static func file() -> DaemonSettingsFile {
         DaemonSettingsFile(
-            url: FileManager.default.temporaryDirectory
-                .appending(path: "skrepka-settings-\(UUID().uuidString)", directoryHint: .isDirectory)
+            url: TemporaryFolders.path("settings")
                 .appending(path: "config.json", directoryHint: .notDirectory))
     }
 

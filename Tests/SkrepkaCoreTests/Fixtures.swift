@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
@@ -23,9 +24,12 @@ enum Fixtures {
     /// stopped running the test can spend.
     static let ampleDeadline: Duration = .seconds(60)
 
+    /// An empty directory inside the running test's folder.
+    ///
+    /// - Returns: The directory.
+    /// - Throws: The error that kept it from being created.
     static func makeDirectory() throws -> URL {
-        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appending(path: "skrepka-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let directory = TemporaryFolders.path("tests")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }

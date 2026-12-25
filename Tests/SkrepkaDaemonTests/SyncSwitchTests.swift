@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -10,7 +11,7 @@ import Testing
 ///
 /// Needs no mDNS responder: discovery that finds none is reported and stepped
 /// over, and what is asserted is the listener.
-@Suite("Turning sync on and off at runtime")
+@Suite("Turning sync on and off at runtime", .temporaryFolders)
 struct SyncSwitchTests {
     @Test("off stops the listener; on brings it back")
     func switchesAtRuntime() async throws {

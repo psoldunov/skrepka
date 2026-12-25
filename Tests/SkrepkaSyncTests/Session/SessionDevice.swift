@@ -2,6 +2,7 @@ import Foundation
 import NIOCore
 import NIOPosix
 import SkrepkaProbe
+import SkrepkaTestSupport
 
 @testable import SkrepkaSync
 
@@ -16,6 +17,14 @@ struct SessionDevice {
     let discovery: FakeDiscovery
     let clipboard = FakeClipboard()
 
+    /// Builds a device on the fake network, its history in the test's folder.
+    ///
+    /// - Parameters:
+    ///   - name: The device's name.
+    ///   - network: The network it is discovered on.
+    ///   - carriesRecords: Whether its discovery carries records.
+    ///   - adjust: Changes to the loopback policy.
+    /// - Throws: What making the identity or the store throws.
     init(
         _ name: String,
         on network: FakeNetwork,
@@ -29,8 +38,7 @@ struct SessionDevice {
         deviceID = identity.deviceID
         trust = FaultyTrustStore(identity: identity)
         store = try ProbeStore(
-            url: FileManager.default.temporaryDirectory
-                .appending(path: "skrepka-session-\(UUID().uuidString)")
+            url: TemporaryFolders.path("session")
                 .appending(path: "history.json"))
         discovery = FakeDiscovery(on: network, carriesRecords: carriesRecords)
         session = SyncSession(

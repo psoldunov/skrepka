@@ -2,19 +2,23 @@ import Foundation
 import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
 /// The picker members act on the same stored rows the existing `History` member
 /// lists, so these tests keep the selector and ordering boundary local.
-@Suite("Daemon history members")
+@Suite("Daemon history members", .temporaryFolders)
 struct DaemonHistoryTests {
+    /// A daemon with sync off, its data in the test's folder.
+    ///
+    /// - Returns: The daemon, not started.
+    /// - Throws: What `Daemon.init` throws.
     private static func daemon() throws -> Daemon {
         var options = DaemonOptions()
         options.syncEnabled = false
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-history-\(UUID().uuidString)", directoryHint: .isDirectory)
+        options.dataDirectory = TemporaryFolders.path("history")
         return try Daemon(options: options, environment: [:])
     }
 

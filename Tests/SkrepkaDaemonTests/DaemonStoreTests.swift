@@ -2,13 +2,14 @@ import Foundation
 import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
 /// The store read the daemon's D-Bus interface is built on, and how a client's
 /// selector resolves against it.
-@Suite("Daemon store reads")
+@Suite("Daemon store reads", .temporaryFolders)
 struct DaemonStoreTests {
     static func item(_ text: String, pinned: Bool = false, createdAt: Date) -> ClipItem {
         ClipItem(

@@ -1,6 +1,7 @@
 import Foundation
 import SkrepkaCore
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -10,13 +11,16 @@ import Testing
 ///
 /// The field report this pins: a Mac file copy reached Dolphin as
 /// `/Users/…/CleanShot … .png`, which does not exist on Linux.
-@Suite("A file row from another device pastes as local files or as names")
+@Suite("A file row from another device pastes as local files or as names", .temporaryFolders)
 struct ForeignFileWriteTests {
+    /// A daemon with sync off, its data in the test's folder.
+    ///
+    /// - Returns: The daemon, not started, and its data directory.
+    /// - Throws: What `Daemon.init` throws.
     static func daemon() throws -> (Daemon, URL) {
         var options = DaemonOptions()
         options.syncEnabled = false
-        let directory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-files-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let directory = TemporaryFolders.path("files")
         options.dataDirectory = directory
         return (try Daemon(options: options, environment: [:]), directory)
     }

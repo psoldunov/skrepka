@@ -5,6 +5,7 @@
     import Foundation
     import SkrepkaSync
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
@@ -20,7 +21,7 @@
     ///
     /// ``theCheckItselfCatchesADivergence`` is the case that keeps the rest
     /// honest: a check that cannot fail asserts nothing.
-    @Suite("History store projection")
+    @Suite("History store projection", .temporaryFolders)
     @MainActor
     struct HistoryStoreProjectionTests {
         private static func makeStore(
@@ -86,7 +87,6 @@
         func thumbnailBackfill() async throws {
             let store = try Self.makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "shot.png", directoryHint: .notDirectory)
 
             let file = ClipItem(kind: .file, text: "shot.png", payload: Fixtures.fileURLPayload(url))

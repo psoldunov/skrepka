@@ -5,13 +5,14 @@
     import AppKit
     import Foundation
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
     /// What the off-actor detail pass — see `ThumbnailRenderer` — puts on a row:
     /// the preview, the measured size, and the corrections a repeat copy applies
     /// to an entry stored before either existed.
-    @Suite("History store details")
+    @Suite("History store details", .temporaryFolders)
     @MainActor
     struct HistoryStoreDetailsTests {
         private func makeStore() throws -> HistoryStore {
@@ -38,7 +39,6 @@
         func thumbnailsImageFile() async throws {
             let store = try makeStore()
             let url = try Fixtures.writePNG(width: 800, height: 600, named: "shot.png")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
             await store.capture(
                 ClipItem(kind: .file, text: "shot.png", payload: Fixtures.fileURLPayload(url))
             )
@@ -53,7 +53,6 @@
         func skipsNonImageFile() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
             try Data("not an image".utf8).write(to: url)
             await store.capture(
@@ -70,7 +69,6 @@
         func backfillsThumbnailOnRepeatCopy() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "shot.png", directoryHint: .notDirectory)
 
             // Captured with nothing at the path, so there is no picture to preview.
@@ -96,7 +94,6 @@
         func storesFileSize() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
             try Data(repeating: 0x41, count: 2048).write(to: url)
 
@@ -110,7 +107,6 @@
         func backfillsSizeOnRepeatCopy() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "late.bin", directoryHint: .notDirectory)
 
             // Nothing at the path yet, which is also the state of every entry
@@ -129,7 +125,6 @@
         func keepsSizeWhenRemeasureFails() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "moved.bin", directoryHint: .notDirectory)
             try Data(repeating: 0x41, count: 300).write(to: url)
 
@@ -156,7 +151,6 @@
         func refinesFolderKind() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let folder = directory.appending(path: "Nextcloud", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -168,7 +162,6 @@
         func refinesImageFileKind() async throws {
             let store = try makeStore()
             let url = try Fixtures.writePNG(width: 40, height: 30, named: "shot.png")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             await store.capture(fileItem(url))
             let summary = try #require(store.items.first)
@@ -183,7 +176,6 @@
             // it can, and by then the preview exists.
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "screenshot", directoryHint: .notDirectory)
             try Fixtures.png(width: 20, height: 10).write(to: url)
 
@@ -204,7 +196,6 @@
             // one.
             let store = try makeStore()
             let url = try Fixtures.writeTextFile(named: "a.txt")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
             let payload = Fixtures.fileURLPayload(url)
 
             await store.capture(
@@ -225,7 +216,6 @@
         func healsStaleFileKindOnRepeatCopy() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let folder = directory.appending(path: "Nextcloud", directoryHint: .isDirectory)
 
             // Captured with nothing at the path, so the disk cannot say what it is
@@ -244,7 +234,6 @@
         func keepsFolderKindWhenPathIsUnreachable() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let folder = directory.appending(path: "Nextcloud", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -264,7 +253,6 @@
         func downgradesWhenTheDiskSaysSo() async throws {
             let store = try makeStore()
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             // No trailing slash, so the very same URL can name a file afterwards
             // and the payload — and therefore the content hash — does not change.
             let path = directory.appending(path: "Nextcloud", directoryHint: .notDirectory)
