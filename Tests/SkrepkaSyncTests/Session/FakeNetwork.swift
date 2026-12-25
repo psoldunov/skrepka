@@ -162,15 +162,11 @@ actor FakeDiscovery: PeerDiscovery {
         return stream
     }
 
-    func stopBrowsing() {
+    func stopEverything() {
+        stopAdvertising()
         events?.finish()
         events = nil
         Task { await network.leave(self) }
-    }
-
-    func stopEverything() {
-        stopAdvertising()
-        stopBrowsing()
     }
 
     func resolve(_ peer: DiscoveredPeer, timeout: Duration) async throws -> ResolvedPeer {

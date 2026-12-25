@@ -198,6 +198,20 @@ struct DaemonLinkTests {
         #expect(log.all.last == .shutDown)
     }
 
+    /// One asked before this window opened, or while the signal's connection was down.
+    @Test("so is one only the peer list told of")
+    func shutdownRefusesAListedRequest() async {
+        let daemon = FakeSyncDaemon(document: Fixture.document(pairingRequests: [Fixture.proposal()]))
+        let log = EventLog()
+        let link = await Self.link(daemon, log)
+
+        link.refreshIfIdle()
+        _ = await log.waitFor(1)
+        await link.shutdown()
+
+        #expect(await Self.refusals(on: daemon) == 1)
+    }
+
     @Test("…but not one that was answered, and not another client's dial")
     func shutdownLeavesAnsweredAndForeignProposals() async {
         let daemon = FakeSyncDaemon(document: Fixture.document([Fixture.nearby()]))

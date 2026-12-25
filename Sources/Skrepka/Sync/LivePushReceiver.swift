@@ -24,8 +24,8 @@ struct LivePushReceiver {
     /// Gets a push ready to write, which may mean saving its files first.
     ///
     /// - Returns: the write, or nil to decline. It looks at the picker again, and
-    ///   leaves alone a pasteboard that has changed since this was called: the
-    ///   watcher may not have seen that copy yet.
+    ///   leaves alone a pasteboard that has changed since this was called or
+    ///   holds a copy the watcher has not seen yet.
     func prepare(
         _ meta: SyncClipMeta,
         payloads: [RepresentationKey: Data]
@@ -63,7 +63,7 @@ struct LivePushReceiver {
                 target: nil,
                 shouldPaste: false,
                 staysOnThisMac: true,
-                mayWrite: { $0 == changeCount }
+                mayWrite: { $1 && $0 == changeCount }
             )
         )
         if case .copiedOnly(.some) = outcome { _ = refuse(.notWritten) }

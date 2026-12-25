@@ -1,8 +1,7 @@
-import SkrepkaCore
 import SkrepkaSync
 
 /// What the Mac says when something the user asked of sync did not happen.
-/// What still stands is a ``DiagnosticsProblem``, and a pairing that failed a
+/// What still stands is a `DiagnosticsProblem`, and a pairing that failed a
 /// ``PairingFailure``.
 enum SyncFailureText {
     static func couldNotStart(_ error: any Error) -> String {
@@ -13,8 +12,10 @@ enum SyncFailureText {
             """
     }
 
+    /// The same words as the problem the session reports for it, so that
+    /// ``SyncModel/notices`` says it once.
     static func couldNotListen(_ error: any Error) -> String {
-        DiagnosticsProblem.listenerFailed(reason: String(describing: error)).summary
+        SyncNotice(.listener(error)).message
     }
 
     static func couldNotForget(_: any Error) -> String { "Skrepka could not forget that device." }

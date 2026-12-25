@@ -221,7 +221,9 @@ final class AppCoordinator {
                     shouldPaste: shouldPaste,
                     staysOnThisMac: false,
                     isConcealed: item.isConcealed,
-                    mayWrite: { self.pasteChoices.mayWrite(choice, currentChangeCount: $0) }
+                    mayWrite: { changeCount, _ in
+                        self.pasteChoices.mayWrite(choice, currentChangeCount: changeCount)
+                    }
                 )
             )
 

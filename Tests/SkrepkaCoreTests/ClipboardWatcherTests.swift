@@ -92,7 +92,7 @@ struct ClipboardWatcherTests {
         // two writes land, and only the first is named.
         await source.put(text: "pasted back by Skrepka itself")
         await source.put(text: "copied by the user")
-        await watcher.makeOwnWrite { (changeCount: 1, answer: ()) }
+        await watcher.makeOwnWrite { _ in (changeCount: 1, answer: ()) }
         await watcher.checkForChange()
 
         #expect(try #require(await next(stream)?.item).text == "copied by the user")
@@ -126,7 +126,7 @@ struct ClipboardWatcherTests {
         await gate.waitForFirstEntry()
 
         await source.put(text: "pasted back by Skrepka itself")
-        await watcher.makeOwnWrite { (changeCount: 2, answer: ()) }
+        await watcher.makeOwnWrite { _ in (changeCount: 2, answer: ()) }
 
         await gate.open()
         await check.value

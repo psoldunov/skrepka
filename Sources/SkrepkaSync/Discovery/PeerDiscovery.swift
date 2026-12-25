@@ -86,19 +86,16 @@ public protocol PeerDiscovery: Actor {
     /// between them and each show a subset. A stream whose consumer stops
     /// reading is dropped, and the browse carries on for the rest.
     ///
-    /// Every stream stays open until ``stopBrowsing()`` or until the browse
+    /// Every stream stays open until ``stopEverything()`` or until the browse
     /// fails: ``DiscoveryEvent/failed(_:)`` is terminal and the stream finishes
     /// immediately after it. Calling this again after that starts a fresh
     /// browse, which is what browser.h:68-72 requires of `NWBrowser` and what
     /// avahi's `ServiceBrowser` needs after a `Failure` signal.
     func startBrowsing() throws -> AsyncStream<DiscoveryEvent>
 
-    /// Stops browsing and finishes every stream ``startBrowsing()`` handed out.
-    /// Idempotent.
-    func stopBrowsing()
-
-    /// Withdraws the advertisement and stops browsing, returning once the
-    /// goodbye is on the wire where this process is the one that sends it.
+    /// Withdraws the advertisement, stops browsing and finishes every stream
+    /// ``startBrowsing()`` handed out, returning once the goodbye is on the
+    /// wire where this process is the one that sends it.
     func stopEverything() async
 
     /// Turns a browse result into a host and a port.

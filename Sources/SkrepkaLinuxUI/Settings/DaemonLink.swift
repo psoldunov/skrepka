@@ -56,7 +56,8 @@ public actor DaemonLink {
     /// closed since — the one the window has to close when it goes away.
     private var ownsPairingWindow = false
     /// Devices with a proposal this link has seen and nobody has answered
-    /// through it: codes it dialled for, and peers that dialled in. Refused on
+    /// through it: codes it dialled for, and peers that dialled in, whether the
+    /// signal or the peer list told of them. Refused on
     /// the way out, so a window that closes — mid-dial, with a code on screen,
     /// or with a peer dialling in while it winds up — does not leave another
     /// machine waiting out its timeout. The link sees every proposal and every
@@ -195,6 +196,8 @@ public actor DaemonLink {
         ownsPairingWindow = false
     }
 
+    /// Keeps what this link has to undo on the way out in step with `event`. A
+    /// window that expired, or that somebody else closed, is no longer its own.
     private func settle(after event: SyncEvent) {
         switch event {
         case .finished(.openPairingWindow, .opened, _):
@@ -208,11 +211,10 @@ public actor DaemonLink {
         default:
             break
         }
-        // A window that expired, or that somebody else closed, is not this
-        // link's to close any more.
         switch event {
         case .refreshed(let document), .finished(_, _, refreshed: .some(let document)):
             if document.pairingPort == nil { ownsPairingWindow = false }
+            unanswered.formUnion((document.pairingRequests ?? []).map(\.deviceID))
         default:
             break
         }

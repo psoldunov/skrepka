@@ -126,7 +126,7 @@
             browseFanout.remove(token)
         }
 
-        public func stopBrowsing() {
+        func stopBrowsing() {
             browser?.cancel()
             browser = nil
             browseSource?.finish()
