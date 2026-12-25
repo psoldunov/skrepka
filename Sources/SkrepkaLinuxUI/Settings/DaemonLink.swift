@@ -55,14 +55,13 @@ public actor DaemonLink {
     /// Whether the pairing window is one this link opened and nobody has
     /// closed since — the one the window has to close when it goes away.
     private var ownsPairingWindow = false
-    /// Devices with a proposal this link has seen and nobody has answered
-    /// through it: codes it dialled for, and peers that dialled in, whether the
-    /// signal or the peer list told of them. Refused on
-    /// the way out, so a window that closes — mid-dial, with a code on screen,
-    /// or with a peer dialling in while it winds up — does not leave another
-    /// machine waiting out its timeout. The link sees every proposal and every
-    /// answer, which is why this is kept here rather than read off the prompt.
-    private var unanswered: Set<String> = []
+    /// Devices this link dialled whose code nobody has answered through it.
+    private var dialled: Set<String> = []
+    /// Peers that dialled in and still wait, as last heard: the signal adds one,
+    /// and each read of the peer list replaces them all. One answered or
+    /// expired elsewhere must go, because the same device may since be pairing
+    /// with `skrepka pair`, which this window must not refuse.
+    private var dialledIn: Set<String> = []
 
     public init(connect: @escaping Connect, report: @escaping Report) {
         self.connect = connect
@@ -119,8 +118,8 @@ public actor DaemonLink {
         enqueue(.refresh)
     }
 
-    /// Finishes what was queued before it, refuses every proposal it has seen
-    /// that nobody answered, closes a pairing window this link opened, and
+    /// Finishes what was queued before it, refuses every proposal still waiting
+    /// for this window's answer, closes a pairing window this link opened, and
     /// stops. Reports ``SyncEvent/shutDown`` last. Needs
     /// ``start(pollingEvery:retryingAfter:)`` to have run, or there is nothing
     /// working through the queue to reach it.
@@ -177,14 +176,15 @@ public actor DaemonLink {
         return false
     }
 
+    /// Undoes what this link still owes the daemon. Best effort, and a failure
+    /// is uninteresting: the daemon closes the pairing window when it expires,
+    /// and refuses a code nobody answers when that runs out. A proposal that
+    /// has already expired is refused anyway, at the cost of one call.
     private func windUp() async {
         polling?.cancel()
         watching?.cancel()
         sink.finish()
-        // Best effort, and uninteresting when it fails: the daemon closes the
-        // window when it expires, and refuses a code nobody answers when that
-        // runs out. A proposal that has already expired is refused anyway —
-        // the daemon answers that nothing is waiting, which costs one call.
+        let unanswered = dialled.union(dialledIn)
         guard ownsPairingWindow || !unanswered.isEmpty, let daemon = try? await connect() else { return }
         for deviceID in unanswered.sorted() {
             _ = try? await daemon.confirmPairing(deviceID: deviceID, accept: false)
@@ -192,7 +192,8 @@ public actor DaemonLink {
         if ownsPairingWindow {
             _ = try? await daemon.closePairing()
         }
-        unanswered = []
+        dialled = []
+        dialledIn = []
         ownsPairingWindow = false
     }
 
@@ -205,16 +206,17 @@ public actor DaemonLink {
         case .finished(.closePairingWindow, .answered(let document), _) where document.ok:
             ownsPairingWindow = false
         case .finished(.pair, .proposed(let proposal), _):
-            unanswered.insert(proposal.deviceID)
+            dialled.insert(proposal.deviceID)
         case .finished(.answer(let deviceID, _), _, _):
-            unanswered.remove(deviceID)
+            dialled.remove(deviceID)
+            dialledIn.remove(deviceID)
         default:
             break
         }
         switch event {
         case .refreshed(let document), .finished(_, _, refreshed: .some(let document)):
             if document.pairingPort == nil { ownsPairingWindow = false }
-            unanswered.formUnion((document.pairingRequests ?? []).map(\.deviceID))
+            dialledIn = document.pairingRequests.map { Set($0.map(\.deviceID)) } ?? dialledIn
         default:
             break
         }
@@ -289,7 +291,7 @@ public actor DaemonLink {
     /// `skrepka pair --peer` — and not this link's to refuse.
     private func forward(_ proposal: PairingProposalDocument) {
         if proposal.direction == PairingProposalDocument.Direction.incoming {
-            unanswered.insert(proposal.deviceID)
+            dialledIn.insert(proposal.deviceID)
         }
         report(.pairingRequested(proposal))
     }

@@ -212,6 +212,22 @@ struct DaemonLinkTests {
         #expect(await Self.refusals(on: daemon) == 1)
     }
 
+    /// Answered or expired elsewhere, and the same device may since be pairing
+    /// with `skrepka pair`, which this window must not refuse.
+    @Test("…nor one a later read of the peer list no longer holds")
+    func shutdownForgetsARequestThatIsGone() async {
+        let daemon = FakeSyncDaemon(document: Fixture.document(pairingRequests: []))
+        let log = EventLog()
+        let link = await Self.link(daemon, log)
+
+        #expect(await Self.dialIn(Fixture.proposal(), on: daemon, log: log))
+        link.refreshIfIdle()
+        _ = await log.waitFor(2)
+        await link.shutdown()
+
+        #expect(await Self.refusals(on: daemon) == 0)
+    }
+
     @Test("…but not one that was answered, and not another client's dial")
     func shutdownLeavesAnsweredAndForeignProposals() async {
         let daemon = FakeSyncDaemon(document: Fixture.document([Fixture.nearby()]))
