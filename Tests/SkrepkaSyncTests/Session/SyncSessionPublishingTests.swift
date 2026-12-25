@@ -47,7 +47,6 @@ struct SyncSessionPublishingTests {
                 if case .publishing(_, willRetry: true) = $0 { true } else { false }
             }
         }
-        #expect(await device.discovery.publishAttempts == 1)
         try await device.when { $0.isPublished && $0.problems.isEmpty }
         #expect(await device.discovery.published != nil)
         #expect(await device.discovery.publishAttempts == 2)

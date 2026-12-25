@@ -274,6 +274,8 @@ actor Presence {
     /// ``publish()`` to report once that returns.
     private func lost(_ error: DiscoveryError) {
         guard published != nil else { return }
-        if isPublishing { lossWhilePublishing = error } else { publishingFailed(error) }
+        guard isPublishing else { return publishingFailed(error) }
+        published = nil
+        lossWhilePublishing = error
     }
 }
