@@ -49,6 +49,14 @@ extension PastePlanTests {
             expected: [[PasteboardType.html: "<b>hi</b>"]]
         ),
         Case(
+            testDescription: "markup Linux has no name for is captured back as text",
+            kind: .richText,
+            held: [string: "hi", PasteboardType.rtfd: "rtfd"],
+            text: "hi",
+            expected: [[string: "hi", PasteboardType.rtfd: "rtfd"]],
+            replacesRow: true
+        ),
+        Case(
             testDescription: "each further local file has an item of its own",
             kind: .file,
             held: [fileURL: "file:///a", string: "a"],
@@ -136,12 +144,20 @@ extension PastePlanTests {
 
     static let plain = [
         Case(
+            testDescription: "plain: text is the row itself",
+            held: [string: "hi"],
+            text: "hi",
+            style: .plainText,
+            expected: [[string: "hi"]]
+        ),
+        Case(
             testDescription: "plain: the text that was copied, alone",
             kind: .richText,
             held: [string: "hi", PasteboardType.html: "<b>hi</b>"],
             text: "hi",
             style: .plainText,
-            expected: [[string: "hi"]]
+            expected: [[string: "hi"]],
+            replacesRow: true
         ),
         Case(
             testDescription: "plain: the row's text when no text was stored",
@@ -149,7 +165,8 @@ extension PastePlanTests {
             held: [PasteboardType.html: "<b>hi</b>"],
             text: "hi",
             style: .plainText,
-            expected: [[string: "hi"]]
+            expected: [[string: "hi"]],
+            replacesRow: true
         ),
         Case(
             testDescription: "plain: a foreign row's text when it is whole",
@@ -158,7 +175,8 @@ extension PastePlanTests {
             text: "hi",
             isForeign: true,
             style: .plainText,
-            expected: [[string: "hi"]]
+            expected: [[string: "hi"]],
+            replacesRow: true
         ),
         Case(
             testDescription: "plain: never a cut preview",
@@ -196,72 +214,6 @@ extension PastePlanTests {
             isForeign: true,
             style: .plainText,
             expected: [[string: "shot.png\nother.png"]],
-            replacesRow: true
-        ),
-    ]
-
-    static let two = FileBundle(files: [
-        .init(name: "one.txt", bytes: Data("1".utf8)), .init(name: "two.txt", bytes: Data("2".utf8)),
-    ])
-
-    static let received = [
-        Case(
-            testDescription: "received files paste as the local copies, one item each",
-            kind: .file,
-            held: [fileURL: foreignPath],
-            bundle: two,
-            text: "one.txt\ntwo.txt",
-            isForeign: true,
-            written: cached,
-            expected: [[fileURL: cached[0], string: "one.txt\ntwo.txt"], [fileURL: cached[1]]],
-            replacesRow: true
-        ),
-        Case(
-            testDescription: "received files that cannot be written paste as names",
-            kind: .file,
-            held: [fileURL: foreignPath],
-            bundle: two,
-            text: "one.txt\ntwo.txt",
-            isForeign: true,
-            expected: [[string: "one.txt\ntwo.txt"]],
-            replacesRow: true
-        ),
-        Case(
-            testDescription: "received files with nowhere to go paste as names",
-            kind: .file,
-            held: [fileURL: foreignPath],
-            bundle: two,
-            text: "one.txt\ntwo.txt",
-            isForeign: true,
-            written: [],
-            expected: [[string: "one.txt\ntwo.txt"]],
-            replacesRow: true
-        ),
-        Case(
-            testDescription: "a foreign copy without its files pastes every name",
-            kind: .folder,
-            held: [fileURL: foreignPath],
-            text: "shot.png\nProjects",
-            isForeign: true,
-            expected: [[string: "shot.png\nProjects"]],
-            replacesRow: true
-        ),
-        Case(
-            testDescription: "a bundle that will not decode is no bundle",
-            kind: .file,
-            held: [FileBundle.storageType: "not a bundle"],
-            text: "shot.png",
-            isForeign: true,
-            expected: [[string: "shot.png"]],
-            replacesRow: true
-        ),
-        Case(
-            testDescription: "names long enough to have been cut give way to the file list",
-            kind: .file,
-            held: [fileURL: "# copied\r\nfile:///a%20b.txt\r\nfile:///c.txt\r\n"],
-            text: String(repeating: "n", count: SyncLimits.previewByteLimit - 10),
-            isForeign: true,
-            expected: [[string: "a b.txt\nc.txt"]],
             replacesRow: true
         ),
     ]

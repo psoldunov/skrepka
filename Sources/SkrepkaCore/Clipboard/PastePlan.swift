@@ -66,14 +66,28 @@ public struct PastePlan: Sendable, Hashable {
         writeFiles: (FileBundle) throws -> [URL]
     ) {
         let isFileCopy = row.kind.isFileSystemEntry
-        items =
+        let items: [ClipPayload] =
             switch style {
             case .plainText: Self.textItems(row.plainText)
             case .rich where isFileCopy && row.isForeign: Self.receivedItems(row, writeFiles: writeFiles)
             case .rich: Self.storedItems(row)
             }
-        replacesRow = row.kind == .link || (isFileCopy && (row.isForeign || style == .plainText))
-        if items.isEmpty { return nil }
+        guard let head = items.first else { return nil }
+        self.items = items
+        replacesRow =
+            isFileCopy
+            ? row.isForeign || style == .plainText
+            : Self.kindCapturedOnLinux(head) != row.kind
+    }
+
+    /// What Linux would capture the item as: only the types it has a name for
+    /// reach its clipboard, so a link comes back as text.
+    private static func kindCapturedOnLinux(_ item: ClipPayload) -> ClipKind? {
+        CaptureRules.kind(
+            for: ClipPayload(
+                representations: item.representations.filter {
+                    RepresentationKeyMap.canonical(forUTI: $0.key) != nil
+                }))
     }
 
     private static func textItems(_ text: Data?) -> [ClipPayload] {
@@ -125,9 +139,9 @@ public struct PastePlan: Sendable, Hashable {
 // MARK: - A row's text
 
 extension PastePlan.Row {
-    /// The longest name a file can have, in bytes, on the file systems either
-    /// platform uses.
-    private static let longestFileName = 255
+    /// More bytes than one character of a real file name takes; the longest
+    /// emoji sequences take 35.
+    private static let widestCharacter = 64
 
     /// What a plain paste writes: the files' names, the text that was copied,
     /// or the row's own text when no text was stored beside its markup.
@@ -139,27 +153,37 @@ extension PastePlan.Row {
         return wholeText.map { Data($0.utf8) }
     }
 
+    /// The row's files by name, one per line, from whichever source names the
+    /// most. Any of them may fall short: the preview is cut, a Mac sends one
+    /// file reference for a whole selection, and a bundle holds no folders.
     private var fileNames: String? {
         if !isForeign, !contents.fileURLs.isEmpty { return PastePlan.names(of: contents.fileURLs) }
-        return wholeText
-            ?? ForeignFileGuard.names(from: contents.payload.data(forType: PasteboardType.fileURL))
+        let held = contents.payload.representations
+        let bundled = ForeignFileGuard.bundle(in: held).map { SafeFileName.names(for: $0.files.map(\.name)) }
+        let referenced = ForeignFileGuard.names(from: held[PasteboardType.fileURL])
+        let names = [referenced, previewedNames].reduce(bundled ?? []) { $1.count > $0.count ? $1 : $0 }
+        return names.isEmpty ? nil : names.joined(separator: "\n")
     }
 
-    /// ``text`` when it is known to be all of it, otherwise nil.
+    /// The names in ``text``, less a last one the sender may have cut: a cut
+    /// preview ends within a character of the limit.
+    private var previewedNames: [String] {
+        let names = text.split(separator: "\n").map(String.init)
+        let mayBeCut = isForeign && text.utf8.count > SyncLimits.previewByteLimit - Self.widestCharacter
+        return mayBeCut ? names.dropLast() : names
+    }
+
+    /// ``text`` when it is known to be all of it, otherwise nil. Not for a
+    /// foreign file row, whose hash does not cover its names.
     ///
     /// A peer's preview does not say whether it was cut. Text, rich text and
     /// links are identified by a hash of their text, so a preview that hashes
-    /// to the row's identity is whole. A file row's names are not in its hash;
-    /// they are whole when one more name would still have fitted.
+    /// to the row's identity is whole.
     fileprivate var wholeText: String? {
         guard !text.isEmpty else { return nil }
         guard isForeign else { return text }
-        let isWhole =
-            kind.isFileSystemEntry
-            ? text.utf8.count <= SyncLimits.previewByteLimit - Self.longestFileName
-            : contentHash
-                == ClipItem.hash(
-                    kind: kind, text: text, payload: ClipPayload(representations: [:]), fileURLs: [])
-        return isWhole ? text : nil
+        let hash = ClipItem.hash(
+            kind: kind, text: text, payload: ClipPayload(representations: [:]), fileURLs: [])
+        return contentHash == hash ? text : nil
     }
 }

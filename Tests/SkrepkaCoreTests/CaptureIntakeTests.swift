@@ -62,7 +62,28 @@ struct CaptureIntakeTests {
         #expect(await sink.events == [.noted, .refused, .stored("slow")])
     }
 
-    @Test("one file copy waits behind the one being read, and the newest is the one that waits")
+    @Test("a file copy displaced while it waits is stored without its contents")
+    func displacedFileIsStored() async throws {
+        let names = ["first", "second", "third"]
+        let files = names.map { TemporaryFolders.path($0) }
+        for file in files { try Data("contents".utf8).write(to: file) }
+        await sink.keepFiles(upTo: 1024)
+        await sink.hold(files[0].absoluteString)
+
+        let first = await intake.take(.captured(item(.file, files[0].absoluteString)), into: sink)
+        await sink.gate.waitForFirstEntry()
+        let second = await intake.take(.captured(item(.file, files[1].absoluteString)), into: sink)
+        let third = await intake.take(.captured(item(.file, files[2].absoluteString)), into: sink)
+        await sink.gate.open()
+        for copy in [first, second, third] { _ = await copy.value }
+
+        #expect(await sink.stored.map(\.text) == files.map(\.absoluteString))
+        #expect(
+            await sink.stored.map { $0.payload.data(forType: FileBundle.storageType) != nil }
+                == [true, false, true])
+    }
+
+    @Test("one file copy waits behind the one being read, and only the newest is offered")
     func newestFileWaits() async {
         await sink.hold("first")
         let first = await intake.take(.captured(item(.file, "first")), into: sink)
@@ -72,9 +93,12 @@ struct CaptureIntakeTests {
         await sink.gate.open()
 
         #expect(await first.value == .recorded(contentHash: item(.file, "first").contentHash))
-        #expect(await second.value == .dropped)
+        #expect(await second.value == .recorded(contentHash: item(.file, "second").contentHash))
         #expect(await third.value == .recorded(contentHash: item(.file, "third").contentHash))
-        #expect(await sink.events.suffix(3) == [.stored("first"), .stored("third"), .offered("third")])
+        #expect(
+            await sink.events.suffix(4) == [
+                .stored("first"), .stored("second"), .stored("third"), .offered("third"),
+            ])
     }
 
     @Test("the queue is free again once it has drained")
@@ -106,7 +130,7 @@ struct CaptureIntakeTests {
 
         _ = await intake.take(.captured(item(.file, file.absoluteString)), into: sink).value
 
-        let encoded = try #require(await sink.lastStored?.payload.data(forType: FileBundle.storageType))
+        let encoded = try #require(await sink.stored.last?.payload.data(forType: FileBundle.storageType))
         #expect(try FileBundle(encoded: encoded).files.map(\.bytes) == [Data("contents".utf8)])
     }
 
@@ -144,7 +168,7 @@ private actor FakeCaptureSink: CaptureSink {
     }
 
     private(set) var events: [Event] = []
-    private(set) var lastStored: ClipItem?
+    private(set) var stored: [ClipItem] = []
     private(set) var fileLimit = 0
     let gate = CheckGate()
     private var held: String?
@@ -165,7 +189,7 @@ private actor FakeCaptureSink: CaptureSink {
         if item.text == held { await gate.enter() }
         guard !isFailing else { return nil }
         events.append(.stored(item.text))
-        lastStored = item
+        stored.append(item)
         return item
     }
 

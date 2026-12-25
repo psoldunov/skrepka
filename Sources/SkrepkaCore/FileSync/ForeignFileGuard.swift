@@ -87,18 +87,16 @@ public enum ForeignFileGuard {
         return representations.merging([picture.type.storageType: picture.bytes]) { held, _ in held }
     }
 
-    /// The names in a file-URL representation, one per line — a Mac sends one
-    /// URL, a Linux peer a `text/uri-list` of several — or nil when it names
-    /// none.
-    static func names(from fileURLData: Data?) -> String? {
-        guard let fileURLData, let list = String(data: fileURLData, encoding: .utf8) else { return nil }
-        let names =
+    /// The names in a file-URL representation: a Mac sends one URL, a Linux
+    /// peer a `text/uri-list` of several.
+    static func names(from fileURLData: Data?) -> [String] {
+        guard let fileURLData, let list = String(data: fileURLData, encoding: .utf8) else { return [] }
+        return
             list
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
             .compactMap { URL(string: $0)?.lastPathComponent }
             .filter { !$0.isEmpty && $0 != "/" }
-        return names.isEmpty ? nil : names.joined(separator: "\n")
     }
 }

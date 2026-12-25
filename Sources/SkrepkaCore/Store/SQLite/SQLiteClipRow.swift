@@ -59,16 +59,17 @@
             INSERT INTO clip (\(columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
 
-        /// Rewrites what a ``ClipState`` says of the row with a content hash.
+        /// Rewrites what a ``ClipState`` says of one row. By id: another row may
+        /// hold the same content, concealed or pinned where this one is not.
         /// The origin and a peer's file count never change after the insert.
         static let update = """
             UPDATE clip SET kind_raw = ?, "text" = ?, source_bundle_id = ?, created_at = ?, is_pinned = ?,
                 is_concealed = ?, image_width = ?, image_height = ?, file_urls = ?, pinned_at = ?, pinned_by = ?
-            WHERE content_hash = ?
+            WHERE id = ?
             """
 
         /// Parameters for ``update``, in its order.
-        static func updateBindings(contentHash: String, clip: ClipState) throws -> [SQLiteValue] {
+        static func updateBindings(id: UUID, clip: ClipState) throws -> [SQLiteValue] {
             [
                 .value(clip.kind),
                 .value(clip.text),
@@ -81,7 +82,7 @@
                 .value(try SelectionCoding.encode(fileURLStrings: clip.fileURLStrings)),
                 .value(clip.pinnedAt),
                 .value(clip.pinnedBy),
-                .value(contentHash),
+                .value(id),
             ]
         }
 

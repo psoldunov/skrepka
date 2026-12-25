@@ -81,8 +81,11 @@
             let deletion = try tombstone(for: meta.contentHash)
             guard HistoryRules.admits(meta, onto: held, deletion: deletion, now: Date()) else { return false }
             let arrived = try missing(from: payloads, in: existing, held: held)
-            let clip = HistoryRules.received(
-                meta, onto: held, picture: ImageFileProbe.arrivedPicture(in: arrived))
+            var picture = ImageFileProbe.arrivedPicture(in: arrived)
+            if picture != nil, picture?.width == nil, let drawn = preview?.pixelSize {
+                picture = (drawn.width, drawn.height)
+            }
+            let clip = HistoryRules.received(meta, onto: held, picture: picture)
             guard clip != held || !arrived.isEmpty else { return true }
 
             do {

@@ -71,17 +71,16 @@
             try clipRows(.contentHash(contentHash), trailing: "LIMIT 1").first
         }
 
-        /// What the rows for these hashes say, by hash, in one query.
-        func clips(matching contentHashes: [String]) throws -> [String: ClipState] {
+        /// The rows for these hashes, by hash, in one query.
+        func clipRows(matching contentHashes: [String]) throws -> [String: SQLiteClipRow] {
             guard !contentHashes.isEmpty else { return [:] }
             let rows = try clipRows(.contentHashes(contentHashes))
-            return Dictionary(rows.map { ($0.contentHash, $0.clip) }) { first, _ in first }
+            return Dictionary(rows.map { ($0.contentHash, $0) }) { first, _ in first }
         }
 
-        /// Rewrites the row for a content hash. Caller owns the transaction.
-        func update(_ contentHash: String, to clip: ClipState) throws {
-            try database.run(
-                SQLiteClipRow.update, SQLiteClipRow.updateBindings(contentHash: contentHash, clip: clip))
+        /// Rewrites one row. Caller owns the transaction.
+        func update(_ id: UUID, to clip: ClipState) throws {
+            try database.run(SQLiteClipRow.update, SQLiteClipRow.updateBindings(id: id, clip: clip))
         }
 
         /// Inserts a clip and its representations. Caller owns the transaction.

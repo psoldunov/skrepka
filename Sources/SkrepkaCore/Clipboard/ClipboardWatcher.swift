@@ -132,16 +132,18 @@ public actor ClipboardWatcher {
     /// as it returns is captured like any other.
     ///
     /// - Parameter write: writes the clipboard and returns the change count the
-    ///   write left, with whatever the caller wants to know about it.
+    ///   write left, nil when it wrote nothing, with whatever the caller wants
+    ///   to know about it.
     /// - Returns: the answer `write` gave.
     public func makeOwnWrite<Answer: Sendable>(
-        _ write: @MainActor () -> (changeCount: Int, answer: Answer)
+        _ write: @MainActor () -> (changeCount: Int?, answer: Answer)
     ) async -> Answer {
         ownWrites += 1
         let (changeCount, answer) = await write()
+        ownWrites -= 1
+        guard let changeCount else { return answer }
         lastChangeCount = changeCount
         newestCapture = nil
-        ownWrites -= 1
         return answer
     }
 
