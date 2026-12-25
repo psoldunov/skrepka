@@ -10,6 +10,8 @@ import Foundation
 /// inserts, bumps, pins and deletions all land.
 actor FakeHistoryStore: HistoryStoring {
     private(set) var payloadReads = 0
+    private var maximumItems: Int?
+    private var maximumAge: TimeInterval?
     private var items: [String: SyncClipMeta]
     private var deletions: [String: Tombstone]
     private var payloads: [String: [RepresentationKey: Data]]
@@ -22,6 +24,31 @@ actor FakeHistoryStore: HistoryStoring {
         self.items = Dictionary(uniqueKeysWithValues: items.map { ($0.contentHash, $0) })
         deletions = Dictionary(uniqueKeysWithValues: tombstones.map { ($0.contentHash, $0) })
         self.payloads = payloads
+    }
+
+    /// Sets retention limits and sweeps the held rows.
+    /// - Parameters:
+    ///   - maximumItems: The unpinned count limit, or nil.
+    ///   - maximumAge: The unpinned age limit in seconds, or nil.
+    func setRetention(maximumItems: Int?, maximumAge: TimeInterval?) {
+        self.maximumItems = maximumItems
+        self.maximumAge = maximumAge
+        applyRemote([])
+    }
+
+    /// Constrains writes using the same retention rules as the real stores.
+    /// - Parameters:
+    ///   - actions: The proposed writes.
+    ///   - now: The retention clock.
+    /// - Returns: The retained writes and local removals.
+    private func retentionPlan(_ actions: [MergeAction], now: Date) -> [MergeAction] {
+        HistoryRules.retaining(
+            actions,
+            clips: items.mapValues(ClipState.init),
+            tombstones: deletions,
+            maximumItems: maximumItems,
+            maximumAge: maximumAge,
+            now: now)
     }
 
     /// Strictly after the cursor, which is what `HistoryStoring` states and
@@ -62,6 +89,9 @@ actor FakeHistoryStore: HistoryStoring {
     /// captured itself, so an offer that overwrote would let it substitute its
     /// own bytes under a hash that still matches the original — see
     /// ``HistoryStoring/capture(_:payloads:)``.
+    /// - Parameters:
+    ///   - meta: The offered row.
+    ///   - newPayloads: Missing payload bytes to fill.
     /// Returns whether the fake accepted the peer version and its bytes.
     @discardableResult
     func capture(_ meta: SyncClipMeta, payloads newPayloads: [RepresentationKey: Data]) -> Bool {
@@ -69,13 +99,19 @@ actor FakeHistoryStore: HistoryStoring {
         if let deletion = deletions[meta.contentHash], deletion.deletedAt >= meta.createdAt {
             guard deletion.isExpired(at: Date()) else { return false }
         }
+        let isNew = items[meta.contentHash] == nil
         items[meta.contentHash] = items[meta.contentHash]?.combining(meta) ?? meta
         payloads[meta.contentHash, default: [:]].merge(newPayloads) { held, _ in held }
+        if isNew { applyRemote([]) }
         return true
     }
 
     /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
-    /// Returns the pre-merge index and the actions for payload fetch planning.
+    /// - Parameters:
+    ///   - items: The peer's offered rows.
+    ///   - tombstones: The peer's deletions.
+    ///   - receivedAt: The merge and retention clock.
+    /// - Returns: The pre-merge index and actions for payload fetch planning.
     @discardableResult
     func mergeRemote(
         items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
@@ -90,12 +126,15 @@ actor FakeHistoryStore: HistoryStoring {
                 now: receivedAt
             )
         )
-        applyRemote(plan)
-        return (localItems, plan)
+        let retained = retentionPlan(plan, now: receivedAt)
+        for action in retained { apply(action) }
+        return (localItems, retained)
     }
 
+    /// Applies proposed writes under this test store's retention limits.
+    /// - Parameter actions: The proposed history writes.
     func applyRemote(_ actions: [MergeAction]) {
-        for action in actions {
+        for action in retentionPlan(actions, now: Date()) {
             apply(action)
         }
     }

@@ -16,6 +16,8 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
     public let sourceBundleID: String?
     public let createdAt: Date
     public let isPinned: Bool
+    /// Last pin change, used by retention without changing the picker order.
+    public let pinnedAt: Date?
     public let isConcealed: Bool
     public let imageSize: ClipItem.ImageSize?
     /// Size of the copied content, when one could be measured.
@@ -52,6 +54,21 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
     /// nothing can render one yet.
     public let hasStackIcons: Bool
 
+    /// Creates a payload-free history row for listing and retention.
+    /// - Parameters:
+    ///   - id: The local row identity.
+    ///   - kind: The content kind.
+    ///   - text: The copied text or file names.
+    ///   - sourceBundleID: The originating application, when known.
+    ///   - createdAt: The most recent copy time, used for list order.
+    ///   - isPinned: Whether retention exempts the row.
+    ///   - isConcealed: Whether the row hides sensitive content.
+    ///   - imageSize: The image dimensions, when known.
+    ///   - byteCount: The locally measured content size.
+    ///   - fileCount: The number of copied files.
+    ///   - hasThumbnail: Whether a rendered preview is stored.
+    ///   - hasStackIcons: Whether file icons are stored.
+    ///   - pinnedAt: The recorded pin timestamp, or nil when none is stored.
     public init(
         id: UUID,
         kind: ClipKind,
@@ -64,7 +81,8 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         byteCount: Int?,
         fileCount: Int = 0,
         hasThumbnail: Bool,
-        hasStackIcons: Bool = false
+        hasStackIcons: Bool = false,
+        pinnedAt: Date? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -72,6 +90,7 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         self.sourceBundleID = sourceBundleID
         self.createdAt = createdAt
         self.isPinned = isPinned
+        self.pinnedAt = pinnedAt
         self.isConcealed = isConcealed
         self.imageSize = imageSize
         self.byteCount = byteCount

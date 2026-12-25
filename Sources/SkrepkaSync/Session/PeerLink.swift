@@ -79,8 +79,8 @@ actor PeerLink {
 
     private var task: Task<Void, Never>?
     private var isStopped = false
-    var isWaitingToRetry = false
     var retryRequested = false
+    var failureWasUnreachable = false
     private var connection: SyncConnection?
     private var initiator: SyncInitiator?
     private var consecutiveFailures = 0
@@ -196,6 +196,7 @@ actor PeerLink {
     /// Connects, exchanges history and retries until stopped.
     private func run() async {
         while !Task.isCancelled {
+            retryRequested = false
             do {
                 try await connectAndSync()
                 consecutiveFailures = 0
@@ -203,6 +204,7 @@ actor PeerLink {
                 return
             } catch {
                 consecutiveFailures += 1
+                failureWasUnreachable = Self.failedToReachPeer(error)
                 await report(.failed(error))
             }
             await closeConnection()

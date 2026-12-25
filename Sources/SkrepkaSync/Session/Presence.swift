@@ -218,9 +218,12 @@ actor Presence {
 
     /// Brings the published record to ``wanted``, one update at a time. A
     /// record lost while its update was being confirmed is a failed attempt.
+    /// A surviving record remains writable while browsing is stalled.
     private func publish() {
         retry?.cancel()
-        guard snapshot.isReady, !isStopped, !isPublishing, let discovery else { return }
+        guard snapshot.isReady || snapshot.isPublished, !isStopped, !isPublishing, let discovery else {
+            return
+        }
         isPublishing = true
         Task {
             defer { isPublishing = false }

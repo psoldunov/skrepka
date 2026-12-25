@@ -21,6 +21,8 @@ words.
 
 ### Fixed
 
+- **Unpinning an older entry stays unpinned on paired devices.** History limits
+  keep a recent pin change long enough to sync instead of restoring an old pin.
 - **Pairing again restores clipboard sharing immediately.** Returning devices
   also reconnect without waiting out an old retry delay.
 - **Diagnostics warn when a paired device repeatedly refuses this device.**

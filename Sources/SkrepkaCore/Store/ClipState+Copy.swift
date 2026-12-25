@@ -25,7 +25,13 @@ extension ClipState {
 }
 
 extension ClipSummary {
-    /// The picker's view of a stored row.
+    /// The picker's view of a stored row, including its retention clock.
+    /// - Parameters:
+    ///   - id: The local row identity.
+    ///   - clip: The stored state to project.
+    ///   - byteCount: The locally measured content size.
+    ///   - hasThumbnail: Whether a rendered preview is stored.
+    ///   - hasStackIcons: Whether file icons are stored.
     init(id: UUID, clip: ClipState, byteCount: Int?, hasThumbnail: Bool, hasStackIcons: Bool) {
         let imageSize: ClipItem.ImageSize? =
             if let width = clip.imageWidth, let height = clip.imageHeight {
@@ -45,7 +51,8 @@ extension ClipSummary {
             byteCount: byteCount,
             fileCount: clip.fileURLStrings?.count ?? clip.fileCount ?? 0,
             hasThumbnail: hasThumbnail,
-            hasStackIcons: hasStackIcons
+            hasStackIcons: hasStackIcons,
+            pinnedAt: clip.pinnedAt
         )
     }
 }
