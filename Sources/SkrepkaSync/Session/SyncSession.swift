@@ -261,6 +261,8 @@ extension SyncSession {
         }
         if let error = stack?.listenerFailure ?? startFailure { problems.append(.listener(error)) }
         if let error = rosterFailure { problems.append(.roster(error)) }
+        problems += peers.filter { $0.paired != nil && $0.activity.pairingRefused }
+            .map { .pairingRefused($0.id, name: $0.name) }
         return problems + oneSided.map { .oneSidedPairing($0, name: $1) }
     }
 }

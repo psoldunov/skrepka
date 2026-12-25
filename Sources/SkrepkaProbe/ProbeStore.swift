@@ -49,6 +49,9 @@ public actor ProbeStore: HistoryStoring {
     }
 
     private let url: URL
+    private(set) var maximumItems: Int?
+    private(set) var maximumAge: TimeInterval?
+
     /// Internal rather than private: Swift scopes `private` to the file, and
     /// the writes are in `ProbeStore+Rules.swift`.
     var contents: Contents
@@ -68,6 +71,8 @@ public actor ProbeStore: HistoryStoring {
     /// A store whose file will not parse is refused rather than silently
     /// replaced: the runbook's whole value is that a surprising result is worth
     /// investigating, and quietly starting over destroys the evidence.
+    /// - Parameters:
+    ///   - url: The probe history file.
     public init(url: URL) throws {
         self.url = url
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -80,6 +85,17 @@ public actor ProbeStore: HistoryStoring {
             return
         }
         contents = try JSONDecoder().decode(Contents.self, from: try Data(contentsOf: url))
+    }
+
+    /// Applies this probe's retention limits without sending deletions to peers.
+    /// - Parameters:
+    ///   - maximumItems: The unpinned count limit, or nil.
+    ///   - maximumAge: The unpinned age limit in seconds, or nil.
+    func setRetention(maximumItems: Int?, maximumAge: TimeInterval?) throws {
+        self.maximumItems = maximumItems
+        self.maximumAge = maximumAge
+        perform(retentionPlan([], now: Date()))
+        try save()
     }
 
     // MARK: - HistoryStoring
@@ -137,6 +153,7 @@ public actor ProbeStore: HistoryStoring {
             for: meta,
             payloads: Self.canonical(payloads).merging(entry?.payloads ?? [:]) { _, held in held }
         )
+        if entry == nil { perform(retentionPlan([], now: Date())) }
         try save()
         return true
     }
@@ -148,7 +165,7 @@ public actor ProbeStore: HistoryStoring {
         items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
     ) throws -> (localItems: [SyncClipMeta], actions: [MergeAction]) {
         let localItems = syncIndex(since: nil)
-        let plan = MergeEngine.plan(
+        let raw = MergeEngine.plan(
             MergeInput(
                 localItems: localItems,
                 localTombstones: self.tombstones(since: nil),
@@ -157,12 +174,16 @@ public actor ProbeStore: HistoryStoring {
                 now: receivedAt
             )
         )
-        try applyRemote(plan)
+        let plan = retentionPlan(raw, now: receivedAt)
+        perform(plan)
+        try save()
         return (localItems, plan)
     }
 
+    /// Applies a plan under local retention.
+    /// - Parameter actions: The proposed writes.
     public func applyRemote(_ actions: [MergeAction]) throws {
-        perform(actions)
+        perform(retentionPlan(actions, now: Date()))
         try save()
     }
 
@@ -184,6 +205,7 @@ public actor ProbeStore: HistoryStoring {
             for: meta,
             payloads: (entry?.payloads ?? [:]).merging(Self.canonical(payloads)) { _, copied in copied }
         )
+        perform(retentionPlan([], now: Date()))
         try save()
         return entry == nil
     }

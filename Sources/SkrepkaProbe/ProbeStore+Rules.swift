@@ -4,6 +4,21 @@ import SkrepkaSync
 /// What ``ProbeStore`` keeps once `HistoryRules` has decided. Nothing here
 /// saves.
 extension ProbeStore {
+    /// Constrains actions to this probe's retention limits.
+    /// - Parameters:
+    ///   - actions: The history writes.
+    ///   - now: The retention clock.
+    /// - Returns: The writes worth keeping locally.
+    func retentionPlan(_ actions: [MergeAction], now: Date) -> [MergeAction] {
+        HistoryRules.retaining(
+            actions,
+            clips: contents.items.mapValues { ClipState($0.meta) },
+            tombstones: contents.tombstones,
+            maximumItems: maximumItems,
+            maximumAge: maximumAge,
+            now: now)
+    }
+
     /// Writes what the actions come to.
     func perform(_ actions: [MergeAction]) {
         let writes = HistoryRules.writes(

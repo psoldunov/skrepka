@@ -264,7 +264,7 @@ struct SyncExchange: Sendable {
             case .insert(let meta):
                 guard !meta.isConcealed else { break }
                 held.insert(meta.contentHash)
-            case .deleteLocally(let contentHash): held.remove(contentHash)
+            case .deleteLocally(let contentHash), .evictLocally(let contentHash, _): held.remove(contentHash)
             case .bumpCreatedAt, .applyPin, .recordTombstone, .dropTombstone: break
             }
         }

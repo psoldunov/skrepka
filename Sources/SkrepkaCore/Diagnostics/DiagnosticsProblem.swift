@@ -38,6 +38,7 @@ public enum DiagnosticsProblem: Sendable, Hashable {
     /// `clearedBy` is the command that drops the warning, on a surface that has
     /// no button for it.
     case oneSidedPairing(name: String, clearedBy: String? = nil)
+    case pairingRefused(name: String)
     case peersSilent([String], remedy: String)
     case portTaken(use: String, wanted: Int, bound: Int)
     case peersAbsent([String])
@@ -71,7 +72,7 @@ public enum DiagnosticsProblem: Sendable, Hashable {
             true
         case .storageUnreadable, .waylandCopiesUnseen, .accessibilityMissing, .localNetworkDenied,
             .networkUnseen, .notPublished, .notVisible, .listenerFailed, .rosterUnreadable,
-            .oneSidedPairing, .peersSilent, .portTaken, .peersAbsent, .clockNotSet:
+            .oneSidedPairing, .pairingRefused, .peersSilent, .portTaken, .peersAbsent, .clockNotSet:
             false
         }
     }

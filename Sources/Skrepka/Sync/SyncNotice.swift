@@ -17,6 +17,8 @@ struct SyncNotice: Hashable {
 }
 
 extension SyncNotice {
+    /// Describes a session problem with its available UI remedy.
+    /// - Parameter problem: The session problem.
     init(_ problem: SyncProblem) {
         let standing = DiagnosticsProblem(problem)
         message = "\(standing.summary) \(standing.remedy)"
@@ -26,7 +28,7 @@ extension SyncNotice {
                 .publishing(DiscoveryError.localNetworkDenied, willRetry: _):
                 .allowLocalNetwork
             case .oneSidedPairing(let deviceID, _): .dismiss(deviceID)
-            case .discovery, .publishing, .listener, .roster: nil
+            case .discovery, .publishing, .listener, .roster, .pairingRefused: nil
             }
     }
 }

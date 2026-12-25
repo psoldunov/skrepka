@@ -1,8 +1,9 @@
 import Foundation
-import SkrepkaProbe
 import SkrepkaSync
 import SkrepkaTestSupport
 import Testing
+
+@testable import SkrepkaProbe
 
 /// The history rules through ``ProbeStore``'s local edits, which
 /// `HistoryStoring` has no words for.
@@ -62,5 +63,18 @@ struct ProbeStoreTests {
                 true, contentHash: meta.contentHash, deviceID: Contract.device, at: Contract.epoch))
 
         #expect(await store.syncIndex(since: nil).first?.fileCount == 3)
+    }
+    @Test("Filling an existing probe row does not run retention")
+    func fillingBytesDoesNotSweep() async throws {
+        let store = try Self.store()
+        try await store.setRetention(maximumItems: 1, maximumAge: 100)
+        let bytes = Data("held".utf8)
+        let meta = Contract.meta("held", bytes: bytes, at: Contract.epoch)
+        try await store.mergeRemote(items: [meta], tombstones: [], receivedAt: Contract.epoch)
+        #expect(try await store.capture(meta, payloads: [Contract.key: bytes]))
+        #expect(await store.payload(for: meta.contentHash, key: Contract.key) == bytes)
+        #expect(await store.syncIndex(since: nil).count == 1)
+        try await store.setRetention(maximumItems: 1, maximumAge: 100)
+        #expect(await store.syncIndex(since: nil).isEmpty)
     }
 }

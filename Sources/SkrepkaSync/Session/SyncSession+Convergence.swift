@@ -80,8 +80,16 @@ extension SyncSession {
         }
     }
 
+    /// Updates network state and wakes delayed links to newly sighted or changed peers.
+    /// - Parameters:
+    ///   - network: The latest presence snapshot.
+    ///   - id: The stack that owns the snapshot.
     private func networkChanged(_ network: Presence.Snapshot, stack id: SyncStack.ID) async {
+        let previous = running(id)?.network.sightings ?? [:]
         update(id) { $0.network = network }
+        for (peer, sighting) in network.sightings where previous[peer] != sighting {
+            await running(id)?.links[peer]?.retryNow()
+        }
         announce()
         await converge()
     }
