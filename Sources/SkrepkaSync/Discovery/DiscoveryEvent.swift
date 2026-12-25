@@ -23,7 +23,9 @@ public enum DiscoveryEvent: Sendable, Hashable {
     /// The browse is running and peers can arrive. Sent on the first success
     /// and again after every ``stalled(_:)`` the browse recovers from, which is
     /// what lets a caller take a "waiting for the local network" message back
-    /// down again.
+    /// down again. After readiness, the adapter announces every current peer
+    /// with `appeared`, including unchanged peers seen before a stall.
+    /// Callers must tolerate duplicate announcements.
     case ready
 
     /// The browse cannot run at the moment, and is expected to recover by

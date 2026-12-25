@@ -37,8 +37,8 @@ extension Daemon {
         refreshShellExtensionRegistration()
 
         let write = request.isConcealed ? nil : selectionWrite(matching: payloads)
+        lastSelectionWrite = nil
         if write == .handoff { return .succeeded("already recorded") }
-        if write == nil { lastSelectionWrite = nil }
         let decision = Self.decision(on: request, payloads: payloads)
         let capture = await intake.take(decision, isOwnWrite: write == .copy, into: self)
         if let item = decision.item, item.kind.isFileSystemEntry {

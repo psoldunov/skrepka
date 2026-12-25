@@ -34,9 +34,11 @@
         /// 500-item cap on this machine wipe a peer configured to keep 5000.
         /// Anything that starts writing tombstones from here is a bug.
         ///
+        /// - Parameter now: The clock used to evaluate the age limit.
         /// - Returns: how many entries it evicted.
         @discardableResult
         public func sweepRetention(now: Date = Date()) throws -> Int {
+            guard retention.maximumItems != nil || retention.maximumAge != nil else { return 0 }
             let doomed = retention.idsToEvict(from: try summaries(), now: now)
             guard !doomed.isEmpty else { return 0 }
             try database.transaction {

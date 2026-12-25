@@ -76,7 +76,7 @@ public struct PeerActivity: Sendable {
     public var lastSyncedAt: Date?
     /// The first exchange since the link last failed.
     public var firstSyncedAt: Date?
-    /// Items the peer gave this device, by exchange or live push.
+    /// Visible history changes applied from this peer, excluding tombstone maintenance.
     public var received = 0
     /// Whether the peer has reached this device's listener.
     public var hasDialledIn = false
@@ -98,9 +98,9 @@ public struct PeerActivity: Sendable {
         switch event {
         case .connecting: countedFailure = false
         case .connected, .pushed: break
-        case .synced(let learned):
+        case .synced(_, let changes):
             secureRefusals = 0
-            received += learned
+            received += changes
             lastSyncedAt = now
             firstSyncedAt = firstSyncedAt ?? now
         case .failed(let error):
@@ -139,8 +139,8 @@ public enum LinkEvent: Sendable {
     case connecting
     /// The tunnel is up, and the peer identified itself inside it.
     case connected(PeerIdentity)
-    /// An index exchange finished. `learned` counts items new to this device.
-    case synced(learned: Int)
+    /// An index exchange finished. `learned` counts new items; `changes` counts visible history actions.
+    case synced(learned: Int, changes: Int = 0)
     case pushed
     /// The connection ended or never started; the link tries again by itself.
     case failed(any Error)

@@ -11,10 +11,8 @@ import Foundation
 /// `SyncResponder`. So a pair of machines holds two connections, one owned by
 /// each, and neither has to interleave two roles on one stream.
 ///
-/// An actor because it owns a connection, a retry loop and a cursor that a live
-/// push and the sync loop both touch. Per the repo's conventions, declarations
-/// inside an actor are exempt from the app target's default main-actor
-/// isolation, so none of this runs on the main thread.
+/// The actor isolates the connection, retry loop and cursor shared by live
+/// push and index exchange, outside the app target's main-actor isolation.
 actor PeerLink {
     /// How often a connected link re-exchanges indexes.
     ///
@@ -29,13 +27,8 @@ actor PeerLink {
 
     /// How often a waiting link looks at whether it has been asked to sync now.
     ///
-    /// Polling rather than a continuation the wait races against, and the reason
-    /// is proportion: this is one wakeup per second per paired peer against a
-    /// clipboard watcher that already polls five times a second, and the
-    /// alternative is a hand-rolled awaitable gate — a `CheckedContinuation`
-    /// stored on an actor, resumed from another, and dropped correctly on
-    /// cancellation. That is the shape with a `SWIFT TASK CONTINUATION MISUSE`
-    /// in it, and it would be buying a second of latency.
+    /// One wakeup per second per peer avoids a stored continuation whose
+    /// cancellation and cross-actor resumption would need a separate lifecycle.
     static let resyncPollInterval: Duration = .seconds(1)
 
     /// Waits between reconnection attempts, by consecutive failure count.
@@ -250,19 +243,25 @@ actor PeerLink {
 
         while !Task.isCancelled {
             isResyncRequested = false
-            let learned = try await exchange(over: initiator).run()
+            _ = try await exchange(over: initiator).run()
             consecutiveFailures = 0
-            await report(.synced(learned: learned))
             try await waitForNextExchange()
         }
     }
 
     /// One exchange, carrying the pending push — if one is still worth
     /// delivering — as the item to fetch first and the one to hand on.
+    /// - Parameter initiator: The established peer connection.
+    /// - Returns: An exchange reporting committed metadata even when payload fetching fails.
     private func exchange(over initiator: SyncInitiator) -> SyncExchange {
         let pending = pendingPush.flatMap { $0.deadline > ContinuousClock.now ? $0 : nil }
         pendingPush = nil
-        guard let pending else { return SyncExchange(runtime: runtime, initiator: initiator) }
+        let merged: @Sendable (Int, Int) async -> Void = { [report] learned, changes in
+            await report(.synced(learned: learned, changes: changes))
+        }
+        guard let pending else {
+            return SyncExchange(runtime: runtime, initiator: initiator, onMerged: merged)
+        }
         let deliver = onPushFetched
         let handOn: LivePushSink = { meta, payloads in
             guard meta.contentHash == pending.contentHash, ContinuousClock.now < pending.deadline else {
@@ -271,7 +270,11 @@ actor PeerLink {
             await deliver(meta, payloads)
         }
         return SyncExchange(
-            runtime: runtime, initiator: initiator, priority: pending.contentHash, onFetched: handOn)
+            runtime: runtime,
+            initiator: initiator,
+            priority: pending.contentHash,
+            onMerged: merged,
+            onFetched: handOn)
     }
 
     /// Waits out ``resyncInterval``, or returns early once ``resync()`` has been

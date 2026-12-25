@@ -24,6 +24,14 @@
             return store
         }
 
+        /// An unlimited sweep must not read or sort the history table.
+        @Test("unlimited retention does not query history")
+        func unlimitedDoesNotReadHistory() async throws {
+            let store = try await Self.store(holding: 1)
+            try await store.dropHistoryTableForRetentionTest()
+            #expect(try await store.sweepRetention() == 0)
+        }
+
         @Test("a lowered cap evicts at once, oldest first, and keeps pinned entries")
         func aLoweredCapEvictsImmediately() async throws {
             let store = try await Self.store(holding: 5)
@@ -79,4 +87,10 @@
         }
     }
 
+    extension SQLiteHistoryStore {
+        /// Removes the history table so any attempted sweep query fails.
+        fileprivate func dropHistoryTableForRetentionTest() throws {
+            try database.run("DROP TABLE clip")
+        }
+    }
 #endif

@@ -75,6 +75,30 @@ struct SubmitOwnWriteTests {
         #expect(try await daemon.store.listing().count == 1)
     }
 
+    /// One own-write notification must not hide a later real copy of the same bytes.
+    /// - Parameter plainText: Whether the pick writes a handoff instead of a copy.
+    @Test("an own write matches only one submission", arguments: [false, true])
+    func ownWriteIsConsumed(plainText: Bool) async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let item = ClipItem(
+            kind: .richText,
+            text: "picked",
+            payload: ClipPayload(representations: [
+                PasteboardType.string: Data("picked".utf8),
+                "public.html": Data("<b>picked</b>".utf8),
+            ]))
+        _ = await daemon.store.capture(item)
+        let clipboard = await daemon.useSubmissionClipboard()
+        #expect(await daemon.copy(.position(1), style: plainText ? .plainText : .rich).ok)
+        let request = SubmitRequest(
+            representations: await clipboard.payloads.mapValues { $0.base64EncodedString() })
+        let preparingPick = await daemon.latestPick
+        #expect(await daemon.submit(request).ok)
+        #expect(await daemon.latestPick == preparingPick)
+        #expect(await daemon.submit(request).ok)
+        #expect(await daemon.latestPick == preparingPick + 1)
+    }
+
     /// GNOME submits only supported canonical targets from a materialised peer file.
     /// - Parameter fallback: Whether GNOME had to read the file-list alias.
     @Test("a pushed file submission does not record local paths as a new clip", arguments: [false, true])
@@ -134,11 +158,11 @@ struct SubmitOwnWriteTests {
     }
 
     /// An intervening real copy or refusal clears the last own-write identity.
-    /// - Parameter refused: Whether the intervening clipboard content was refused.
+    /// - Parameter refused: Zero for a real copy, one for concealment, two for malformed bytes.
     @Test(
         "a real same-content copy after intervening content still outdates a pick",
-        arguments: [false, true])
-    func realCopyOutdatesPick(refused: Bool) async throws {
+        arguments: [0, 1, 2])
+    func realCopyOutdatesPick(refused: Int) async throws {
         let daemon = try SubmitLimitTests.daemon()
         let payloads = ["text/plain;charset=utf-8": Data("picked".utf8)]
         let snapshot = LinuxSubmission.snapshot(
@@ -149,7 +173,9 @@ struct SubmitOwnWriteTests {
         _ = await daemon.store.capture(ownCopy)
         await daemon.useSubmissionClipboard()
         #expect(await daemon.copy(.position(1)).ok)
-        if refused {
+        if refused == 2 {
+            _ = await daemon.submit(SubmitRequest(representations: ["text/plain": "invalid!"]))
+        } else if refused == 1 {
             _ = await daemon.submit(SubmitRequest(representations: [:], isConcealed: true))
         } else {
             _ = await daemon.submit(

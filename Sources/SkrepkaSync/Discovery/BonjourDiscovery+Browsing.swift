@@ -40,8 +40,11 @@
                 for: .bonjourWithTXTRecord(type: ServiceDescriptor.serviceType, domain: nil),
                 using: .tcp
             )
-            browser.stateUpdateHandler = { state in
-                BonjourDiscovery.report(state, to: continuation)
+            browser.stateUpdateHandler = { [weak browser] state in
+                BonjourDiscovery.report(
+                    state,
+                    currentPeers: browser?.browseResults.compactMap(BonjourDiscovery.peer) ?? [],
+                    to: continuation)
             }
             browser.browseResultsChangedHandler = { _, changes in
                 for change in changes {
@@ -64,6 +67,10 @@
         }
 
         /// Turns one browser state change into what a caller can act on.
+        /// - Parameters:
+        ///   - state: The browser's new state.
+        ///   - currentPeers: Current results, read only on readiness to restore sightings after a stall.
+        ///   - continuation: The ordered browse event sink.
         ///
         /// `.failed` and `.waiting` used to share a `case`, and the SDK defines
         /// them as opposites. browser.h:68-72 — `.failed` "has irrecoverably
@@ -76,13 +83,15 @@
         /// granted the browser sits in `.waiting`, which under the old shape
         /// showed the user an error for a permission prompt they had not
         /// answered yet.
-        private static func report(
+        static func report(
             _ state: NWBrowser.State,
+            currentPeers: @autoclosure () -> [DiscoveredPeer],
             to continuation: AsyncStream<DiscoveryEvent>.Continuation
         ) {
             switch state {
             case .ready:
                 continuation.yield(.ready)
+                for peer in currentPeers() { continuation.yield(.appeared(peer)) }
             case .waiting(let error):
                 continuation.yield(.stalled(stall(from: error)))
             case .failed(let error):

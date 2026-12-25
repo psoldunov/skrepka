@@ -165,12 +165,14 @@ extension Daemon {
     /// For clients from before version 8, and the one place a failure this build
     /// has no name for is spelled out — in words a peer can influence, so they
     /// are sanitised as a name is.
+    /// - Parameter event: The most recent link report, if any.
+    /// - Returns: The status spelling for clients predating version 8.
     static func linkState(_ event: LinkEvent?) -> String {
         switch event {
         case nil: "idle"
         case .connecting: "connecting"
         case .connected: "connected"
-        case .synced(let learned): learned > 0 ? "synced, learned \(learned)" : "synced"
+        case .synced(let learned, _): learned > 0 ? "synced, learned \(learned)" : "synced"
         case .pushed: "pushed"
         case .failed(let error):
             switch LinkFailure(error) {
