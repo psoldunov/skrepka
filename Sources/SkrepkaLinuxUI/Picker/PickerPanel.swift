@@ -21,6 +21,9 @@ final class PickerPanel {
     /// The pointer moved over the panel, in its coordinates, which do not
     /// scroll with the list.
     var onPointerMoved: ((Double, Double) -> Void)?
+    /// A pointer button went down anywhere on the panel, before the widget under
+    /// it hears of it.
+    var onPressed: (() -> Void)?
 
     init?() {
         guard let searchBar = PickerSearchBar(),
@@ -53,6 +56,12 @@ final class PickerPanel {
         if let motion = gtk_event_controller_motion_new() {
             PickerRowSignals.onMotion(motion) { [weak self] in self?.onPointerMoved?($0, $1) }
             gtk_widget_add_controller(root, motion)
+        }
+        if let press = gtk_gesture_click_new() {
+            gtk_gesture_single_set_button(skrepka_as_gesture_single(press), 0)
+            gtk_event_controller_set_propagation_phase(press, GTK_PHASE_CAPTURE)
+            PickerRowSignals.onPressed(press) { [weak self] _, _ in self?.onPressed?() }
+            gtk_widget_add_controller(root, press)
         }
     }
 

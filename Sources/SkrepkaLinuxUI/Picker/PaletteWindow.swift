@@ -129,7 +129,7 @@ public final class PaletteWindow {
 
     /// Sizes the panel to fit the rows of its list, clamped to the output.
     func resize() {
-        wantedHeight = metrics.wantedHeight(rowHeights: panel.list.rowHeights)
+        wantedHeight = metrics.wantedHeight(rowHeights: panel.list.layout.heights)
         if let overlay {
             // The overlay covers the output whatever the panel's size, so only
             // the panel's place in it is laid out again — the layer surface

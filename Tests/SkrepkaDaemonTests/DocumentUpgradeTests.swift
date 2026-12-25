@@ -47,7 +47,7 @@ struct DocumentUpgradeTests {
             ("idle", "Synced 1 minute ago"),
             ("connecting", "Connecting…"),
             ("synced, learned 3", "Synced 1 minute ago"),
-            ("failed: no answer — it may be asleep", LinkFailure.other.sentence),
+            ("failed: no answer — it may be asleep", "no answer — it may be asleep"),
         ])
     func newClientReadsOldPeer(linkState: String, sentence: String) throws {
         let json = """

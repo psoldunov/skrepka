@@ -128,6 +128,9 @@ extension PeerDocument {
         guard isPaired else {
             return PeerStatus(strangerWithFingerprint: fingerprint, isAcceptingPairing: isAcceptingPairing)
         }
+        if link == nil, linkState.hasPrefix(Self.failurePrefix) {
+            return PeerStatus(failedBecause: String(linkState.dropFirst(Self.failurePrefix.count)))
+        }
         return PeerStatus(
             fingerprint: fingerprint,
             link: link ?? Self.link(fromVersion7: linkState),
@@ -137,11 +140,14 @@ extension PeerDocument {
         )
     }
 
+    /// What a daemon older than version 8 puts before a failure's reason.
+    private static let failurePrefix = "failed: "
+
+    /// Reads a ``linkState`` that is not a failure.
     private static func link(fromVersion7 state: String) -> LinkStatus {
         switch state {
         case "idle": .idle
         case "connecting": .connecting
-        case _ where state.hasPrefix("failed"): .failed(.other)
         default: .up
         }
     }

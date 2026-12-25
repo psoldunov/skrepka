@@ -19,7 +19,7 @@ final class PickerListView {
     private let list: OpaquePointer
     private let menu: PickerContextMenu
     /// The rows on screen, in order.
-    private var built: [PickerRowView.Content] = []
+    private var built: [PickerRowView.Content] = [] { didSet { layOut() } }
     /// Each row's subtitle line, by hash, for a transfer to switch in place.
     /// Replaced whole by ``setRows(_:)``, which is what removes
     /// the rows these point into.
@@ -27,7 +27,9 @@ final class PickerListView {
     /// The fractions last shown, so rows built afterwards start in step.
     private var transferFractions: [String: Double] = [:]
     /// The sizes rows are built at — the interface size in force.
-    var metrics = PaletteMetrics.standard
+    var metrics = PaletteMetrics.standard { didSet { layOut() } }
+    /// Where the rows on screen are. Kept, because every scroll event asks.
+    private(set) var layout = PickerRowLayout(heights: [], padding: 0)
 
     /// A single click chooses the row.
     var onActivate: ((String) -> Void)?
@@ -79,14 +81,12 @@ final class PickerListView {
         menu.onClosed = { [weak self] in self?.onMenuClosed?() }
     }
 
-    /// The heights of the rows, in order.
-    var rowHeights: [Int32] { built.map { metrics.rowHeight(for: $0.row) } }
+    private func layOut() { layout = metrics.layout(of: built.map(\.row)) }
 
     /// The places of the rows in view.
     var rowsInView: Range<Int> {
         guard let adjustment = gtk_scrolled_window_get_vadjustment(scrollBox) else { return 0..<0 }
-        return metrics.rowsInView(
-            rowHeights,
+        return layout.rowsInView(
             offset: gtk_adjustment_get_value(adjustment),
             height: gtk_adjustment_get_page_size(adjustment))
     }
@@ -236,8 +236,7 @@ final class PickerListView {
         guard let widget = skrepka_row_as_widget(row), gtk_widget_get_height(widget) > 0,
             gtk_widget_compute_bounds(widget, listWidget, &bounds) != 0
         else {
-            let heights = rowHeights
-            return (Double(metrics.rowTops(heights)[index]), Double(heights[index]))
+            return (Double(layout.tops[index]), Double(layout.heights[index]))
         }
         return (Double(bounds.origin.y), Double(bounds.size.height))
     }

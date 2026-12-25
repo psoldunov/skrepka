@@ -37,6 +37,14 @@ public struct PeerStatus: Sendable, Hashable {
         }
     }
 
+    /// A paired device whose link failed, from a daemon too old to say why in a
+    /// ``LinkFailure``.
+    ///
+    /// - Parameter reason: The daemon's own words.
+    public init(failedBecause reason: String) {
+        (level, sentence) = (.warning, reason)
+    }
+
     /// A device in sight that is not paired.
     public init(strangerWithFingerprint fingerprint: String, isAcceptingPairing: Bool) {
         level = .neutral

@@ -30,9 +30,8 @@ extension PaletteWindow {
             keysym: keysym,
             keycode: keycode,
             modifiers: PickerModifiers(rawValue: state))
-        guard command != .type else { return 0 }
         palette.onCommand?(command)
-        return 1
+        return command == .type ? 0 : 1
     }
 
     /// Formed from a literal closure rather than a bare reference for the reason

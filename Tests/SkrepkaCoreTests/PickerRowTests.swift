@@ -131,4 +131,31 @@ struct PickerRowTests {
         #expect(row.visual == .fileIcon(name: "a.pdf"))
         #expect(subtitle(row) == "2 Files · 5 bytes · Finder · 10 seconds ago")
     }
+
+    @Test(
+        "a line is one with something on it, whatever ends it",
+        arguments: [
+            ("", 1), ("\n\n", 1), ("one", 1), ("one\n", 1), ("a\r\nb\r\n", 2), ("\na\n\n\nb", 2),
+            ("a\rb\u{0B}c\u{0C}d", 4),
+            ("a\u{85}b\u{2028}c\u{2029}d", 4), ("é\n🇺🇦\n ", 3),
+        ])
+    func lineCount(text: String, count: Int) {
+        #expect(Self.text(text).lineCount == count)
+        #expect(Self.text(text, isConcealed: true).lineCount == 1)
+    }
+
+    /// A stored text entry.
+    private static func text(_ text: String, isConcealed: Bool = false) -> ClipSummary {
+        ClipSummary(
+            id: UUID(),
+            kind: .text,
+            text: text,
+            sourceBundleID: nil,
+            createdAt: Date(),
+            isPinned: false,
+            isConcealed: isConcealed,
+            imageSize: nil,
+            byteCount: nil,
+            hasThumbnail: false)
+    }
 }

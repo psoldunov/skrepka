@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaCore
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -65,15 +66,24 @@ struct PaletteMetricsTests {
 
     // MARK: - Rows in view
 
-    @Test("the rows in view follow the scroll position, whatever mix of heights is above them")
-    func rowsInView() {
-        let metrics = PaletteMetrics.standard
-        let heights: [Int32] = [46, 64, 46, 64, 46]
-        #expect(metrics.rowTops(heights) == [6, 52, 116, 162, 226])
-        #expect(metrics.rowsInView(heights, offset: 0, height: 110) == 0..<2)
-        #expect(metrics.rowsInView(heights, offset: 100, height: 100) == 1..<4)
-        #expect(metrics.rowsInView(heights, offset: 200, height: 400) == 3..<5)
-        #expect(metrics.rowsInView([], offset: 0, height: 400).isEmpty)
+    @Test(
+        "the rows in view follow the scroll position, whatever mix of heights is above them",
+        arguments: [
+            (0, 40, 0..<1), (6, 46, 0..<1),
+            (52, 64, 1..<2), (60, 60, 1..<3), (100, 100, 1..<4), (115, 1, 1..<2), (116, 1, 2..<3),
+            (200, 400, 3..<5), (226, 46, 4..<5), (250, 22, 4..<5),
+        ] as [(Double, Double, Range<Int>)])
+    func rowsInView(offset: Double, height: Double, places: Range<Int>) {
+        let rows = [false, true, false, true, false].map { PickerRow(kindName: "image", hasPreview: $0) }
+        let layout = PaletteMetrics.standard.layout(of: rows)
+        #expect(layout.heights == [46, 64, 46, 64, 46])
+        #expect(layout.tops == [6, 52, 116, 162, 226])
+        #expect(layout.rowsInView(offset: offset, height: height) == places)
+    }
+
+    @Test("an empty list has no rows in view")
+    func noRowsInView() {
+        #expect(PaletteMetrics.standard.layout(of: []).rowsInView(offset: 0, height: 400).isEmpty)
     }
 
     // MARK: - Placement
