@@ -113,15 +113,14 @@ struct RetentionExchangeTests {
         ])
         let runtime = FileSyncExchangeTests.runtime(
             harness: harness, store: FakeHistoryStore(items: [removed]), fileSync: FileSyncPolicy())
-        let (reports, sink) = AsyncStream<Int>.makeStream()
         let exchange = SyncExchange(
             runtime: runtime,
             initiator: initiator,
-            onMerged: { _, changes in sink.yield(changes) },
             onFetched: { _, _ in await pair.close() })
-        await #expect(throws: (any Error).self) { try await exchange.run() }
-        sink.finish()
-        #expect(await reports.reduce(into: []) { $0.append($1) } == [3])
+        let outcome = try await exchange.run()
+        #expect(outcome.learned == 2)
+        #expect(outcome.changes == 3)
+        #expect(outcome.payloadFailure != nil)
         await pair.close()
         _ = try? await served
     }

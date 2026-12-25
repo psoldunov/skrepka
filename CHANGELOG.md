@@ -23,7 +23,6 @@ words.
 
 - **The Linux picker refreshes when a paired device changes existing history.**
   Deletions, pin changes and repeat copies now update the list immediately.
-
 - **Unpinning an older entry stays unpinned on paired devices.** History limits
   keep a recent pin change long enough to sync instead of restoring an old pin.
 - **Pairing again restores clipboard sharing immediately.** Returning devices

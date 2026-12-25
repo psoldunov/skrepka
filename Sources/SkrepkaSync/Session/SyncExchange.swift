@@ -19,20 +19,22 @@ struct SyncExchange: Sendable {
     /// Bytes this exchange may fetch — ``PeerLink/payloadBudgetPerSync``
     /// outside a test.
     let budget: Int
-    /// Reports committed history changes even when payload transfer fails.
-    private let onMerged: @Sendable (Int, Int) async -> Void
+    /// The committed merge counts and any failure that followed during payload fetching.
+    struct Outcome: Sendable {
+        let learned: Int
+        let changes: Int
+        let payloadFailure: (any Error)?
+    }
 
     /// Creates an exchange with the normal payload budget.
     /// - Parameter runtime: The receiving device's sync services.
     /// - Parameter initiator: The established peer connection.
     /// - Parameter priority: A pushed hash to fetch first, if present.
-    /// - Parameter onMerged: Reports committed metadata when payload fetching completes or fails.
     /// - Parameter onFetched: Receives completed payloads.
     init(
         runtime: SyncRuntime,
         initiator: SyncInitiator,
         priority: String? = nil,
-        onMerged: @escaping @Sendable (Int, Int) async -> Void = { _, _ in },
         onFetched: @escaping LivePushSink = { _, _ in }
     ) {
         self.init(
@@ -40,7 +42,6 @@ struct SyncExchange: Sendable {
             initiator: initiator,
             priority: priority,
             budget: PeerLink.payloadBudgetPerSync,
-            onMerged: onMerged,
             onFetched: onFetched
         )
     }
@@ -50,35 +51,35 @@ struct SyncExchange: Sendable {
     /// - Parameter initiator: The established peer connection.
     /// - Parameter priority: A pushed hash to fetch first, if present.
     /// - Parameter budget: Maximum payload bytes to fetch.
-    /// - Parameter onMerged: Reports committed metadata when payload fetching completes or fails.
     /// - Parameter onFetched: Receives completed payloads.
     init(
         runtime: SyncRuntime,
         initiator: SyncInitiator,
         priority: String?,
         budget: Int,
-        onMerged: @escaping @Sendable (Int, Int) async -> Void = { _, _ in },
         onFetched: @escaping LivePushSink
     ) {
         self.runtime = runtime
         self.initiator = initiator
         self.priority = priority
         self.budget = budget
-        self.onMerged = onMerged
         self.onFetched = onFetched
     }
 
     /// Runs an index exchange and fetches missing payloads.
-    /// - Returns: Newly learned items and actions that changed visible history.
+    /// - Returns: Committed history counts and any subsequent payload failure.
+    /// - Throws: Index retrieval or merge failures, before a completed merge can be reported.
     ///
     /// **The whole index, every time, rather than a cursor.** A cursor would
     /// save the peer describing items this device already has, and it would buy
     /// that with a rule about which of `createdAt` and `deletedAt` it advances
     /// against and what happens to the items an interrupted round never reached.
-    /// Re-asking
-    /// is also what makes the payload fetch self-healing: an item the budget
+    /// Re-asking also makes payload fetching self-healing: an item the budget
     /// skipped is offered again next round and picked up then.
-    func run() async throws -> (learned: Int, changes: Int) {
+    ///
+    /// The local index is read after the offer arrives: the exchange takes real
+    /// time, and anything copied during it belongs in the merge.
+    func run() async throws -> Outcome {
         let offer = try await initiator.requestIndex(since: nil)
         let (localItems, plan) = try await runtime.store.mergeRemote(
             items: offer.items, tombstones: offer.tombstones, receivedAt: Date()
@@ -96,11 +97,9 @@ struct SyncExchange: Sendable {
         do {
             try await fetchPayloads(offered: offer.items, holding: localItems, after: plan)
         } catch {
-            await onMerged(learned, changes)
-            throw error
+            return Outcome(learned: learned, changes: changes, payloadFailure: error)
         }
-        await onMerged(learned, changes)
-        return (learned, changes)
+        return Outcome(learned: learned, changes: changes, payloadFailure: nil)
     }
 
     // MARK: - Payloads

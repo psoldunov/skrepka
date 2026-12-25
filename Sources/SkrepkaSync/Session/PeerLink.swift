@@ -243,7 +243,9 @@ actor PeerLink {
 
         while !Task.isCancelled {
             isResyncRequested = false
-            _ = try await exchange(over: initiator).run()
+            let outcome = try await exchange(over: initiator).run()
+            await report(.synced(learned: outcome.learned, changes: outcome.changes))
+            if let failure = outcome.payloadFailure { throw failure }
             consecutiveFailures = 0
             try await waitForNextExchange()
         }
@@ -252,15 +254,12 @@ actor PeerLink {
     /// One exchange, carrying the pending push — if one is still worth
     /// delivering — as the item to fetch first and the one to hand on.
     /// - Parameter initiator: The established peer connection.
-    /// - Returns: An exchange reporting committed metadata even when payload fetching fails.
+    /// - Returns: An exchange preserving committed counts even when payload fetching fails.
     private func exchange(over initiator: SyncInitiator) -> SyncExchange {
         let pending = pendingPush.flatMap { $0.deadline > ContinuousClock.now ? $0 : nil }
         pendingPush = nil
-        let merged: @Sendable (Int, Int) async -> Void = { [report] learned, changes in
-            await report(.synced(learned: learned, changes: changes))
-        }
         guard let pending else {
-            return SyncExchange(runtime: runtime, initiator: initiator, onMerged: merged)
+            return SyncExchange(runtime: runtime, initiator: initiator)
         }
         let deliver = onPushFetched
         let handOn: LivePushSink = { meta, payloads in
@@ -273,7 +272,6 @@ actor PeerLink {
             runtime: runtime,
             initiator: initiator,
             priority: pending.contentHash,
-            onMerged: merged,
             onFetched: handOn)
     }
 
