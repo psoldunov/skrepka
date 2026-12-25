@@ -252,11 +252,14 @@ extension Daemon: CaptureSink {
     /// Stores a copy, calling a copied picture file one first: this store
     /// decodes no pictures, so the row's kind and size come from the header.
     package func record(_ item: ClipItem) async -> ClipItem? {
-        let refined = await ImageFileProbe.refining(item)
-        guard await store.capture(refined) else { return nil }
+        await recordUnread(ImageFileProbe.refining(item))
+    }
+
+    package func recordUnread(_ item: ClipItem) async -> ClipItem? {
+        guard await store.capture(item) else { return nil }
         lastCapturedAt = Date()
         notifyHistoryChanged()
-        return refined
+        return item
     }
 
     /// Asks the store for the row at offer time: a repeat of a concealed copy

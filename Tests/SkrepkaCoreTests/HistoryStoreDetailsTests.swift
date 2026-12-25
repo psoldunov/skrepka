@@ -49,6 +49,21 @@
             #expect(summary.imageSize == ClipItem.ImageSize(width: 800, height: 600))
         }
 
+        @Test("A file copy stored unread opens nothing, and a repeat copy fills the row in")
+        func storesUnread() async throws {
+            let store = try makeStore()
+            let url = try Fixtures.writePNG(width: 800, height: 600, named: "shot.png")
+            let item = ClipItem(kind: .file, text: "shot.png", payload: Fixtures.fileURLPayload(url))
+
+            #expect(store.captureUnread(item))
+            let unread = try #require(store.items.first)
+            #expect(unread.kind == .file && !unread.hasThumbnail && unread.byteCount == nil)
+
+            await store.capture(item)
+            #expect(store.items.map(\.kind) == [.imageFile])
+            #expect(store.items.first?.hasThumbnail == true)
+        }
+
         @Test("A copied document gets no thumbnail and falls back to its kind symbol")
         func skipsNonImageFile() async throws {
             let store = try makeStore()

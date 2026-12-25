@@ -19,10 +19,17 @@ package protocol CaptureSink: Sendable {
     /// as a recorded copy does.
     func noteRefusedCopy() async
 
-    /// Stores a copy.
+    /// Stores a copy, opening the files it names for what its row shows. Asked
+    /// for one file copy at a time.
     ///
     /// - Returns: the item as it was stored, or nil when it was not.
     func record(_ item: ClipItem) async -> ClipItem?
+
+    /// Stores a file copy as the clipboard described it, without touching the
+    /// disk its files are on.
+    ///
+    /// - Returns: the item as it was stored, or nil when it was not.
+    func recordUnread(_ item: ClipItem) async -> ClipItem?
 
     /// Offers a stored copy to peers.
     func offer(_ item: ClipItem, ticket: Ticket) async
@@ -32,9 +39,9 @@ package protocol CaptureSink: Sendable {
 ///
 /// - A refused copy ends a push still waiting for the clipboard.
 /// - Text and pictures are stored before ``take(_:from:into:)`` returns.
-/// - Copied files are read outside the caller's loop, one copy at a time with
+/// - Copied files are opened outside the caller's loop, one copy at a time with
 ///   one more waiting. A newer file copy takes the waiting one's place, which
-///   is stored at once without its files' contents, so a stalled disk holds up
+///   is stored at once with its files unopened, so a stalled disk holds up
 ///   neither other copies nor memory.
 /// - A copy is offered to peers only after it is stored, and only while it is
 ///   still the newest.
@@ -94,7 +101,7 @@ package actor CaptureIntake {
             sink: sink
         )
         guard item.kind.isFileSystemEntry else {
-            let outcome = await record(item, of: copy)
+            let outcome = await finish(copy) { await $0.record(item) }
             return Task { outcome }
         }
         return queue(copy)
@@ -117,23 +124,27 @@ package actor CaptureIntake {
         waitingFile = continuation
         return Task {
             let mayRead = await turn.first { _ in true } ?? false
-            return mayRead ? await read(copy) : await record(copy.item, of: copy)
+            return mayRead ? await read(copy) : await finish(copy) { await $0.recordUnread(copy.item) }
         }
     }
 
     private func read(_ copy: Copy) async -> Outcome {
         let bundled = await FileBundleReader.attachingBundle(to: copy.item, limit: copy.sink.fileLimit)
-        let outcome = await record(bundled, of: copy)
+        let outcome = await finish(copy) { await $0.record(bundled) }
         isReadingFile = waitingFile != nil
         waitingFile?.yield(true)
         waitingFile = nil
         return outcome
     }
 
-    private func record(_ item: ClipItem, of copy: Copy) async -> Outcome {
+    /// Stores a copy with `record`, then offers it while it is the newest.
+    private func finish(
+        _ copy: Copy, record: @Sendable (any CaptureSink) async -> ClipItem?
+    ) async -> Outcome {
         guard !isStopped else { return .dropped }
-        guard let stored = await copy.sink.record(item) else { return .storeFailed }
-        if let offer = copy.offer, newest == item.id, await copy.watcher?.isNewest(item.id) ?? true {
+        guard let stored = await record(copy.sink) else { return .storeFailed }
+        let id = copy.item.id
+        if let offer = copy.offer, newest == id, await copy.watcher?.isNewest(id) ?? true {
             await offer(stored)
         }
         return .recorded(contentHash: stored.contentHash)
