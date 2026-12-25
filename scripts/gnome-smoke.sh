@@ -112,13 +112,13 @@ png='GLib.base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 wayland_text=no wayland_image=no wayland_file=no x11=no
 capture 'gnome wayland capture' wayland_copy 'text/plain;charset=utf-8' "$(utf8 'gnome wayland capture')" \
     && wayland_text=yes
-~/.local/bin/skrepka list --json >"${RUN}/logs/list-after-wayland-text.json" 2>&1
+~/.local/bin/skrepka list --json >"${RUN}/logs/list-after-wayland-text.json" 2>>"${RUN}/logs/skrepka-cli.stderr.log"
 capture '"kind":"image"' wayland_copy image/png "${png}" && wayland_image=yes
-~/.local/bin/skrepka list --json >"${RUN}/logs/list-after-wayland-image.json" 2>&1
+~/.local/bin/skrepka list --json >"${RUN}/logs/list-after-wayland-image.json" 2>>"${RUN}/logs/skrepka-cli.stderr.log"
 printf 'gnome wayland file capture' >/tmp/gnome/wayland-capture.txt
 capture wayland-capture.txt wayland_copy text/uri-list "$(utf8 'file:///tmp/gnome/wayland-capture.txt\r\n')" \
     && wayland_file=yes
-~/.local/bin/skrepka list --json >"${RUN}/logs/list-after-wayland-file.json" 2>&1
+~/.local/bin/skrepka list --json >"${RUN}/logs/list-after-wayland-file.json" 2>>"${RUN}/logs/skrepka-cli.stderr.log"
 
 # Prove X11 capture belongs to the daemon's XFIXES backend, not the Shell
 # extension observing an Xwayland client's selection through Mutter.
@@ -130,7 +130,7 @@ wait_for "${LIMIT}" gone bus_up || { echo 'Wayland-only daemon kept the D-Bus na
 nohup ~/.local/bin/skrepkad >"${RUN}/logs/skrepkad.log" 2>&1 &
 wait_for "${LIMIT}" bus_up || { echo 'XFIXES daemon did not claim the D-Bus name'; exit 1; }
 capture 'gnome x11 capture' x11_copy 'gnome x11 capture' && x11=yes
-~/.local/bin/skrepka list --json >"${RUN}/logs/list-after-x11.json" 2>&1
+~/.local/bin/skrepka list --json >"${RUN}/logs/list-after-x11.json" 2>>"${RUN}/logs/skrepka-cli.stderr.log"
 gnome-extensions enable skrepka@dev.soldunov >/dev/null
 extension_enabled=no
 wait_for "${LIMIT}" extension_active && extension_enabled=yes
@@ -141,7 +141,7 @@ capture 'gnome wayland diagnostics' wayland_copy 'text/plain;charset=utf-8' \
 nohup ~/.local/bin/skrepka-gui --background >"${RUN}/logs/skrepka-gui.log" 2>&1 &
 echo $! >/tmp/gnome/gui.pid
 wait_for "${LIMIT}" gui_running
-~/.local/bin/skrepka doctor --json >"${RUN}/logs/doctor.json" 2>&1
+~/.local/bin/skrepka doctor --json >"${RUN}/logs/doctor.json" 2>>"${RUN}/logs/skrepka-cli.stderr.log"
 backend=$(jq -r '.session.backendName + "; xwayland=" + (.session.isXWaylandFallback|tostring)' "${RUN}/logs/doctor.json" 2>/dev/null || echo unknown)
 wayland_warnings=$(jq '[.problems[] | select(test("XWayland|native Wayland"))] | length' "${RUN}/logs/doctor.json" 2>/dev/null || echo 1)
 echo "backend: ${backend}"
@@ -347,17 +347,72 @@ else
 fi
 EOF
 
+# 7. Copy a formatted entry as plain text. The daemon writes the clipboard itself
+# and the extension hands that write back, which must not become a second entry.
+session <<'EOF' | tee "${RUN_DIR}/logs/7-plain-copy.txt"
+set -uo pipefail
+source "${RUN}/input/gnome-smoke-lib.sh"
+cat > /tmp/formatted-copy.py <<'PY'
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, GLib, Gtk
+def offer(kind, data): return Gdk.ContentProvider.new_for_bytes(kind, GLib.Bytes.new(data))
+app = Gtk.Application(application_id="dev.soldunov.Skrepka.FormattedCopy")
+def activate(application):
+    window = Gtk.ApplicationWindow(application=application, title="Formatted Copy")
+    window.present()
+    window.get_clipboard().set_content(Gdk.ContentProvider.new_union([
+        offer("text/html", b"<b>gnome formatted copy</b>"),
+        offer("text/plain;charset=utf-8", b"gnome formatted copy"),
+    ]))
+app.connect("activate", activate)
+app.run()
+PY
+# An X11 client, which may claim the clipboard without having had any input.
+GDK_BACKEND=x11 nohup python3 /tmp/formatted-copy.py >"${RUN}/logs/formatted-copy.log" 2>&1 &
+# Prints the history as JSON.
+history_json() { ~/.local/bin/skrepka list --limit 100 --json 2>>"${RUN}/logs/skrepka-cli.stderr.log"; }
+# Succeeds once the formatted entry is listed with its HTML; leaves its hash in "entry".
+formatted_listed() {
+    entry=$(history_json | jq -r '.clips[] | select(.preview == "gnome formatted copy"
+        and any(.representations[]; test("html"))) | .contentHash')
+    [[ -n ${entry} ]]
+}
+# Succeeds once the clipboard offers the text without the HTML.
+clipboard_plain() {
+    local targets
+    targets=$(xclip -selection clipboard -o -t TARGETS) && ! grep -q text/html <<<"${targets}"
+}
+entry= before= after= formatted=no written=no
+wait_for "${LIMIT}" formatted_listed && formatted=yes
+if [[ ${formatted} == yes ]]; then
+    before=$(history_json | jq .total)
+    ~/.local/bin/skrepka copy --plain "${entry}"
+    wait_for "${LIMIT}" clipboard_plain && written=yes
+    # A later copy, so that the daemon has dealt with the write before we count.
+    capture 'gnome after plain copy' wayland_copy 'text/plain;charset=utf-8' "$(utf8 'gnome after plain copy')"
+    after=$(history_json | jq '[.clips[] | select(.preview != "gnome after plain copy")] | length')
+fi
+history_json >"${RUN}/logs/list-after-plain-copy.json"
+if [[ ${written} == yes && ${after} == "${before}" ]]; then
+    echo "RESULT 7 plain copy PASS: written as plain text; the history kept its ${before} entries"
+else
+    echo "RESULT 7 plain copy FAIL: formatted entry=${formatted}, written=${written}, entries ${before:-?} before and ${after:-?} after"
+fi
+EOF
+
 scripts/gnome.sh bash -c "mkdir -p '${RUN}/logs/session' && cp /tmp/gnome/logs/*.log '${RUN}/logs/session/'"
 {
     echo "subject: ${SOURCE}"
     echo "duration: $((SECONDS - start))s"
     echo "session: $(scripts/gnome.sh bash -lc "gnome-shell --version; dpkg-query -W mutter-common xdg-desktop-portal xdg-desktop-portal-gnome libgtk-4-1 libglib2.0-0t64 libgl1-mesa-dri" | tr '\n' '; ')"
-    grep -h '^RESULT' "${RUN_DIR}"/logs/[1-6]-*.txt || [[ $? -eq 1 ]]
+    grep -h '^RESULT' "${RUN_DIR}"/logs/[1-7]-*.txt || [[ $? -eq 1 ]]
 } >"${RUN_DIR}/summary.txt"
 cat "${RUN_DIR}/summary.txt"
 echo "evidence: build/gnome/smoke/${RUN_ID}/"
 missing=
-for check in 1 2 3 4 5 6; do grep -q "^RESULT ${check} " "${RUN_DIR}/summary.txt" || missing="${missing} ${check}"; done
+for check in 1 2 3 4 5 6 7; do grep -q "^RESULT ${check} " "${RUN_DIR}/summary.txt" || missing="${missing} ${check}"; done
 [[ -z ${missing} ]] || { echo "no result from check(s):${missing}" >&2; exit 1; }
 # The screenshots are half of every result, and a capture that failed inside
 # the session still leaves its check's PASS line behind. These six are taken on
