@@ -42,4 +42,24 @@ struct PresenceRecoveryTests {
         try await beta.session.setEnabled(false)
     }
 
+    /// A surviving record must close its pairing window even while browsing is stalled.
+    @Test("A stalled browse still updates a surviving pairing advertisement")
+    func closesPairingWhileBrowsingIsStalled() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await beta.acceptPairing(from: alpha)
+        await beta.discovery.receive(.stalled(.browsingStalled(reason: "responder stopped")))
+        try await beta.when { !$0.problems.isEmpty }
+        #expect(await beta.session.state.isPublished)
+
+        await beta.session.closePairing()
+
+        try await alpha.when {
+            $0.peer(beta.deviceID)?.sighting?.advertisement.isAcceptingPairing == false
+        }
+        await beta.discovery.loseAdvertisement()
+        try await beta.when { !$0.isPublished }
+        try await alpha.session.setEnabled(false)
+        try await beta.session.setEnabled(false)
+    }
+
 }

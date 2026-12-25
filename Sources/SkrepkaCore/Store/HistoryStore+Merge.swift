@@ -51,6 +51,7 @@
                     now: receivedAt
                 )
             )
+            guard !raw.isEmpty else { return (localItems, []) }
             let plan = try retentionPlan(raw, now: receivedAt)
             try applyHistoryPlan(plan)
             return (localItems, plan)
@@ -61,6 +62,7 @@
         /// `HistoryStoring.discardRelay` uses this path to delete relays by hash.
         /// - Parameter actions: The proposed history writes.
         public func applyRemote(_ actions: [MergeAction]) throws {
+            guard !actions.isEmpty else { return }
             try applyHistoryPlan(retentionPlan(actions, now: Date()))
         }
 
