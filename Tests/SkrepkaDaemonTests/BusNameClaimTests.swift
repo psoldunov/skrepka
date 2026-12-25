@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -13,7 +14,7 @@ import Testing
 /// the pure function that reads them, and the ordering is asserted through a
 /// bus address that cannot be connected to on any machine. A test that claimed
 /// to prove the two-daemon case would be a test that quietly proved nothing.
-@Suite("Claiming the bus name")
+@Suite("Claiming the bus name", .temporaryFolders)
 struct BusNameClaimTests {
     /// A socket path nothing is listening on, on every machine — not a bus that
     /// happens to be absent in the container and present on a desktop. The
@@ -25,11 +26,13 @@ struct BusNameClaimTests {
         BusSession(bus: .session, address: deadAddress)
     }
 
+    /// Options for a daemon that keeps its data in the test's folder.
+    ///
+    /// - Returns: The options, with sync off.
     static func temporaryOptions() -> DaemonOptions {
         var options = DaemonOptions()
         options.syncEnabled = false
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-claim-\(UUID().uuidString)", directoryHint: .isDirectory)
+        options.dataDirectory = TemporaryFolders.path("claim")
         return options
     }
 

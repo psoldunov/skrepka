@@ -1,13 +1,14 @@
 import Foundation
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
 /// Interface version 5: the file-size limit and automatic paste in the
 /// settings, and the transfers a picker draws progress from.
-@Suite("Version-5 settings and transfers")
+@Suite("Version-5 settings and transfers", .temporaryFolders)
 struct TransfersAndLimitTests {
     @Test("the limits the CLI's target restates are the protocol's")
     func restatedConstantsAgree() {

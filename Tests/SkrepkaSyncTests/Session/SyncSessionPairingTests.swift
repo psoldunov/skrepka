@@ -1,12 +1,13 @@
 import Foundation
 import NIOCore
 import NIOPosix
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaSync
 
 /// First contact through a session, from both sides at once.
-@Suite("SyncSession pairing")
+@Suite("SyncSession pairing", .temporaryFolders)
 struct SyncSessionPairingTests {
     @Test("Two devices show one code, pair, and reach each other")
     func pairs() async throws {

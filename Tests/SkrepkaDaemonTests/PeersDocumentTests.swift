@@ -1,12 +1,13 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 @testable import SkrepkaSync
 
 /// How one peer of a session reads on the bus.
-@Suite("Peers, as the bus carries them")
+@Suite("Peers, as the bus carries them", .temporaryFolders)
 struct PeersDocumentTests {
     private let mac = SyncFixtures.paired("a paired Mac", named: "BigMac")
 

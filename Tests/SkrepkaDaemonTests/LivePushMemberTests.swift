@@ -1,13 +1,14 @@
 import Foundation
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
 /// `SetLivePush`, and the two `PeerDocument` fields a settings window draws
 /// its switch from.
-@Suite("Live push per device, over the bus")
+@Suite("Live push per device, over the bus", .temporaryFolders)
 struct LivePushMemberTests {
     static func peer(seed: UInt8, platform: PeerPlatform = .macos) -> PairedPeer {
         PairedPeer(

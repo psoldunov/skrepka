@@ -2,10 +2,11 @@
     import Foundation
     import SkrepkaSync
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
-    @Suite("A synced JPEG gains a PNG")
+    @Suite("A synced JPEG gains a PNG", .temporaryFolders)
     struct PNGTranscodeTests {
         @Test("A JPEG gains an upright PNG beside it")
         func transcodesJPEG() throws {

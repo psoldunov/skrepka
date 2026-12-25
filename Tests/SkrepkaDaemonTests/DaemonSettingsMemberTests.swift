@@ -1,19 +1,23 @@
 import Foundation
 import SkrepkaCore
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
 /// `Settings` and `SetSettings`: what the Settings window and `skrepka config`
 /// read and change, pinned to the file and the store they act on.
-@Suite("Settings members")
+@Suite("Settings members", .temporaryFolders)
 struct DaemonSettingsMemberTests {
+    /// Daemon options whose data and config live in the test's folder.
+    ///
+    /// - Parameter syncLockedOff: Whether sync is off.
+    /// - Returns: The options.
     static func options(syncLockedOff: Bool = true) -> DaemonOptions {
         var options = DaemonOptions()
         options.syncEnabled = !syncLockedOff
-        let root = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-settings-member-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let root = TemporaryFolders.path("settings-member")
         options.dataDirectory = root
         options.configURL = root.appending(path: "config.json", directoryHint: .notDirectory)
         return options

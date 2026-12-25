@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaLinuxPlatform
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -9,14 +10,13 @@ import Testing
 ///
 /// A refusal gives up after the delay list; a backend that only ran out of
 /// time does not, because the next attempt may well get its first read in.
-@Suite("Rebuilding the clipboard session")
+@Suite("Rebuilding the clipboard session", .temporaryFolders)
 struct SessionRestartTests {
     /// A started daemon with nothing to watch, so no retry is running yet.
     private static func idleDaemon() async throws -> Daemon {
         var options = DaemonOptions()
         options.syncEnabled = false
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-session-restart-\(UUID().uuidString)", directoryHint: .isDirectory)
+        options.dataDirectory = TemporaryFolders.path("session-restart")
         let daemon = try Daemon(options: options, environment: [:])
         try await daemon.start()
         return daemon

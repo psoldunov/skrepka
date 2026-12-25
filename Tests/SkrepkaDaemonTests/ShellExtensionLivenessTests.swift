@@ -1,10 +1,11 @@
 import SkrepkaIPC
 import SkrepkaLinuxPlatform
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
-@Suite("GNOME Shell extension liveness")
+@Suite("GNOME Shell extension liveness", .temporaryFolders)
 struct ShellExtensionLivenessTests {
     @Test("heartbeats register, refresh, expire, and explicitly unregister the extension")
     func lifecycle() async throws {

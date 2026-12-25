@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
@@ -24,7 +25,7 @@ import Testing
 /// The sync surface is in `HistoryStoringSyncTests.swift`, paired peers in
 /// `HistoryStoringPairingTests.swift` and the files a multi-file copy holds in
 /// `HistoryStoringSelectionTests.swift` — all extensions of this suite.
-@Suite("History storing, against every engine")
+@Suite("History storing, against every engine", .temporaryFolders)
 struct HistoryStoringTests {
     static func makeStore(
         _ engine: HistoryStoreEngine,

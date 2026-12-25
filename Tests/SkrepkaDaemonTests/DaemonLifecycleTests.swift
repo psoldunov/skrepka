@@ -1,15 +1,19 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
-@Suite("The daemon lifecycle is ordered")
+@Suite("The daemon lifecycle is ordered", .temporaryFolders)
 struct DaemonLifecycleTests {
+    /// A daemon with sync off, its data in the test's folder.
+    ///
+    /// - Returns: The daemon, not started.
+    /// - Throws: What `Daemon.init` throws.
     static func daemon() throws -> Daemon {
         var options = DaemonOptions()
         options.syncEnabled = false
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-lifecycle-\(UUID().uuidString)", directoryHint: .isDirectory)
+        options.dataDirectory = TemporaryFolders.path("lifecycle")
         return try Daemon(options: options, environment: [:])
     }
 

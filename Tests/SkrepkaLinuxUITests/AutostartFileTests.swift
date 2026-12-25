@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -6,7 +7,7 @@ import Testing
 /// Launch at login as the text of `~/.config/autostart/…desktop`: off is
 /// `Hidden=true` in the entry, per the freedesktop Autostart spec, not a
 /// deleted file an upgrade would put back.
-@Suite("Settings: the autostart entry")
+@Suite("Settings: the autostart entry", .temporaryFolders)
 struct AutostartFileTests {
     static let installed = """
         [Desktop Entry]
@@ -84,9 +85,7 @@ struct AutostartFileTests {
 
     @Test("the entry on disk round-trips through the switch")
     func onDisk() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("skrepka-autostart-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = TemporaryFolders.path("autostart")
         let entry = AutostartEntry(
             file: directory.appendingPathComponent("autostart").appendingPathComponent(
                 AutostartFile.fileName),

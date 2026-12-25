@@ -4,6 +4,7 @@ import Foundation
 // target.
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -16,13 +17,16 @@ import Testing
 /// device happened to be visible. Both selectors are asserted here rather than
 /// in the CLI, because the daemon is the authority — anything on the session
 /// bus can call these members.
-@Suite("A blank fingerprint selects nothing")
+@Suite("A blank fingerprint selects nothing", .temporaryFolders)
 struct PeerSelectionTests {
+    /// A daemon with sync off, its data in the test's folder.
+    ///
+    /// - Returns: The daemon, not started.
+    /// - Throws: What `Daemon.init` throws.
     static func daemon() throws -> Daemon {
         var options = DaemonOptions()
         options.syncEnabled = false
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-selection-\(UUID().uuidString)", directoryHint: .isDirectory)
+        options.dataDirectory = TemporaryFolders.path("selection")
         return try Daemon(options: options, environment: [:])
     }
 

@@ -12,6 +12,7 @@
 
     import Foundation
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
@@ -22,12 +23,11 @@
     /// What is only visible here is the thing merging the two lookups had to
     /// preserve: a *single* probe still answers both questions correctly, for
     /// every shape of path that answers them differently.
-    @Suite("Copied file")
+    @Suite("Copied file", .temporaryFolders)
     struct CopiedFileTests {
         @Test("One lookup answers both the kind and the size of a plain folder")
         func describesFolder() throws {
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             try Data(repeating: 0x41, count: 700)
                 .write(to: directory.appending(path: "a.bin", directoryHint: .notDirectory))
 
@@ -42,7 +42,6 @@
         @Test("One lookup answers both for an application bundle")
         func describesPackage() throws {
             let bundle = try Fixtures.makePackage(named: "ChatGPT.app")
-            defer { try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent()) }
             try Data(repeating: 0x41, count: 512)
                 .write(to: bundle.appending(path: "payload.bin", directoryHint: .notDirectory))
 
@@ -60,7 +59,6 @@
         @Test("One lookup answers both for a regular file")
         func describesRegularFile() throws {
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
             try Data(repeating: 0x41, count: 2048).write(to: url)
 
@@ -86,7 +84,6 @@
         @Test("Every shape maps to a kind and a size, including the one no disk produces")
         func mapsEveryShape() throws {
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             try Data(repeating: 0x41, count: 64)
                 .write(to: directory.appending(path: "a.bin", directoryHint: .notDirectory))
             func described(_ shape: CopiedFile.Shape) -> CopiedFile {
@@ -114,7 +111,6 @@
             // readers reach "nothing to say" from this one nil, which is what
             // lets `ThumbnailRenderer` ask once and stop.
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
 
             #expect(CopiedFile(at: directory.appending(path: "gone", directoryHint: .notDirectory)) == nil)
         }

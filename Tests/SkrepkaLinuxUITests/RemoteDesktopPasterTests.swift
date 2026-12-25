@@ -1,9 +1,10 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaLinuxUI
 
-@Suite("Remote Desktop paste requests")
+@Suite("Remote Desktop paste requests", .temporaryFolders)
 struct RemoteDesktopPasterTests {
     @Test("refusing keyboard control prevents another portal prompt until automatic paste is reset")
     func refusalIsRemembered() throws {
@@ -54,7 +55,7 @@ struct RemoteDesktopPasterTests {
         // grant is one with no token saved, and the default reads the real
         // `~/.local/state/skrepka`, which holds one on any machine where the
         // app has pasted before — the test then took the restored path.
-        let stateDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let stateDirectory = TemporaryFolders.path("state")
         let paster = RemoteDesktopPaster(
             connection: { nil },
             tokenStore: RestoreTokenStore(environment: ["XDG_STATE_HOME": stateDirectory.path]),
@@ -73,7 +74,7 @@ struct RemoteDesktopPasterTests {
 
     @Test("a token-restored grant injects without waiting")
     func restoredGrantInjectsImmediately() throws {
-        let stateDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let stateDirectory = TemporaryFolders.path("state")
         let tokenStore = RestoreTokenStore(environment: ["XDG_STATE_HOME": stateDirectory.path])
         try tokenStore.save("saved-token")
         let portal = FakeRemoteDesktopPortal()

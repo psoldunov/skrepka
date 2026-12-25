@@ -9,6 +9,7 @@
 
     import Foundation
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
@@ -19,7 +20,7 @@
     /// the seam production uses: `ThumbnailRenderer` makes one lookup and reads
     /// the kind off it. A test that probed separately would stop describing the
     /// call it is meant to cover.
-    @Suite("File URL kind")
+    @Suite("File URL kind", .temporaryFolders)
     struct FileURLKindTests {
         /// The kind the detail pass would land on for a path, exactly as
         /// `ThumbnailRenderer.details(for:)` derives it — nil for a file system
@@ -46,7 +47,6 @@
             // a document or a folder, so every row read "File" and wore a document
             // icon.
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
 
             #expect(kind(at: directory) == .folder)
         }
@@ -57,7 +57,6 @@
             // do we — and a folder would lose its preview, since `.folder` is never
             // sent to the thumbnail maker.
             let bundle = try Fixtures.makePackage(named: "ChatGPT.app")
-            defer { try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent()) }
 
             #expect(kind(at: bundle) == .file)
         }
@@ -67,7 +66,6 @@
             // A text file, not a picture: a PNG is an `.imageFile` now, so the
             // fixture that used to stand for "an ordinary file" no longer does.
             let url = try Fixtures.writeTextFile(named: "notes.txt")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             #expect(kind(at: url) == .file)
         }
@@ -77,23 +75,15 @@
             // The bug: a screenshot copied out of Finder arrives as a
             // `public.file-url`, so the row read "File" beside its own preview.
             let url = try Fixtures.writePNG(width: 2, height: 2, named: "shot.png")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             #expect(kind(at: url) == .imageFile)
         }
 
         @Test("A selection of pictures is images; a mixed one is files")
         func selectionTakesTheSharedKind() throws {
-            let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let first = try Fixtures.writePNG(width: 2, height: 2, named: "one.png")
             let second = try Fixtures.writePNG(width: 3, height: 3, named: "two.png")
             let text = try Fixtures.writeTextFile(named: "notes.txt")
-            defer {
-                for url in [first, second, text] {
-                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-                }
-            }
 
             #expect(kind(at: [first, second]) == .imageFile)
             // Three pictures and a spreadsheet are four files: `.file` is the one
@@ -110,7 +100,6 @@
             // reading "300 Images" the first time that copy was made off a slow
             // volume.
             let url = try Fixtures.writePNG(width: 2, height: 2, named: "shot.png")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             #expect(kind(at: [url], deadline: .zero) == nil)
             #expect(kind(at: [url]) == .imageFile)
@@ -122,7 +111,6 @@
             // which is the same reason `ContentSize` refuses a partial sum.
             let url = try Fixtures.writePNG(width: 2, height: 2, named: "shot.png")
             let directory = url.deletingLastPathComponent()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let missing = directory.appending(path: "gone", directoryHint: .notDirectory)
 
             #expect(kind(at: [url, missing]) == nil)
@@ -136,7 +124,6 @@
             // `.file` anyway, but a caller holding a row that already says Folder
             // needs to tell "it is a file" from "I could not look".
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let missing = directory.appending(path: "gone", directoryHint: .notDirectory)
 
             // Nil at the lookup, before the kind rules are consulted at all —
