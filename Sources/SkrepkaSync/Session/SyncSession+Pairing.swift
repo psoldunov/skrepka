@@ -58,10 +58,19 @@ extension SyncSession {
         guard sighting.advertisement.isAcceptingPairing else { throw SyncSessionError.notAcceptingPairing }
         guard desk.hasRoom(for: deviceID) else { throw SyncSessionError.busy }
 
-        oneSided[deviceID] = nil
         let id = UUID()
-        let dial = dial(sighting, as: id, in: stack)
-        desk.place(PairingDesk.Entry(id: id, deviceID: deviceID, side: .outgoing(dial: dial)))
+        let call = call(sighting, as: id, in: stack)
+        let dial = Task { [limit = policy.pairingLimit] in
+            try await Deadline.run(limit, expiry: SyncSessionError.timedOut) {
+                try await withTaskCancellationHandler {
+                    try await call.value
+                } onCancel: {
+                    call.cancel()
+                }
+            }
+        }
+        desk.place(
+            PairingDesk.Entry(id: id, deviceID: deviceID, side: .outgoing(dial: dial, call: call)))
         do {
             let proposal = try await dial.value
             return try present(id, trusting: proposal.peer)
@@ -71,7 +80,7 @@ extension SyncSession {
     }
 
     /// Starts the dial. It cannot touch the desk before the caller suspends.
-    private func dial(
+    private func call(
         _ sighting: PeerSighting,
         as id: SyncProposal.ID,
         in stack: SyncStack
@@ -83,9 +92,7 @@ extension SyncSession {
             resolve: { [presence = stack.presence] in try await presence.resolve(deviceID) },
             show: { [weak self] in await self?.show($0, of: sighting, as: id) }
         )
-        return Task { [limit = policy.pairingLimit] in
-            try await Deadline.run(limit, expiry: SyncSessionError.timedOut) { try await dial.run() }
-        }
+        return Task { try await dial.run() }
     }
 
     private func show(_ code: String, of sighting: PeerSighting, as id: SyncProposal.ID) {
@@ -124,7 +131,7 @@ extension SyncSession {
         guard let entry = desk.take(id) else {
             return stack == nil ? SyncSessionError.off : SyncSessionError.proposalGone
         }
-        if error as? PairingError != .rejectedByPeer { noteOneSided(entry) }
+        noteOneSided(entry)
         announce()
         log("Pairing with \(entry.deviceID.fingerprint) failed: \(error)")
         return error
@@ -134,9 +141,10 @@ extension SyncSession {
 
     /// Puts a peer's proposal in front of the user and waits for the answer.
     ///
-    /// Refused at once when the window it came through has closed or another
-    /// proposal is in its place, so what a user is reading never changes under
-    /// them. Refused later when time runs out or the peer hangs up.
+    /// Replaces an offer this device made to the same peer. Refused at once
+    /// when the window it came through has closed or another incoming proposal
+    /// is in its place, so what a user is reading never changes under them.
+    /// Refused later when time runs out or the peer hangs up.
     func ask(
         _ proposal: PairingProposal,
         over connection: SyncConnection,
@@ -144,7 +152,12 @@ extension SyncSession {
         window: UUID
     ) async -> Bool {
         let peer = proposal.peer
-        guard desk.window?.id == window, desk.hasRoom(for: peer.deviceID) else { return false }
+        guard desk.window?.id == window else { return false }
+        if let offer = desk.takeOffer(to: peer.deviceID) {
+            refuse(offer)
+            noteOneSided(offer)
+        }
+        guard desk.hasRoom(for: peer.deviceID) else { return false }
         let id = UUID()
         let shown = SyncProposal(
             id: id,
@@ -194,8 +207,20 @@ extension SyncSession {
             refuse(entry)
             return announce()
         }
-        guard let peer = entry.record else { throw SyncSessionError.peerHasNotAnswered }
-        _ = desk.take(id)
+        guard entry.record != nil else { throw SyncSessionError.peerHasNotAnswered }
+        try await inTurn { try await $0.accept(id) }.get()
+        await converge()
+    }
+
+    /// Saves a pairing and adds it to the roster, in a turn of its own, so that
+    /// an unpair comes wholly before or wholly after.
+    ///
+    /// The proposal stays on the desk until here. While it is there its window
+    /// is open, and so is the listener its confirmation goes out through.
+    private func accept(_ id: SyncProposal.ID) async throws {
+        guard let entry = desk.take(id), let peer = entry.record else {
+            throw SyncSessionError.proposalGone
+        }
         announce()
         do {
             try await commit(entry, trusting: peer)
@@ -208,7 +233,6 @@ extension SyncSession {
         roster?.add(peer)
         oneSided[peer.deviceID] = nil
         closeWindow()
-        await converge()
     }
 
     /// Saves an accepted pairing. The responder of an incoming one saves it
@@ -240,7 +264,7 @@ extension SyncSession {
         case .incoming(let reply, let exchange):
             letFinish(exchange)
             reply.resume(returning: false)
-        case .outgoing(let dial):
+        case .outgoing(let dial, _):
             dial.cancel()
         }
     }
@@ -251,13 +275,6 @@ extension SyncSession {
         guard let answering = stack?.exchanges[exchange] else { return nil }
         stack?.answered.append(answering)
         return answering
-    }
-
-    /// Keeps a warning about an outgoing pairing that ended without this
-    /// device's user deciding so, if the other device may have saved it.
-    func noteOneSided(_ entry: PairingDesk.Entry) {
-        guard entry.mayBeOneSided, paired[entry.deviceID] == nil else { return }
-        oneSided[entry.deviceID] = entry.shown?.name
     }
 
     /// Refuses a proposal when ``SyncPolicy/answerLimit`` runs out.

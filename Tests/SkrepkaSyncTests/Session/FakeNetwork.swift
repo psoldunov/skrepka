@@ -55,11 +55,12 @@ actor FakeNetwork {
 actor FakeDiscovery: PeerDiscovery {
     private let network: FakeNetwork
     private var hasAccess: Bool
-    private let carriesRecords: Bool
+    private var carriesRecords: Bool
     private var events: AsyncStream<DiscoveryEvent>.Continuation?
     private var losses: [AsyncStream<DiscoveryError>.Continuation] = []
     private var refusals: [DiscoveryError] = []
     private var slowPublish: Checkpoint?
+    private var slowResolve: Checkpoint?
     private var detours: [SyncDeviceID: Int] = [:]
 
     private(set) var published: ServiceDescriptor?
@@ -89,6 +90,12 @@ actor FakeDiscovery: PeerDiscovery {
 
     /// Holds every publish at `checkpoint`.
     func slowPublishing(at checkpoint: Checkpoint) { slowPublish = checkpoint }
+
+    /// Holds every resolve at `checkpoint`, with its answer already taken.
+    func slowResolving(at checkpoint: Checkpoint) { slowResolve = checkpoint }
+
+    /// Changes whether peers appear with their record read.
+    func carryRecords(_ carries: Bool) { carriesRecords = carries }
 
     /// Sends whoever resolves `deviceID` to another port, for both listeners.
     func misdirect(_ deviceID: SyncDeviceID, to port: Int) { detours[deviceID] = port }
@@ -177,6 +184,7 @@ actor FakeDiscovery: PeerDiscovery {
         guard let record = await network.record(named: peer.instanceName) else {
             throw DiscoveryError.resolutionTimedOut(peer: peer.instanceName)
         }
+        await slowResolve?.pass()
         let detour = detours[record.deviceID].map { UInt16($0) }
         let advertisement = PeerAdvertisement(
             deviceID: record.deviceID,

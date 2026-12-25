@@ -13,20 +13,30 @@ import NIOTLS
 /// It settles exactly once, and in the failure direction on either an error or
 /// an unexpected close. A gate that could settle successfully after an error
 /// would hand back a connection whose peer was never verified.
+///
+/// It also reports a tunnel that ended without the peer's half of the TLS
+/// shutdown, which `NIOSSLHandler` gives up waiting for without a word. Only
+/// with that half has everything the peer sent arrived.
 final class TLSHandshakeGate: ChannelInboundHandler, RemovableChannelHandler {
     typealias InboundIn = ByteBuffer
     typealias InboundOut = ByteBuffer
 
     private let promise: EventLoopPromise<Void>
     private var settled = false
+    private var isTunnelOpen = false
 
     init(promise: EventLoopPromise<Void>) {
         self.promise = promise
     }
 
     func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
-        if let tlsEvent = event as? TLSUserEvent, case .handshakeCompleted = tlsEvent {
+        switch event as? TLSUserEvent {
+        case .handshakeCompleted:
+            isTunnelOpen = true
             settle(.success(()))
+        case .shutdownCompleted:
+            isTunnelOpen = false
+        case nil: break
         }
         context.fireUserInboundEventTriggered(event)
     }
@@ -38,6 +48,7 @@ final class TLSHandshakeGate: ChannelInboundHandler, RemovableChannelHandler {
 
     func channelInactive(context: ChannelHandlerContext) {
         settle(.failure(SyncTLSError.handshakeIncomplete))
+        if isTunnelOpen { context.fireErrorCaught(SyncProtocolError.closeUnanswered) }
         context.fireChannelInactive()
     }
 

@@ -21,6 +21,8 @@ public actor ProbePeer {
 
     /// Prints each incoming pairing as it arrives.
     private var approvals: Task<Void, Never>?
+    /// The incoming pairing printed last, which is the one the operator means.
+    var printed: SyncProposal.ID?
 
     /// The store, for the command loop that shares it.
     public nonisolated var historyStore: ProbeStore { store }
@@ -31,6 +33,7 @@ public actor ProbePeer {
         var policy = SyncPolicy.mac
         policy.platform = options.platform
         policy.ports = ListenerPorts(sync: options.port, mayFallBack: false)
+        policy.ports.pairing = 0
         session = SyncSession(
             name: options.name,
             policy: policy,
@@ -59,12 +62,12 @@ public actor ProbePeer {
         if options.opensPairingListener {
             _ = try await session.openPairing(for: Self.pairingWindow)
         }
-        approvals = Task { [session, options] in
+        approvals = Task { [weak self, session] in
             var seen: Set<SyncProposal.ID> = []
             for await state in await session.states() {
                 for proposal in state.proposals
                 where proposal.direction == .incoming && seen.insert(proposal.id).inserted {
-                    await Self.present(proposal, to: session, options: options)
+                    await self?.present(proposal)
                 }
             }
         }
@@ -83,11 +86,8 @@ public actor ProbePeer {
     /// The code is printed either way, because the operator comparing it with
     /// the other machine's screen is the whole of the defence. Accepting by
     /// itself is right for a scripted run and wrong for a security claim.
-    private static func present(
-        _ proposal: SyncProposal,
-        to session: SyncSession,
-        options: ProbeOptions
-    ) async {
+    private func present(_ proposal: SyncProposal) async {
+        printed = proposal.id
         ProbeOutput.say(
             """
 

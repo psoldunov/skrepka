@@ -3,11 +3,11 @@ import Foundation
 // the module that declares a member imported here, not merely somewhere in the
 // target.
 import SkrepkaIPC
-import SkrepkaSync
 import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
+@testable import SkrepkaSync
 
 /// A blank device selector must select nothing.
 ///
@@ -99,5 +99,19 @@ struct PeerSelectionTests {
         #expect(answer.ok)
         let remaining = try await daemon.trust.pairedPeers()
         #expect(remaining.isEmpty)
+    }
+
+    @Test("a device that may only list this one can be forgotten too, which ends the warning")
+    func aOneSidedDeviceCanBeForgotten() async throws {
+        let daemon = try Self.daemon()
+        let deck = Self.peer(seed: 9).deviceID
+        _ = await daemon.session.inTurn { $0.oneSided[deck] = "steamdeck" }
+
+        let answer = await daemon.unpair(fingerprint: deck.fingerprint)
+
+        #expect(answer.ok)
+        #expect(answer.detail == "forgot steamdeck")
+        #expect(await daemon.session.state.problems.isEmpty)
+        #expect(await daemon.setLivePush(device: deck.fingerprint, choice: .on).ok == false)
     }
 }

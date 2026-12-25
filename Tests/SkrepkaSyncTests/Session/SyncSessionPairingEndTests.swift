@@ -23,7 +23,7 @@ struct SyncSessionPairingEndTests {
         #expect(await alpha.session.state.oneSided.isEmpty)
     }
 
-    @Test("A peer whose user takes too long is hung up on, warned about, and free to be asked again")
+    @Test("A peer whose user takes too long is hung up on, and cannot have saved anything")
     func timesOutOnThePeersUser() async throws {
         let (alpha, beta) = try await twoDevices { $0.pairingLimit = .seconds(3) }
         try await beta.acceptPairing(from: alpha)
@@ -33,11 +33,33 @@ struct SyncSessionPairingEndTests {
         await #expect { try await offer.value } throws: {
             if case SyncSessionError.timedOut = $0 { true } else { false }
         }
-        #expect(await alpha.session.state.oneSided == [beta.deviceID])
         try await beta.when { $0.proposals.isEmpty }
         await #expect(throws: SyncSessionError.self) {
             try await beta.session.answer(asked.id, accept: true)
         }
+        #expect(await alpha.session.state.oneSided.isEmpty)
+    }
+
+    /// Awake again, the peer's accept arrives while this side is hanging up.
+    /// Still asleep, nothing tells this side what the peer has saved.
+    @Test("An accept that only this device missed is warned about", arguments: [true, false])
+    func warnsAfterAMissedAccept(wakes: Bool) async throws {
+        let (alpha, beta) = try await twoDevices { $0.pairingLimit = .seconds(3) }
+        try await beta.acceptPairing(from: alpha)
+        let window = try #require(await beta.session.state.window)
+        let relay = try await SleepyRelay(to: window.port)
+        await alpha.discovery.misdirect(beta.deviceID, to: relay.port)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        let asked = try await beta.whenAsked()
+        try await relay.sleep()
+        try await beta.session.answer(asked.id, accept: true)
+        #expect(await beta.session.state.isPaired(with: alpha))
+
+        await #expect { try await offer.value } throws: {
+            if case SyncSessionError.timedOut = $0 { true } else { false }
+        }
+        if wakes { relay.wake() }
+        try await alpha.when { $0.oneSided == [beta.deviceID] }
     }
 
     @Test("Off ends a dial at once and leaves nothing dialling")

@@ -34,6 +34,22 @@ struct PairingDial: Sendable {
         }
     }
 
+    /// Whether a peer that was asked may have recorded this device, going by
+    /// how ``run()`` ended.
+    ///
+    /// It saves the pairing before it confirms, and takes it back when the
+    /// confirmation cannot be sent. So a connection it said goodbye on without
+    /// confirming left nothing behind.
+    static func mayBeRecorded(after outcome: Result<PairingProposal, any Error>) -> Bool {
+        switch outcome {
+        case .success: true
+        case .failure(is CancellationError), .failure(PairingError.rejectedByPeer),
+            .failure(SyncProtocolError.connectionClosed):
+            false
+        case .failure: true
+        }
+    }
+
     /// Dials the pairing port the peer advertises now rather than when it was
     /// first seen, so a window that reopened on another port is still reached.
     private func connect(to resolved: ResolvedPeer) async throws -> SyncConnection {
