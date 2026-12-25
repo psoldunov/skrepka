@@ -1,9 +1,10 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
 
-@Suite("Content size")
+@Suite("Content size", .temporaryFolders)
 struct ContentSizeTests {
     private func item(kind: ClipKind, payload: ClipPayload) -> ClipItem {
         ClipItem(kind: kind, text: "entry", payload: payload)
@@ -35,7 +36,6 @@ struct ContentSizeTests {
     @Test("A copied file reports its own size")
     func measuresFile() throws {
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
         try write(5000, to: file)
 
@@ -48,7 +48,6 @@ struct ContentSizeTests {
     @Test("A copy of several files reports what all of them weigh")
     func measuresWholeSelection() throws {
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let first = directory.appending(path: "a.bin", directoryHint: .notDirectory)
         let second = directory.appending(path: "b.bin", directoryHint: .notDirectory)
         try write(1000, to: first)
@@ -68,7 +67,6 @@ struct ContentSizeTests {
         // The rule `DirectorySize` states, applied one level up: two files out
         // of three is a wrong number that looks like a right one.
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let present = directory.appending(path: "a.bin", directoryHint: .notDirectory)
         try write(1000, to: present)
         let missing = directory.appending(path: "gone.bin", directoryHint: .notDirectory)
@@ -85,7 +83,6 @@ struct ContentSizeTests {
     @Test("A copied folder reports the sum of everything under it")
     func measuresFolderRecursively() throws {
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let nested = directory.appending(path: "nested", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
         try write(1000, to: directory.appending(path: "a.bin", directoryHint: .notDirectory))
@@ -98,7 +95,6 @@ struct ContentSizeTests {
     @Test("A symlink is not counted as a second copy of its target")
     func ignoresSymlinks() throws {
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appending(path: "a.bin", directoryHint: .notDirectory)
         try write(1000, to: file)
         try FileManager.default.createSymbolicLink(
@@ -113,7 +109,6 @@ struct ContentSizeTests {
     @Test("An application bundle is measured through, even though it is a file")
     func measuresPackageContents() throws {
         let bundle = try Fixtures.makePackage(named: "Probe.app")
-        defer { try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent()) }
         try write(700, to: bundle.appending(path: "payload.bin", directoryHint: .notDirectory))
 
         // `.app` classifies as `.file` — see `FileURLKind` — but its size is
@@ -125,7 +120,6 @@ struct ContentSizeTests {
     @Test("A file the disk cannot answer for has no size")
     func missingFileHasNoSize() throws {
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let gone = directory.appending(path: "gone.bin", directoryHint: .notDirectory)
 
         #expect(measure(item(kind: .file, payload: Fixtures.fileURLPayload(gone))) == nil)
@@ -136,7 +130,6 @@ struct ContentSizeTests {
     @Test("A folder too large to walk in time reports nothing, not a partial sum")
     func abandonsOversizedFolder() throws {
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         for index in 0..<8 {
             try write(1, to: directory.appending(path: "\(index).bin", directoryHint: .notDirectory))
         }
@@ -153,7 +146,6 @@ struct ContentSizeTests {
         // than that ran to completion however slow the volume under it. Small
         // is not the same as fast.
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         try write(42, to: directory.appending(path: "a.bin", directoryHint: .notDirectory))
 
         #expect(DirectorySize.byteCount(ofDirectoryAt: directory, deadline: .zero) == nil)
@@ -167,7 +159,6 @@ struct ContentSizeTests {
         // and the cost of a copy was the number of folders in it — twenty of
         // them five seconds, on the serial actor `HistoryStore.capture` awaits.
         let root = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
         let folder = root.appending(path: "folder", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try write(200, to: folder.appending(path: "inside.bin", directoryHint: .notDirectory))
@@ -193,7 +184,6 @@ struct ContentSizeTests {
         // Nothing to walk means nothing to run out of time on, so even an
         // expired deadline yields an answer.
         let directory = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
 
         #expect(DirectorySize.byteCount(ofDirectoryAt: directory, deadline: .zero) == 0)
     }

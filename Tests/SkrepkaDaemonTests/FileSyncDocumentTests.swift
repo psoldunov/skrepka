@@ -2,13 +2,14 @@ import Foundation
 import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
 /// File copies on the way in — read whole at capture — and file rows from
 /// another device as the history and the picker see them.
-@Suite("File sync in the daemon's capture path and documents")
+@Suite("File sync in the daemon's capture path and documents", .temporaryFolders)
 struct FileSyncDocumentTests {
     static let peer = String(repeating: "c", count: SyncDeviceID.hexLength)
 

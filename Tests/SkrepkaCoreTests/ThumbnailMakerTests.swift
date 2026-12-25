@@ -4,10 +4,11 @@
     import AppKit
     import Foundation
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
-    @Suite("Thumbnail maker")
+    @Suite("Thumbnail maker", .temporaryFolders)
     struct ThumbnailMakerTests {
         private let maker = ThumbnailMaker()
 
@@ -25,7 +26,6 @@
         @Test("A copied image file is previewed from the file it points at")
         func previewsReferencedImageFile() throws {
             let url = try Fixtures.writePNG(width: 640, height: 480, named: "shot.png")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             let preview = try #require(maker.makePreview(from: Fixtures.fileURLPayload(url)))
             #expect(NSImage(data: preview.thumbnail) != nil)
@@ -35,7 +35,6 @@
         @Test("The generated thumbnail is bounded by the maximum edge")
         func boundsThumbnailSize() throws {
             let url = try Fixtures.writePNG(width: 2048, height: 1024, named: "wide.png")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             let preview = try #require(maker.makePreview(from: Fixtures.fileURLPayload(url)))
             let rep = try #require(NSImage(data: preview.thumbnail)?.representations.first)
@@ -46,7 +45,6 @@
         @Test("A copied non-image file gets no preview")
         func skipsNonImageFile() throws {
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
             try Data("not an image".utf8).write(to: url)
 
@@ -88,7 +86,6 @@
                 orientation: 6,
                 named: "upright.jpg"
             )
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             let preview = try #require(maker.makePreview(from: Fixtures.fileURLPayload(url)))
             #expect(preview.pixelSize == ClipItem.ImageSize(width: 480, height: 640))
@@ -107,7 +104,6 @@
                 orientation: 1,
                 named: "level.jpg"
             )
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             let preview = try #require(maker.makePreview(from: Fixtures.fileURLPayload(url)))
             #expect(preview.pixelSize == ClipItem.ImageSize(width: 640, height: 480))
@@ -116,7 +112,6 @@
         @Test("A copied folder gets no preview")
         func skipsDirectory() throws {
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
 
             #expect(maker.makePreview(from: Fixtures.fileURLPayload(directory)) == nil)
         }
@@ -132,7 +127,6 @@
         @Test("A payload naming a file is previewed by one entry point and not the other")
         func drawsNothingFromAFileThePayloadOnlyNames() throws {
             let url = try Fixtures.writePNG(width: 640, height: 480, named: "peer.png")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
             let payload = Fixtures.fileURLPayload(url)
 
             #expect(maker.makePreview(fromImageBytesIn: payload) == nil)

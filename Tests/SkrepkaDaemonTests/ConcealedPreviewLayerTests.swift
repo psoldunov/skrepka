@@ -1,11 +1,12 @@
 import Foundation
 import SkrepkaCore
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
-@Suite("Concealed picture layers")
+@Suite("Concealed picture layers", .temporaryFolders)
 struct ConcealedPreviewLayerTests {
     /// Checks that a concealed multi-file picture gives a reason and exposes no layer bytes.
     @Test("concealed picture selections do not expose layer bytes")

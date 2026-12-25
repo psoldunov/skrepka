@@ -2,23 +2,22 @@ import DBUS
 import Foundation
 import Glibc
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
-@Suite("Private daemon bus")
+@Suite("Private daemon bus", .temporaryFolders)
 struct DaemonBusTests {
     /// Exercises the legacy wire contract without a desktop session.
     @Test("proxy operations and foreign calls round trip through the exported object")
     func roundTrip() async throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-bus-\(UUID().uuidString)")
+        let directory = TemporaryFolders.path("bus")
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: false,
             attributes: [.posixPermissions: 0o700]
         )
-        defer { try? FileManager.default.removeItem(at: directory) }
 
         let bus = try makeBus(in: directory)
         try bus.run()

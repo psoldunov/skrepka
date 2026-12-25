@@ -5,10 +5,11 @@
     import Foundation
     import SkrepkaSync
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
-    @Suite("SQLite retention at runtime")
+    @Suite("SQLite retention at runtime", .temporaryFolders)
     struct SQLiteRetentionTests {
         private static func store(holding count: Int) async throws -> SQLiteHistoryStore {
             let store = try SQLiteHistoryStore(

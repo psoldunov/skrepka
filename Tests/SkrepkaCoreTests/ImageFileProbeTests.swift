@@ -1,10 +1,11 @@
 import Foundation
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
 
-@Suite("Telling a copied picture file from any other file, without decoding it")
+@Suite("Telling a copied picture file from any other file, without decoding it", .temporaryFolders)
 struct ImageFileProbeTests {
     typealias Pictures = Fixtures.Pictures
 

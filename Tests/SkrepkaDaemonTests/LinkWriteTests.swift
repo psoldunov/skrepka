@@ -1,6 +1,7 @@
 import Foundation
 import SkrepkaCore
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -8,7 +9,7 @@ import Testing
 /// A link relayed to a Mac by Universal Clipboard reached Linux with no bytes,
 /// and the picker answered "nothing in that entry can be written to a Linux
 /// clipboard".
-@Suite("A pushed link is handed over as its URL")
+@Suite("A pushed link is handed over as its URL", .temporaryFolders)
 struct LinkWriteTests {
     static let url =
         "https://www.inherence.dev/admin/intent/edit/id=a2f359826b8646c2bfe117236028a5f5;type=resource"

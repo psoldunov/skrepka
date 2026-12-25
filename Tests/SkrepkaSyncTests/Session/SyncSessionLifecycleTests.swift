@@ -1,10 +1,11 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaSync
 
 /// What a session holds, and what makes it let go.
-@Suite("SyncSession lifecycle")
+@Suite("SyncSession lifecycle", .temporaryFolders)
 struct SyncSessionLifecycleTests {
     @Test("Nothing is published, resolved or dialled before the network allows it")
     func waitsForAccess() async throws {

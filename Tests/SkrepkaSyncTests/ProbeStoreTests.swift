@@ -1,18 +1,22 @@
 import Foundation
 import SkrepkaProbe
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 /// The history rules through ``ProbeStore``'s local edits, which
 /// `HistoryStoring` has no words for.
-@Suite("Probe store")
+@Suite("Probe store", .temporaryFolders)
 struct ProbeStoreTests {
     typealias Contract = HistoryStoringContractTests
 
+    /// A store whose history is in the test's folder.
+    ///
+    /// - Returns: The store.
+    /// - Throws: What `ProbeStore.init` throws.
     private static func store() throws -> ProbeStore {
         try ProbeStore(
-            url: FileManager.default.temporaryDirectory
-                .appending(path: "skrepka-probe-\(UUID().uuidString)/history.json"))
+            url: TemporaryFolders.path("probe").appending(path: "history.json"))
     }
 
     @Test("An offer never fills a row held as concealed")

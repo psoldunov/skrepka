@@ -2,6 +2,7 @@ import Foundation
 import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -9,7 +10,7 @@ import Testing
 /// A picture copied in a file manager, as the picker sees it: an Image row with
 /// a preview, drawn from the copy's bundle, or from the file itself when there
 /// is no bundle — and never from a path another device named.
-@Suite("Previews of copied picture files")
+@Suite("Previews of copied picture files", .temporaryFolders)
 struct PictureFilePreviewTests {
     /// A 3 × 2 PNG written by ImageMagick; `SkrepkaCoreTests` has the rest of
     /// the formats.

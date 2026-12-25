@@ -5,12 +5,13 @@
     import AppKit
     import Foundation
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
     /// The pictures a row holding several files stacks: one per file, the file's
     /// own where it has one.
-    @Suite("File icon stack")
+    @Suite("File icon stack", .temporaryFolders)
     struct FileIconStackTests {
         /// Pixel dimensions of a PNG, so a test can tell "an icon came back" from
         /// "some bytes came back".
@@ -23,7 +24,6 @@
         @Test("One picture per file, in the order the entry lists them")
         func onePicturePerFile() throws {
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let picture = directory.appending(path: "shot.png", directoryHint: .notDirectory)
             try Fixtures.png(width: 60, height: 40).write(to: picture)
             let document = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
@@ -42,7 +42,6 @@
         @Test("A file with no picture in it still gets its icon")
         func documentFallsBackToItsSystemIcon() throws {
             let document = try Fixtures.writeTextFile(named: "notes.txt")
-            defer { try? FileManager.default.removeItem(at: document.deletingLastPathComponent()) }
 
             let icon = try #require(FileIconStack.icon(forFileAt: document))
             let drawn = try size(of: icon)
@@ -55,7 +54,6 @@
             // The whole point of drawing the files rather than a generic card: a
             // stack should say *which* files, so two kinds must not render alike.
             let folder = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: folder) }
             let document = folder.appending(path: "notes.txt", directoryHint: .notDirectory)
             try Data("hello".utf8).write(to: document)
 
@@ -70,7 +68,6 @@
             // generic document icon, which is the honest picture of a file we can
             // no longer look inside. A nil here would leave a gap in the stack.
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let missing = directory.appending(path: "gone.txt", directoryHint: .notDirectory)
 
             #expect(FileIconStack.icon(forFileAt: missing) != nil)
@@ -84,7 +81,6 @@
             // it still draws, as its generic icon, so the depth is kept honestly
             // rather than by luck.
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let present = directory.appending(path: "a.txt", directoryHint: .notDirectory)
             try Data("hello".utf8).write(to: present)
             let missing = directory.appending(path: "gone.txt", directoryHint: .notDirectory)
@@ -95,7 +91,6 @@
         @Test("A copy of more files than the stack shows is cut to the stack")
         func stopsAtTheCeiling() throws {
             let directory = try Fixtures.makeDirectory()
-            defer { try? FileManager.default.removeItem(at: directory) }
             let files = try (0..<(FileSelection.maximumStackedIcons + 2)).map { index -> URL in
                 let url = directory.appending(path: "file-\(index).txt", directoryHint: .notDirectory)
                 try Data("x".utf8).write(to: url)

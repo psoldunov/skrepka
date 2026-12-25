@@ -4,10 +4,11 @@
     import Foundation
     import SkrepkaSync
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
-    @Suite("Who recorded a file row, and whether its files came")
+    @Suite("Who recorded a file row, and whether its files came", .temporaryFolders)
     @MainActor
     struct HistoryStoreForeignFilesTests {
         static let hash = String(repeating: "c", count: 64)

@@ -1,9 +1,10 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
 
-@Suite("Capture rules")
+@Suite("Capture rules", .temporaryFolders)
 struct CaptureRulesTests {
     private func snapshot(
         _ representations: [String: Data],
@@ -118,7 +119,6 @@ struct CaptureRulesTests {
         // So a folder reads as `.file` at this stage and `ThumbnailRenderer`
         // corrects it — see `FileURLKindTests`.
         let folder = try Fixtures.makeDirectory()
-        defer { try? FileManager.default.removeItem(at: folder) }
 
         let representations = [PasteboardType.fileURL: Data(folder.absoluteString.utf8)]
         let item = try #require(CaptureRules().decide(snapshot(representations)).item)

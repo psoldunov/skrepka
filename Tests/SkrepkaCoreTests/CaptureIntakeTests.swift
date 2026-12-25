@@ -1,11 +1,12 @@
 import Foundation
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
 
 /// What happens to a copy between the decision and the peers.
-@Suite("Capture intake")
+@Suite("Capture intake", .temporaryFolders)
 struct CaptureIntakeTests {
     private let intake = CaptureIntake()
     private let sink = FakeCaptureSink()
@@ -99,9 +100,8 @@ struct CaptureIntakeTests {
 
     @Test("copied files are stored and offered with their contents")
     func filesAreRead() async throws {
-        let file = URL.temporaryDirectory.appending(path: "intake-\(UUID().uuidString).txt")
+        let file = TemporaryFolders.path("intake.txt")
         try Data("contents".utf8).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
         await sink.keepFiles(upTo: 1024)
 
         _ = await intake.take(.captured(item(.file, file.absoluteString)), into: sink).value

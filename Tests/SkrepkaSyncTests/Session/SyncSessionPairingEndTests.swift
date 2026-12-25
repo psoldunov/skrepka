@@ -1,11 +1,12 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaSync
 
 /// The ways a pairing this device started comes to nothing, and what each one
 /// leaves behind.
-@Suite("SyncSession pairings that fail")
+@Suite("SyncSession pairings that fail", .temporaryFolders)
 struct SyncSessionPairingEndTests {
     @Test("A dial that never completes ends at the limit, with its connection closed")
     func timesOut() async throws {

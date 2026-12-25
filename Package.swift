@@ -161,9 +161,17 @@ let package = Package(
             ],
             swiftSettings: sharedSwiftSettings
         ),
+        // What the test targets share. No product lists it, so it is built for
+        // `swift test` alone.
+        .target(
+            name: "SkrepkaTestSupport",
+            path: "Tests/SkrepkaTestSupport",
+            swiftSettings: sharedSwiftSettings
+        ),
         .testTarget(
             name: "SkrepkaCoreTests",
             dependencies: [
+                "SkrepkaTestSupport",
                 "SkrepkaCore", "SkrepkaSync",
                 // `ProbeContentHashTests` is the one test that links the probe
                 // and the real store, because the probe reproduces
@@ -202,7 +210,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SkrepkaSyncTests",
-            dependencies: ["SkrepkaSync", "SkrepkaProbe", "SkrepkaCore"],
+            dependencies: ["SkrepkaTestSupport", "SkrepkaSync", "SkrepkaProbe", "SkrepkaCore"],
             swiftSettings: sharedSwiftSettings
         ),
     ]
@@ -398,7 +406,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SkrepkaLinuxUITests",
-            dependencies: ["SkrepkaLinuxUI", "SkrepkaCore", "SkrepkaIPC", "CGtk4"],
+            dependencies: ["SkrepkaTestSupport", "SkrepkaLinuxUI", "SkrepkaCore", "SkrepkaIPC", "CGtk4"],
             swiftSettings: sharedSwiftSettings
         ),
         // Phase 6: the daemon's D-Bus surface, and nothing else.
@@ -515,6 +523,7 @@ let package = Package(
         .testTarget(
             name: "SkrepkaDaemonTests",
             dependencies: [
+                "SkrepkaTestSupport",
                 "SkrepkaDaemon", "SkrepkaIPC", "SkrepkaCLI",
                 "SkrepkaCore", "SkrepkaSync", "SkrepkaLinuxPlatform",
             ],
