@@ -12,6 +12,7 @@ enum PublishRecovery: Sendable, Hashable {
 }
 
 /// Waits for permission, or retries a failed publication until sharing stops.
+/// A denied Local Network permission needs no timer: the browse already waits for that grant.
 enum PublishRetryPolicy: Sendable {
     /// Retry delays, remaining at the last until sharing is stopped.
     static let delays: [Duration] = [.seconds(1), .seconds(5), .seconds(15)]

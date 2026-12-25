@@ -25,7 +25,7 @@ extension SyncNotice {
         remedy =
             switch problem {
             case .discovery(DiscoveryError.localNetworkDenied),
-                .publishing(DiscoveryError.localNetworkDenied, willRetry: _):
+                .publishing(DiscoveryError.localNetworkDenied):
                 .allowLocalNetwork
             case .oneSidedPairing(let deviceID, _): .dismiss(deviceID)
             case .discovery, .publishing, .listener, .roster, .pairingRefused: nil

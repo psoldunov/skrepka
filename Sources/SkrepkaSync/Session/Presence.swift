@@ -252,11 +252,11 @@ actor Presence {
         published = nil
         snapshot.isPublished = false
         log("Cannot publish this device: \(error)")
+        snapshot.publishFailure = error
         switch PublishRetryPolicy.recovery(from: error, afterAttempts: failedAttempts) {
         case .waitForAccess:
-            snapshot.publishFailure = (error, willRetry: true)
+            break
         case .retry(let delay):
-            snapshot.publishFailure = (error, willRetry: true)
             failedAttempts = min(failedAttempts + 1, PublishRetryPolicy.delays.count)
             retry = Task {
                 try? await Task.sleep(for: delay)
@@ -280,11 +280,11 @@ actor Presence {
 
 extension Presence {
     struct Snapshot: Sendable {
-        /// Whether the network has let this device on, once at least.
+        /// Whether the browse is currently ready to discover peers.
         var isReady = false
         var isPublished = false
         var sightings: [SyncDeviceID: PeerSighting] = [:]
         var browseFailure: (any Error)?
-        var publishFailure: (error: any Error, willRetry: Bool)?
+        var publishFailure: (any Error)?
     }
 }

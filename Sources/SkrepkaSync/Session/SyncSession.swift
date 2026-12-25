@@ -257,7 +257,7 @@ extension SyncSession {
         var problems: [SyncProblem] = []
         if let error = stack?.network.browseFailure { problems.append(.discovery(error)) }
         if let failure = stack?.network.publishFailure {
-            problems.append(.publishing(failure.error, willRetry: failure.willRetry))
+            problems.append(.publishing(failure))
         }
         if let error = stack?.listenerFailure ?? startFailure { problems.append(.listener(error)) }
         if let error = rosterFailure { problems.append(.roster(error)) }
