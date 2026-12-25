@@ -196,26 +196,16 @@ struct DaemonSettingsFileTests {
     }
 }
 
-/// The range rule the CLI and the daemon share.
+/// The range rule the CLI and the daemon share; the ranges are `SettingLimit`'s.
 @Suite("Settings patch validation")
 struct SettingsPatchValidationTests {
-    @Test("in range, including 0 for no limit and the limits themselves")
-    func inRangeIsAccepted() {
+    @Test("a patch is refused for the first limit it names out of range, and for nothing else")
+    func refusals() {
         #expect(SettingsPatch().refusal == nil)
-        #expect(SettingsPatch(maximumItems: 0, maximumAgeDays: 0).refusal == nil)
-        #expect(
-            SettingsPatch(
-                maximumItems: SettingsPatch.maximumItemsLimit,
-                maximumAgeDays: SettingsPatch.maximumAgeDaysLimit
-            ).refusal == nil)
         #expect(SettingsPatch(syncEnabled: false).refusal == nil)
-    }
-
-    @Test("negative or past the limit is refused, with the setting named")
-    func outOfRangeIsRefused() {
+        #expect(SettingsPatch(maximumItems: 0, maximumAgeDays: 0, maximumFileSyncBytes: 0).refusal == nil)
         #expect(SettingsPatch(maximumItems: -1).refusal?.contains("item limit") == true)
-        #expect(SettingsPatch(maximumItems: SettingsPatch.maximumItemsLimit + 1).refusal != nil)
         #expect(SettingsPatch(maximumAgeDays: -3).refusal?.contains("age limit") == true)
-        #expect(SettingsPatch(maximumAgeDays: SettingsPatch.maximumAgeDaysLimit + 1).refusal != nil)
+        #expect(SettingsPatch(maximumFileSyncBytes: -1).refusal?.contains("file size limit") == true)
     }
 }

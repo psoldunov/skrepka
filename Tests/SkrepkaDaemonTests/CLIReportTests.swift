@@ -99,6 +99,8 @@ struct CLIReportTests {
         let json = try SkrepkaDocumentCoding.encode(diagnostics(try stamp()))
         let expected = """
             {"daemonVersion":"0.1.4","deviceFingerprint":"ab-cd-ef",\
+            "findings":[{"detail":"Nothing on this session can watch the clipboard.",\
+            "headline":"Not watched","isBlocking":true}],\
             "network":{"isPublished":true,"pairedCount":2,"responder":"avahi","sightedCount":1,\
             "syncPort":5555},\
             "problems":["Nothing on this session can watch the clipboard."],\
@@ -206,7 +208,7 @@ struct CLIReportTests {
                 lastCapturedAt: stamp,
                 mode: "0600"
             ),
-            problems: problems
+            findings: problems.map { .init(headline: "Not watched", detail: $0, isBlocking: true) }
         )
     }
 }

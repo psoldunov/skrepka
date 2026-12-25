@@ -164,7 +164,7 @@ final class SyncModel {
             } catch SyncSessionError.off, SyncSessionError.proposalGone {
                 SkrepkaLog.sync.info("A pairing was called off on this Mac.")
             } catch {
-                let reason = SyncFailureText.describe(error, pairingWith: peer)
+                let reason = PairingFailure(error, pairingWith: peer.name, on: peer.platform).description
                 if !prompt.fail(peer.id, because: reason) { failure = reason }
             }
         }

@@ -27,6 +27,11 @@ public struct DiagnosticsPaneState: Sendable, Hashable {
         }
     }
 
+    public struct Problem: Sendable, Hashable {
+        public let title: String
+        public let detail: String?
+    }
+
     public struct Card: Sendable, Hashable {
         public let title: String
         public let rows: [Row]
@@ -37,8 +42,7 @@ public struct DiagnosticsPaneState: Sendable, Hashable {
     /// The headline: everything works, or how many things do not.
     public let headline: String
     public let tone: Tone
-    /// Each problem, as the daemon worded it.
-    public let problems: [String]
+    public let problems: [Problem]
     public let cards: [Card]
     /// `skrepka doctor`'s text, for Copy; nil until there is a report.
     public let report: String?
@@ -69,18 +73,17 @@ public struct DiagnosticsPaneState: Sendable, Hashable {
     }
 
     private init(_ document: DiagnosticsDocument, timeZone: TimeZone) {
-        problems = document.problems
-        switch problems.count {
-        case 0:
-            headline = "Everything Skrepka checks is working."
-            tone = .good
-        case 1:
-            headline = "One thing needs attention."
-            tone = document.session.isBlocking ? .bad : .warning
-        default:
-            headline = "\(problems.count) things need attention."
-            tone = document.session.isBlocking ? .bad : .warning
-        }
+        problems =
+            document.findings?.map { Problem(title: $0.headline, detail: $0.detail) }
+            ?? document.problems.map { Problem(title: $0, detail: nil) }
+        headline =
+            switch problems.count {
+            case 0: "Everything Skrepka checks is working."
+            case 1: "One thing needs attention."
+            default: "\(problems.count) things need attention."
+            }
+        let isBlocking = document.findings?.contains(where: \.isBlocking) ?? document.session.isBlocking
+        tone = problems.isEmpty ? .good : isBlocking ? .bad : .warning
         cards = [
             DiagnosticsCards.clipboard(document.session),
             DiagnosticsCards.network(document.network),

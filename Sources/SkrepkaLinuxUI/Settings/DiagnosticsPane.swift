@@ -84,7 +84,10 @@ final class DiagnosticsPane {
         }
         for problem in state.problems {
             // A row GTK would not build is left out; the rest still show.
-            guard let row = try? SettingsRow(title: problem, subtitle: nil, icon: Self.warningIcon) else {
+            guard
+                let row = try? SettingsRow(
+                    title: problem.title, subtitle: problem.detail, icon: Self.warningIcon)
+            else {
                 continue
             }
             status.add(row.widget)

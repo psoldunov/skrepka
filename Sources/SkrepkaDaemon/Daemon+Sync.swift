@@ -57,8 +57,8 @@ extension Daemon {
     func turnSyncOn() async throws {
         await store.setLocalDeviceID(try await trust.localIdentity().deviceID)
         try await session.setEnabled(true)
-        for problem in Self.listenerPortProblems(await session.state, wanted: listenerPorts) {
-            logger.notice("\(problem)")
+        for problem in DoctorFacts.takenPorts(await session.state, wanted: listenerPorts) {
+            logger.notice("\(problem.detail)")
         }
     }
 

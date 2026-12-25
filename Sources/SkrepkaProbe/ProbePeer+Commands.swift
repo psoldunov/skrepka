@@ -14,7 +14,7 @@ extension ProbePeer {
         let peers = await session.state.peers.sorted { $0.id < $1.id }
         let paired = peers.filter { $0.paired != nil }.map { peer in
             "  paired  \(peer.id.fingerprint)  \(peer.name) (\(peer.platform.rawValue))  "
-                + "live push: \(peer.livePush.choice.rawValue)  — \(Self.describe(peer.activity.link))"
+                + "live push: \(peer.livePush.choice.rawValue)  — \(peer.activity.linkStatus)"
         }
         let seen = peers.filter { $0.paired == nil }.map { peer in
             let pairable =
@@ -23,17 +23,6 @@ extension ProbePeer {
             return "  seen    \(peer.id.fingerprint)  \(peer.name) (\(peer.platform.rawValue))  — \(pairable)"
         }
         return paired + seen
-    }
-
-    private static func describe(_ link: LinkEvent?) -> String {
-        switch link {
-        case nil: "idle"
-        case .connecting: "connecting"
-        case .connected: "connected"
-        case .synced(let learned): "synced, learned \(learned)"
-        case .pushed: "pushed"
-        case .failed(let error): "failed: \(error)"
-        }
     }
 
     /// Pairs with a device at an address given by hand, for a network with no

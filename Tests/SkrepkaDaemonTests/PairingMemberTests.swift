@@ -29,11 +29,13 @@ struct PairingMemberTests {
 
     // MARK: - The words
 
+    private static let oneSided = "may list this device as paired"
+
     @Test("turning an outgoing proposal down warns that the other device may list this one")
     func outgoingRefusalWarns() {
         let detail = Daemon.refusal(of: SyncFixtures.proposal(from: "a Mac", .outgoing))
         #expect(detail.hasPrefix(ActionDocument.refusedDetail))
-        #expect(detail.contains(PairError.oneSidedWarning))
+        #expect(detail.contains(Self.oneSided))
     }
 
     /// The Settings window tells a plain refusal from a warning by comparing
@@ -48,14 +50,9 @@ struct PairingMemberTests {
         let error = SyncSessionError.notRecorded(CancellationError())
         let outgoing = Daemon.failure(error, of: SyncFixtures.proposal(from: "a Mac", .outgoing))
         let incoming = Daemon.failure(error, of: SyncFixtures.proposal(from: "a Mac"))
-        #expect(outgoing.contains(PairError.oneSidedWarning))
+        #expect(outgoing.contains(Self.oneSided))
         #expect(incoming.hasPrefix("this device could not be recorded as paired"))
-        #expect(!incoming.contains(PairError.oneSidedWarning))
-    }
-
-    @Test("a dial that runs out of time carries the same warning")
-    func timeoutWarns() {
-        #expect(PairError(.timedOut, peer: "ab:cd")?.description.contains(PairError.oneSidedWarning) == true)
+        #expect(!incoming.contains(Self.oneSided))
     }
 
     @Test("pairing with sync off says how to turn it on")

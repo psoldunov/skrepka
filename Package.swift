@@ -31,7 +31,7 @@ let appSwiftSettings: [SwiftSetting] = sharedSwiftSettings + [
 /// target the Linux gate never compiles.
 #if os(Linux)
     let linuxProductTargets = [
-        "SkrepkaCore", "SkrepkaSync", "SkrepkaLinuxPlatform",
+        "SkrepkaRules", "SkrepkaCore", "SkrepkaSync", "SkrepkaLinuxPlatform",
         // Phase 6. Libraries rather than the two executables on purpose: a
         // `.executableTarget` cannot be a member of a library product, and the
         // gate needs to compile the daemon and the CLI rather than only the
@@ -39,7 +39,7 @@ let appSwiftSettings: [SwiftSetting] = sharedSwiftSettings + [
         "SkrepkaIPC", "SkrepkaDaemon", "SkrepkaCLI", "SkrepkaLinuxUI",
     ]
 #else
-    let linuxProductTargets = ["SkrepkaCore", "SkrepkaSync"]
+    let linuxProductTargets = ["SkrepkaRules", "SkrepkaCore", "SkrepkaSync"]
 #endif
 
 let package = Package(
@@ -136,6 +136,7 @@ let package = Package(
         .target(
             name: "SkrepkaCore",
             dependencies: [
+                "SkrepkaRules",
                 .target(name: "CSQLite", condition: .when(platforms: [.linux])),
                 // The store's sync surface speaks SyncClipMeta, MergeAction and
                 // Tombstone. The edge only points this way — SkrepkaSync
@@ -147,12 +148,23 @@ let package = Package(
             ],
             swiftSettings: sharedSwiftSettings
         ),
+        // What both platforms decide and say the same way: a peer's status, why a
+        // link failed, a setting's limits, how to open a firewall. Foundation
+        // alone, so the CLI can say it too without linking SkrepkaCore's SQLite
+        // or SkrepkaSync's TLS stack.
+        .target(name: "SkrepkaRules", swiftSettings: sharedSwiftSettings),
+        .testTarget(
+            name: "SkrepkaRulesTests",
+            dependencies: ["SkrepkaRules"],
+            swiftSettings: sharedSwiftSettings
+        ),
         // The portable protocol core: model, wire codec, merge engine. Must
         // compile on Linux from the day it was created, which is why it depends
         // on nothing platform-specific and — deliberately — not on SkrepkaCore.
         .target(
             name: "SkrepkaSync",
             dependencies: [
+                "SkrepkaRules",
                 .product(name: "Crypto", package: "swift-crypto"),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
@@ -164,7 +176,7 @@ let package = Package(
         .testTarget(
             name: "SkrepkaCoreTests",
             dependencies: [
-                "SkrepkaCore", "SkrepkaSync",
+                "SkrepkaCore", "SkrepkaRules", "SkrepkaSync",
                 // `ProbeContentHashTests` is the one test that links the probe
                 // and the real store, because the probe reproduces
                 // `ClipItem.contentHash` without being able to see it.
@@ -188,7 +200,7 @@ let package = Package(
         .target(
             name: "SkrepkaProbe",
             dependencies: [
-                "SkrepkaSync",
+                "SkrepkaRules", "SkrepkaSync",
                 // The probe reproduces `ClipItem`'s content hash, which is
                 // SHA-256, so it needs the same implementation linked.
                 .product(name: "Crypto", package: "swift-crypto"),
@@ -202,7 +214,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SkrepkaSyncTests",
-            dependencies: ["SkrepkaSync", "SkrepkaProbe", "SkrepkaCore"],
+            dependencies: ["SkrepkaRules", "SkrepkaSync", "SkrepkaProbe", "SkrepkaCore"],
             swiftSettings: sharedSwiftSettings
         ),
     ]
@@ -227,6 +239,7 @@ let package = Package(
             name: "Skrepka",
             dependencies: [
                 "SkrepkaCore",
+                "SkrepkaRules",
                 "SkrepkaSync",
                 .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"),
             ],
@@ -382,7 +395,7 @@ let package = Package(
         .target(
             name: "SkrepkaLinuxUI",
             dependencies: [
-                "SkrepkaCore", "SkrepkaIPC", "SkrepkaLinuxPlatform", "CGtk4",
+                "SkrepkaCore", "SkrepkaIPC", "SkrepkaRules", "SkrepkaLinuxPlatform", "CGtk4",
             ],
             swiftSettings: sharedSwiftSettings,
             linkerSettings: [
@@ -398,7 +411,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SkrepkaLinuxUITests",
-            dependencies: ["SkrepkaLinuxUI", "SkrepkaCore", "SkrepkaIPC", "CGtk4"],
+            dependencies: ["SkrepkaLinuxUI", "SkrepkaCore", "SkrepkaIPC", "SkrepkaRules", "CGtk4"],
             swiftSettings: sharedSwiftSettings
         ),
         // Phase 6: the daemon's D-Bus surface, and nothing else.
@@ -411,7 +424,7 @@ let package = Package(
         // extension is JavaScript and mirrors exactly what is declared here.
         .target(
             name: "SkrepkaIPC",
-            dependencies: [.product(name: "DBUS", package: "dbus")],
+            dependencies: ["SkrepkaRules", .product(name: "DBUS", package: "dbus")],
             swiftSettings: sharedSwiftSettings
         ),
         // Phase 6: the daemon, as a library so it can be tested.
@@ -422,7 +435,7 @@ let package = Package(
         .target(
             name: "SkrepkaDaemon",
             dependencies: [
-                "SkrepkaCore", "SkrepkaSync", "SkrepkaLinuxPlatform", "SkrepkaIPC",
+                "SkrepkaCore", "SkrepkaRules", "SkrepkaSync", "SkrepkaLinuxPlatform", "SkrepkaIPC",
                 .product(name: "DBUS", package: "dbus"),
                 .product(name: "Logging", package: "swift-log"),
             ],
@@ -435,7 +448,7 @@ let package = Package(
         // daemon's types directly would eventually reach its database too.
         .target(
             name: "SkrepkaCLI",
-            dependencies: ["SkrepkaIPC", .product(name: "DBUS", package: "dbus")],
+            dependencies: ["SkrepkaIPC", "SkrepkaRules", .product(name: "DBUS", package: "dbus")],
             swiftSettings: sharedSwiftSettings
         ),
         .executableTarget(
@@ -487,7 +500,7 @@ let package = Package(
         // pane can be screenshotted without `skrepkad`. See the Sources file.
         .executableTarget(
             name: "skrepka-settings-demo",
-            dependencies: ["SkrepkaLinuxUI", "SkrepkaIPC"],
+            dependencies: ["SkrepkaLinuxUI", "SkrepkaIPC", "SkrepkaRules"],
             swiftSettings: sharedSwiftSettings
         ),
         // The desktop app's entry point — everything else is in
@@ -516,7 +529,7 @@ let package = Package(
             name: "SkrepkaDaemonTests",
             dependencies: [
                 "SkrepkaDaemon", "SkrepkaIPC", "SkrepkaCLI",
-                "SkrepkaCore", "SkrepkaSync", "SkrepkaLinuxPlatform",
+                "SkrepkaCore", "SkrepkaRules", "SkrepkaSync", "SkrepkaLinuxPlatform",
             ],
             swiftSettings: sharedSwiftSettings
         ),

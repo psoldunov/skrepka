@@ -1,7 +1,7 @@
 import Foundation
 import SkrepkaCore
 import SkrepkaIPC
-import SkrepkaSync
+import SkrepkaRules
 
 /// What `config.json` holds: the settings a user changes, and nothing the
 /// daemon works out for itself.
@@ -14,10 +14,8 @@ import SkrepkaSync
 /// Limits use 0 for "no limit", as ``SkrepkaIPC/SettingsDocument`` does, so a
 /// stored "unlimited" is a choice rather than an absent key that reads back as
 /// the default — except the file-size limit, where 0 stops file contents
-/// syncing, because a bundle has no "no limit" to stand for. The defaults are
-/// exactly what the daemon did before the file existed — 500 entries, 30 days,
-/// sync on, files up to the ceiling — so a machine with no file behaves as it
-/// always has.
+/// syncing, because a bundle has no "no limit" to stand for. A machine with no
+/// file behaves as the daemon did before the file existed.
 ///
 /// `fileSync` and `paste` arrived after the format did, so a file without them
 /// reads them as their defaults rather than being set aside as unusable.
@@ -48,9 +46,14 @@ struct DaemonSettings: Codable, Sendable, Hashable {
     let fileSync: FileSync
     let paste: Paste
 
+    /// Sync is on, where the Mac's is off until asked for: `skrepkad` synced
+    /// before it had the setting, and an update must not cut off paired devices.
     static let `default` = DaemonSettings(
         version: currentVersion,
-        retention: Retention(maximumItems: 500, maximumAgeDays: 30),
+        retention: Retention(
+            maximumItems: SettingLimit.items.defaultValue,
+            maximumAgeDays: SettingLimit.ageDays.defaultValue
+        ),
         sync: Sync(enabled: true)
     )
 
@@ -67,7 +70,7 @@ struct DaemonSettings: Codable, Sendable, Hashable {
         version: Int,
         retention: Retention,
         sync: Sync,
-        fileSync: FileSync = FileSync(maximumBytes: FileSyncLimit.defaultBytes),
+        fileSync: FileSync = FileSync(maximumBytes: SettingLimit.fileBytes.defaultValue),
         paste: Paste = Paste(automatic: SettingsDocument.Paste.default.isAutomatic)
     ) {
         self.version = version
@@ -90,15 +93,8 @@ struct DaemonSettings: Codable, Sendable, Hashable {
         paste = try container.decodeIfPresent(Paste.self, forKey: .paste) ?? Self.default.paste
     }
 
-    private static let secondsPerDay: TimeInterval = 24 * 60 * 60
-
-    /// The store's policy, with 0 turned back into "no limit".
     var retentionPolicy: RetentionPolicy {
-        RetentionPolicy(
-            maximumItems: retention.maximumItems == 0 ? nil : retention.maximumItems,
-            maximumAge: retention.maximumAgeDays == 0
-                ? nil : TimeInterval(retention.maximumAgeDays) * Self.secondsPerDay
-        )
+        RetentionPolicy(maximumItems: retention.maximumItems, maximumAgeDays: retention.maximumAgeDays)
     }
 
     /// These settings with what `patch` names changed, and stamped with the

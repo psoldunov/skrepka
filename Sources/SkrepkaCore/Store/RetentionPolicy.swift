@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaRules
 
 /// How much history to keep. Pinned entries are exempt from both limits.
 public struct RetentionPolicy: Sendable, Hashable, Codable {
@@ -7,12 +8,23 @@ public struct RetentionPolicy: Sendable, Hashable, Codable {
     /// Maximum age of an unpinned entry, or nil for no age limit.
     public let maximumAge: TimeInterval?
 
-    public static let `default` = RetentionPolicy(maximumItems: 500, maximumAge: 60 * 60 * 24 * 30)
+    public static let `default` = RetentionPolicy(
+        maximumItems: SettingLimit.items.defaultValue,
+        maximumAgeDays: SettingLimit.ageDays.defaultValue
+    )
     public static let unlimited = RetentionPolicy(maximumItems: nil, maximumAge: nil)
 
     public init(maximumItems: Int?, maximumAge: TimeInterval?) {
         self.maximumItems = maximumItems
         self.maximumAge = maximumAge
+    }
+
+    /// The policy two stored settings ask for, where 0 is "no limit".
+    public init(maximumItems: Int, maximumAgeDays: Int) {
+        self.init(
+            maximumItems: maximumItems == 0 ? nil : maximumItems,
+            maximumAge: maximumAgeDays == 0 ? nil : TimeInterval(maximumAgeDays) * 24 * 60 * 60
+        )
     }
 
     /// Ids to evict, given entries ordered newest first.
