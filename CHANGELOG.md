@@ -64,6 +64,12 @@ words.
 - **On X11, text pasted from Skrepka reaches terminals, Emacs and `xclip`**,
   which ask for it under an older name. Wayland apps that ask for plain
   `text/plain` get it too.
+- **A pin survives copying the same thing again.** The new copy used to unpin
+  the entry on every paired device. A device still on 0.5.1 can go on doing
+  that until you update it.
+- **A device you unpair while it is connecting stays unpaired.** It could come
+  back as trusted the next time Skrepka started. Something it had just pushed
+  no longer reaches your clipboard either.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
