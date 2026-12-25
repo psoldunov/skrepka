@@ -179,7 +179,7 @@ extension HistoryStoringTests {
     // MARK: - Fixtures
 
     /// Describes a peer's file selection, with a bundle descriptor when its bytes are offered.
-    private static func fileMeta(
+    static func fileMeta(
         hash: String, bundle: Data? = nil, kind: ClipKind = .file, fileCount: Int? = nil
     ) -> SyncClipMeta {
         SyncClipMeta(
@@ -207,7 +207,7 @@ extension HistoryStoringTests {
 
     /// A picture each engine can measure: a real PNG where AppKit decodes one,
     /// and a bare header on Linux, whose store reads nothing but the header.
-    private static func picture(width: Int, height: Int) throws -> Data {
+    static func picture(width: Int, height: Int) throws -> Data {
         #if canImport(AppKit)
             try Fixtures.png(width: width, height: height)
         #else

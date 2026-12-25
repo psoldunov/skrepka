@@ -63,9 +63,9 @@
                 .syncable(since: cursor, qualifier: "c.").and(Self.locallyServable)
             )
             return rows.map { row in
-                SQLiteClipMapping.meta(
-                    from: row,
-                    representations: indexes[row.id] ?? [:],
+                row.clip.meta(
+                    contentHash: row.contentHash,
+                    representations: RepresentationKeyMap.descriptors(from: indexes[row.id] ?? [:]),
                     localDeviceID: localDeviceID
                 )
             }
@@ -137,69 +137,47 @@
 
         /// Records a deletion, folding it into one this store already holds.
         public func recordTombstone(_ tombstone: Tombstone) throws {
-            try database.transaction { try upsertTombstone(tombstone) }
+            try database.transaction { try write([.recordTombstone(tombstone)]) }
         }
 
-        /// Writes a tombstone for each deletion this device just performed that a
-        /// peer could act on.
-        ///
-        /// **Concealed rows get none.** No peer was ever offered that content, so
-        /// none of them has anything to delete, and the tombstone would carry the
-        /// row's `content_hash` — unsalted, un-stretched SHA-256 over the kind and
-        /// the text. Every paired peer keeps that for ninety days, so a password
-        /// the user copied and then cleared would leave an offline oracle on
-        /// another machine for anyone who later reads its store. That is the risk
-        /// class `docs/linux-sync-consideration.md` rules out, and the reason this
-        /// takes rows rather than bare hashes: a hash cannot be filtered, because
-        /// nothing about it says whose it is.
+        /// Writes the tombstones ``HistoryRules/tombstone(deleting:createdAt:isConcealed:by:now:)``
+        /// owes for rows this device just deleted.
         ///
         /// Silent when the store has no ``SQLiteHistoryStore/localDeviceID``: a
-        /// device with no sync identity has no peers to tell, and `SyncDeviceID` is
-        /// derived from a certificate rather than invented, so there is no
-        /// placeholder to write instead. The consequence is worth knowing —
-        /// deletions made before pairing leave no tombstone, so a peer that still
-        /// holds that content re-offers it on the first sync.
+        /// device with no sync identity has no peers to tell. Deletions made
+        /// before pairing therefore leave no tombstone, so a peer that still holds
+        /// that content re-offers it on the first sync.
         ///
         /// Opens no transaction. The caller is already inside one that removed the
         /// rows, and the removal and its tombstones have to land together.
         ///
-        /// Uses the row version as a timestamp floor to cover fast peer clocks.
         /// - Parameter rows: read out of the table before the deletion.
         func recordDeletions(of rows: [SQLiteClipRow]) throws {
             guard let localDeviceID else { return }
             let now = Date()
-            for row in rows where !row.isConcealed {
-                try upsertTombstone(
-                    Tombstone(
-                        contentHash: row.contentHash,
-                        deletedAt: max(now, row.createdAt),
-                        deviceID: localDeviceID
-                    )
-                )
-            }
+            try write(
+                rows.compactMap { row in
+                    HistoryRules.tombstone(
+                        deleting: row.contentHash,
+                        createdAt: row.clip.createdAt,
+                        isConcealed: row.clip.isConcealed,
+                        by: localDeviceID,
+                        now: now
+                    ).map { .recordTombstone($0) }
+                })
         }
 
-        /// Inserts a tombstone, or folds it into the one already held for that
-        /// content.
-        ///
-        /// `Tombstone.merged(with:)` decides — the same function the SwiftData
-        /// store calls, rather than an equivalent written in SQL. A row-value
-        /// comparison in the `ON CONFLICT` clause would be shorter and would rank
-        /// device identifiers by SQLite's `BINARY` collation instead of by
-        /// `SyncDeviceID`'s own ordering, so two peers could resolve one deletion
-        /// differently and neither would be wrong.
-        ///
-        /// Opens no transaction; every caller here already holds one.
-        func upsertTombstone(_ tombstone: Tombstone) throws {
-            let merged = try heldTombstone(contentHash: tombstone.contentHash)?.merged(with: tombstone)
-            let winner = merged ?? tombstone
+        /// Stores a tombstone in place of any held for the same content. Which
+        /// of two wins is `Tombstone.merged(with:)`'s to say, not SQL's, whose
+        /// collation could rank two devices differently from a peer.
+        func replaceTombstone(_ tombstone: Tombstone) throws {
             try database.run(
                 """
                 INSERT INTO tombstone (content_hash, deleted_at, device_id) VALUES (?, ?, ?)
                 ON CONFLICT(content_hash) DO UPDATE SET deleted_at = excluded.deleted_at,
                                                         device_id = excluded.device_id
                 """,
-                [.value(winner.contentHash), .value(winner.deletedAt), .value(winner.deviceID.hex)]
+                [.value(tombstone.contentHash), .value(tombstone.deletedAt), .value(tombstone.deviceID.hex)]
             )
         }
 
@@ -209,7 +187,7 @@
         /// without this the store grows forever and ``tombstones(since:)`` walks
         /// every row it ever wrote.
         ///
-        /// **Runs on the deletion paths, never on capture.** `applyRetention()` is
+        /// **Runs on the deletion paths, never on capture.** `sweepRetention()` is
         /// the precedent for housekeeping-on-write, and it is the one method here
         /// that must write no tombstone at all; putting the pruning of tombstones
         /// beside it would leave two kinds of tombstone housekeeping one line apart
@@ -217,9 +195,8 @@
         /// is where they are cleared.
         ///
         /// Two statements rather than one `DELETE ... WHERE deleted_at <= ?`: the
-        /// cutoff is a narrowing hint and `TombstoneExpiry.isExpired` is the rule,
-        /// so a `DELETE` carrying the comparison would be a second expiry rule
-        /// written in SQL — the exact drift `TombstoneExpiry` exists to foreclose.
+        /// cutoff is a narrowing hint and `Tombstone.isExpired` is the rule, so a
+        /// `DELETE` carrying the comparison would be a second expiry rule.
         ///
         /// - Parameter now: the instant expiry is measured against, for the same
         ///   reason `MergeInput` carries one — a ninety-day window is untestable
@@ -230,11 +207,11 @@
             var doomed: [String] = []
             try database.query(
                 "SELECT content_hash, deleted_at FROM tombstone WHERE deleted_at <= ?",
-                [.value(TombstoneExpiry.candidateCutoff(now: now))]
+                [.value(Tombstone.expiryCutoff(at: now))]
             ) { statement in
                 guard let contentHash = statement.text(0),
                     let deletedAt = statement.date(1),
-                    TombstoneExpiry.isExpired(deletedAt: deletedAt, at: now)
+                    Tombstone.isExpired(deletedAt: deletedAt, at: now)
                 else { return }
                 doomed.append(contentHash)
             }
@@ -265,21 +242,26 @@
             }
         }
 
-        /// The tombstone already held for this content, if it is one this build can
-        /// read.
+        /// The tombstones held for these hashes, by hash.
         ///
-        /// A row whose device identifier will not parse cannot take part in the
-        /// tie-break, so it reads as absent and the incoming record replaces it
-        /// outright — the same resolution `HistoryStore.upsertTombstone` reaches.
-        func heldTombstone(contentHash: String) throws -> Tombstone? {
-            var held: Tombstone?
+        /// One whose device identifier will not parse cannot take part in the
+        /// tie-break, so it reads as absent and the next record replaces it.
+        func tombstones(matching contentHashes: [String]) throws -> [String: Tombstone] {
+            guard !contentHashes.isEmpty else { return [:] }
+            let filter = ClipFilter.contentHashes(contentHashes)
+            var held: [String: Tombstone] = [:]
             try database.query(
-                "SELECT content_hash, deleted_at, device_id FROM tombstone WHERE content_hash = ?",
-                [.value(contentHash)]
+                "SELECT content_hash, deleted_at, device_id FROM tombstone WHERE \(filter.condition ?? "1")",
+                filter.values
             ) { statement in
-                held = Self.tombstone(from: statement)
+                guard let tombstone = Self.tombstone(from: statement) else { return }
+                held[tombstone.contentHash] = tombstone
             }
             return held
+        }
+
+        func tombstone(for contentHash: String) throws -> Tombstone? {
+            try tombstones(matching: [contentHash])[contentHash]
         }
 
         /// Reads a row selected as `content_hash, deleted_at, device_id`.
@@ -290,7 +272,7 @@
         private static func tombstone(from statement: SQLiteStatement) -> Tombstone? {
             guard let contentHash = statement.text(0),
                 let deletedAt = statement.date(1),
-                let deviceID = SQLiteClipMapping.deviceID(statement.text(2))
+                let deviceID = statement.text(2).flatMap(SyncDeviceID.init(hex:))
             else { return nil }
             return Tombstone(contentHash: contentHash, deletedAt: deletedAt, deviceID: deviceID)
         }

@@ -123,6 +123,7 @@ final class AppCoordinator {
 
         // Files left behind by rows removed while the app was not running.
         store.sweepFileCache()
+        Task { [store] in await RetentionPolicy.keepSweeping { store.sweepRetention() } }
         startCaptureLoop()
         refreshHealth()
         showWelcomeIfNeeded()

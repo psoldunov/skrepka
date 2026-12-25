@@ -51,38 +51,6 @@
             #expect(summaries.first?.imageSize == ClipItem.ImageSize(width: 2, height: 3))
         }
 
-        @Test("a repeat copy that could not tell never turns an image file back into a file")
-        func relabellingIsOneWay() async throws {
-            let store = try Self.store()
-            let url = try Pictures.write(Pictures.png, named: "shot.png")
-            let plain = Self.fileCopy(of: url)
-            #expect(await store.capture(await ImageFileProbe.refining(plain)))
-
-            await store.capture(plain)
-            #expect(try await store.summaries().first?.kind == .imageFile)
-        }
-
-        @Test("a peer's file row whose bundle holds a GIF is an image file here")
-        func syncedGIFIsAnImageFile() async throws {
-            let store = try Self.store()
-            let stamp = EngineFixtures.at(1)
-            let hash = String(repeating: "9", count: 64)
-            let meta = SyncClipMeta(
-                contentHash: hash,
-                kind: ClipKind.file.rawValue,
-                preview: "loop.gif",
-                createdAt: stamp,
-                isPinned: LWWRegister(value: false, timestamp: stamp, deviceID: EngineFixtures.peerDevice),
-                originDeviceID: EngineFixtures.peerDevice,
-                representations: [RepresentationDescriptor(key: FileBundle.key, byteCount: 128)]
-            )
-            let bundle = FileBundle(files: [FileBundle.File(name: "loop.gif", bytes: Pictures.gif)])
-            try await store.capture(meta, payloads: [FileBundle.key: try bundle.encoded()])
-
-            let summary = try #require(try await store.summaries().first)
-            #expect(summary.kind == .imageFile)
-            #expect(summary.imageSize == ClipItem.ImageSize(width: 3, height: 2))
-        }
     }
 
 #endif

@@ -1,6 +1,6 @@
 // Retention as something the daemon changes while it runs, split from
-// SQLiteHistoryStore.swift where the cap itself is applied. Fenced to Linux
-// with the rest of this directory (D-3).
+// SQLiteHistoryStore.swift. Fenced to Linux with the rest of this directory
+// (D-3).
 #if os(Linux)
 
     import Foundation
@@ -14,27 +14,38 @@
         /// At once rather than at the next copy: a user who lowers the cap from
         /// 5000 to 100 expects the history to hold 100 entries when the window
         /// closes, not on some later copy they may never make. Evicts exactly as
-        /// capture does — no tombstones, see ``applyRetention(now:)`` — so a
+        /// capture does — no tombstones, see ``sweepRetention(now:)`` — so a
         /// lower cap here never reaches into a peer's history.
         ///
         /// - Returns: how many entries the new policy evicted.
         @discardableResult
         public func setRetention(_ policy: RetentionPolicy, now: Date = Date()) throws -> Int {
             retention = policy
-            return try applyRetention(now: now)
+            return try sweepRetention(now: now)
         }
 
-        /// Applies the current policy without anything having been captured.
+        /// Evicts entries past the retention limits.
         ///
-        /// Capture is the only other place retention runs, so on an idle
-        /// machine an age limit would never age anything out. The daemon calls
-        /// this at start and on a timer. Same eviction, same absence of
-        /// tombstones.
+        /// Runs after every local copy and on
+        /// ``RetentionPolicy/keepSweeping(isolation:_:)``'s schedule.
+        ///
+        /// **This writes no tombstones, and that is the point.** Eviction is not
+        /// deletion: absence means "evicted here", and a tombstone would make a
+        /// 500-item cap on this machine wipe a peer configured to keep 5000.
+        /// Anything that starts writing tombstones from here is a bug.
         ///
         /// - Returns: how many entries it evicted.
         @discardableResult
         public func sweepRetention(now: Date = Date()) throws -> Int {
-            try applyRetention(now: now)
+            let doomed = retention.idsToEvict(from: try summaries(), now: now)
+            guard !doomed.isEmpty else { return 0 }
+            try database.transaction {
+                for id in doomed {
+                    try database.run("DELETE FROM clip WHERE id = ?", [.value(id)])
+                }
+            }
+            sweepFileCache()
+            return doomed.count
         }
 
         /// What the history holds, for the Settings window's figures.

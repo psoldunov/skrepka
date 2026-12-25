@@ -77,9 +77,8 @@ extension HistoryStoringTests {
         #expect(entry.createdAt == EngineFixtures.at(1))
         #expect(entry.originDeviceID == EngineFixtures.localDevice)
         #expect(entry.isPinned.value == false)
-        // Each engine builds this through its own mapping — `SyncMetaMapping` on
-        // one side, `SQLiteClipMapping` on the other — from its own
-        // representation index. Same fixture, same answer, or one of them drifted.
+        // Each engine keeps its own representation index. Same fixture, same
+        // answer, or one of them drifted.
         #expect(entry.representations == [EngineFixtures.plainTextDescriptor(byteCount: 5)])
     }
 
@@ -258,18 +257,6 @@ extension HistoryStoringTests {
 
         #expect(try await store.summaries().map(\.text) == ["ordinary"])
         #expect(try await store.syncIndex(since: nil).map(\.preview) == ["ordinary"])
-    }
-
-    @Test("An update never moves a row backwards in time", arguments: HistoryStoreEngine.all)
-    func applyRemoteNeverMovesARowBackwards(engine: HistoryStoreEngine) async throws {
-        let store = try await Self.makeStore(engine)
-        let late = EngineFixtures.meta("shared", at: EngineFixtures.at(5_000))
-        try await store.applyRemote([.insert(late)])
-        try await store.applyRemote([
-            .bumpCreatedAt(contentHash: late.contentHash, to: EngineFixtures.at(1))
-        ])
-
-        #expect(try await store.syncIndex(since: nil).first?.createdAt == late.createdAt)
     }
 
     @Test("A live tombstone removes content this store still holds", arguments: HistoryStoreEngine.all)

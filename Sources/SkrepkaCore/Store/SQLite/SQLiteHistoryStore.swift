@@ -137,7 +137,7 @@
         /// about what the top of the history is.
         public func summaries() throws -> [ClipSummary] {
             let rows = try clipRows(.everything, trailing: "ORDER BY created_at DESC, rowid ASC")
-            return ClipProjection(ordered: rows.map(SQLiteClipMapping.summary(from:))).items
+            return ClipProjection(ordered: rows.map(\.summary)).items
         }
 
         /// Loads everything an entry needs to be pasted. Only called when
@@ -157,8 +157,8 @@
                     payload: SQLiteRepresentationMapping.payload(
                         from: try representationRows(clipID: id)
                     ),
-                    fileURLs: SQLiteClipMapping.fileURLs(from: row)
-                ).trustingOnlyFileList(pinnedBy: row.pinnedBy)
+                    fileURLs: row.fileURLs
+                ).trustingOnlyFileList(pinnedBy: row.clip.pinnedBy)
             } catch {
                 SkrepkaLog.store.error("Failed to load payload: \(error.localizedDescription)")
                 return nil
@@ -205,33 +205,6 @@
             } catch {
                 SkrepkaLog.store.error("Failed to clear history: \(error.localizedDescription)")
             }
-        }
-
-        /// Evicts entries past the retention cap.
-        ///
-        /// **This writes no tombstones, and that is the point.** It is one line
-        /// away from ``delete(_:)`` in this file and the difference is invisible to
-        /// anyone who does not already know it matters, so: eviction is not
-        /// deletion. Absence means "evicted here", and a peer re-offering an
-        /// evicted clip is correct — the local cap simply re-evicts it. Writing a
-        /// tombstone here would make a 500-item cap on this machine wipe a peer
-        /// configured to keep 5000, permanently, and the user never asked for that.
-        ///
-        /// Anything that starts writing tombstones from this method is a bug, not
-        /// a fix.
-        ///
-        /// - Returns: how many entries it evicted.
-        @discardableResult
-        func applyRetention(now: Date = Date()) throws -> Int {
-            let doomed = retention.idsToEvict(from: try summaries(), now: now)
-            guard !doomed.isEmpty else { return 0 }
-            try database.transaction {
-                for id in doomed {
-                    try database.run("DELETE FROM clip WHERE id = ?", [.value(id)])
-                }
-            }
-            sweepFileCache()
-            return doomed.count
         }
     }
 

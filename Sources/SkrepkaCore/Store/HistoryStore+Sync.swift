@@ -44,9 +44,9 @@
             for record in records {
                 let representations = servableIndex(of: record, backfilled: &backfilled)
                 metas.append(
-                    SyncMetaMapping.meta(
-                        from: record,
-                        representations: representations,
+                    ClipRecordMapping.clip(from: record).meta(
+                        contentHash: record.contentHash,
+                        representations: RepresentationKeyMap.descriptors(from: representations),
                         localDeviceID: localDeviceID
                     )
                 )
@@ -146,69 +146,35 @@
 
         /// Records a deletion, folding it into one this store already holds.
         public func recordTombstone(_ tombstone: Tombstone) throws {
-            var held = try tombstoneRecords(matching: [tombstone.contentHash])
-            upsertTombstone(tombstone, into: &held)
+            var delta = MergeDelta()
+            try stage([.recordTombstone(tombstone)], into: &delta)
             try context.save()
         }
 
-        /// Writes a tombstone for each deletion this device just performed that a
-        /// peer could act on.
-        ///
-        /// **Concealed rows get none.** No peer was ever offered that content, so
-        /// none of them has anything to delete, and the tombstone would carry the
-        /// row's `contentHash` — unsalted, un-stretched SHA-256 over the kind and
-        /// the text. Every paired peer keeps that for ninety days, so a password
-        /// the user copied and then cleared would leave an offline oracle on
-        /// another machine for anyone who later reads its store. That is the risk
-        /// class `docs/linux-sync-consideration.md` rules out, and the reason this
-        /// takes rows rather than bare hashes: a hash cannot be filtered, because
-        /// nothing about it says whose it is.
+        /// Writes the tombstones ``HistoryRules/tombstone(deleting:createdAt:isConcealed:by:now:)``
+        /// owes for rows this device just deleted.
         ///
         /// The caller takes the deletion values from the rows before removing them
         /// and saves both changes together. Without a local identity there is no
-        /// tombstone to write. Batch lookups keep clearing many rows efficient.
-        ///
-        /// The row version is the timestamp floor so the deletion covers fast peer clocks.
+        /// tombstone to write.
         func recordDeletions(
             of deletions: [(contentHash: String, isConcealed: Bool, createdAt: Date)]
         ) throws {
             guard let localDeviceID else { return }
-            let visible = deletions.filter { !$0.isConcealed }
             let now = Date()
-            for start in stride(from: 0, to: visible.count, by: Self.syncBatchSize) {
-                let chunk = visible[start..<min(start + Self.syncBatchSize, visible.count)]
-                var held = try tombstoneRecords(matching: chunk.map { $0.contentHash })
-                for deletion in chunk {
-                    let deletedAt = max(now, deletion.createdAt)
-                    upsertTombstone(
-                        Tombstone(
-                            contentHash: deletion.contentHash, deletedAt: deletedAt, deviceID: localDeviceID
-                        ),
-                        into: &held
-                    )
-                }
+            let tombstones = deletions.compactMap { deletion in
+                HistoryRules.tombstone(
+                    deleting: deletion.contentHash,
+                    createdAt: deletion.createdAt,
+                    isConcealed: deletion.isConcealed,
+                    by: localDeviceID,
+                    now: now
+                )
             }
-        }
-
-        /// Inserts a tombstone, or folds it into the one already held for that
-        /// content. `Tombstone.merged(with:)` decides, so two peers resolve the same
-        /// deletion identically.
-        ///
-        /// Takes the rows it may fold into rather than fetching them, so a caller
-        /// with a batch pays one query for the batch. Does not save.
-        func upsertTombstone(_ tombstone: Tombstone, into held: inout [String: TombstoneRecord]) {
-            guard let existing = held[tombstone.contentHash] else {
-                let record = TombstoneRecordMapping.makeRecord(from: tombstone)
-                context.insert(record)
-                held[tombstone.contentHash] = record
-                return
+            var delta = MergeDelta()
+            for batch in tombstones.map(MergeAction.recordTombstone).batches(of: Self.syncBatchSize) {
+                try stage(batch, into: &delta)
             }
-            // A row whose device identifier will not parse cannot take part in the
-            // tie-break, so the incoming record replaces it outright.
-            let merged =
-                TombstoneRecordMapping.tombstone(from: existing)?.merged(with: tombstone) ?? tombstone
-            existing.deletedAt = merged.deletedAt
-            existing.deviceIDHex = merged.deviceID.hex
         }
 
         /// Deletes tombstones `MergeEngine` would no longer honour.
@@ -217,7 +183,7 @@
         /// without this the store grows forever and ``tombstones(since:)`` walks
         /// every row it ever wrote.
         ///
-        /// **Runs on the deletion paths, never on capture.** `applyRetention()` is
+        /// **Runs on the deletion paths, never on capture.** `sweepRetention()` is
         /// the precedent for housekeeping-on-write, and it is the one method here
         /// that must write no tombstone at all; putting the pruning of tombstones
         /// beside it would leave two kinds of tombstone housekeeping one line apart
@@ -228,16 +194,16 @@
         ///   reason `MergeInput` carries one — a ninety-day window is untestable
         ///   otherwise.
         func pruneExpiredTombstones(asOf now: Date) throws {
-            // A narrowing hint, not the rule: see `TombstoneExpiry`. Ordinarily it
+            // A narrowing hint, not the rule: see `Tombstone.expiryCutoff(at:)`. Ordinarily it
             // selects nothing, which is what keeps this cheap enough to run on
             // every deletion.
-            let cutoff = TombstoneExpiry.candidateCutoff(now: now)
+            let cutoff = Tombstone.expiryCutoff(at: now)
             let candidates = try context.fetch(
                 FetchDescriptor<TombstoneRecord>(predicate: #Predicate { $0.deletedAt <= cutoff })
             )
             var pruned = 0
             for record in candidates
-            where TombstoneExpiry.isExpired(deletedAt: record.deletedAt, at: now) {
+            where Tombstone.isExpired(deletedAt: record.deletedAt, at: now) {
                 context.delete(record)
                 pruned += 1
             }
@@ -259,6 +225,13 @@
                     "Failed to prune expired tombstones: \(error.localizedDescription)"
                 )
             }
+        }
+
+        /// The tombstone held for this content. One whose device identifier will
+        /// not parse reads as absent, as it does to a merge.
+        func tombstone(for contentHash: String) throws -> Tombstone? {
+            try tombstoneRecords(matching: [contentHash])[contentHash]
+                .flatMap(TombstoneRecordMapping.tombstone(from:))
         }
 
         func tombstoneRecords(matching contentHashes: [String]) throws -> [String: TombstoneRecord] {

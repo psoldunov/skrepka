@@ -8,10 +8,6 @@ import SkrepkaSync
 // file-size limit and automatic paste, read and changed while the daemon runs.
 // Since interface version 4; the last two since 5.
 extension Daemon {
-    /// How often an idle daemon re-applies retention, so an age limit ages
-    /// entries out of a history nobody is copying into.
-    static let retentionSweepInterval: Duration = .seconds(60 * 60)
-
     /// The settings, the history's figures, and the markers that keep a copy
     /// out of history.
     public func settingsDocument() async -> SettingsDocument {
@@ -95,24 +91,11 @@ extension Daemon {
 
     // MARK: - The sweep
 
-    /// Applies retention now and then every ``retentionSweepInterval`` until
-    /// ``performStop()`` cancels it.
-    ///
-    /// Capture is the only other place retention runs, so without this a
-    /// 1-day limit on a machine nobody copies on would keep a week-old entry
-    /// for as long as nobody copied anything.
+    /// Keeps the history within its limits until ``performStop()`` cancels it.
     func startRetentionSweep() {
         retentionSweepTask?.cancel()
         retentionSweepTask = Task { [weak self] in
-            await self?.sweepRetention()
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: Self.retentionSweepInterval)
-                } catch {
-                    return  // Cancelled: the daemon is stopping.
-                }
-                await self?.sweepRetention()
-            }
+            await RetentionPolicy.keepSweeping { await self?.sweepRetention() }
         }
     }
 

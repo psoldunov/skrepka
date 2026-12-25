@@ -34,6 +34,12 @@
             ClipFilter(condition: "content_hash = ?", values: [.value(contentHash)])
         }
 
+        static func contentHashes(_ contentHashes: [String]) -> ClipFilter {
+            let slots = contentHashes.map { _ in "?" }.joined(separator: ", ")
+            return ClipFilter(
+                condition: "content_hash IN (\(slots))", values: contentHashes.map { .value($0) })
+        }
+
         /// What may be offered to a peer: never concealed, and created after
         /// `cursor` when there is one.
         ///

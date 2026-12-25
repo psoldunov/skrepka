@@ -63,8 +63,13 @@
         /// directly, for the reason the actor exists: a sync round fetches up to
         /// `PeerLink.payloadBudgetPerSync` of payloads and would otherwise decode
         /// several pictures at once, beside whatever the user is copying.
-        func preview(fromImageBytesIn payload: ClipPayload) -> ThumbnailMaker.Preview? {
-            maker.makePreview(fromImageBytesIn: payload)
+        ///
+        /// - Parameter representations: a peer's bytes, keyed by local type.
+        func preview(ofArriving representations: [String: Data]) -> ThumbnailMaker.Preview? {
+            maker.makePreview(
+                fromImageBytesIn: ClipPayload(
+                    representations: ForeignFileGuard.withoutFileReferences(
+                        ForeignFileGuard.withBundledPicture(representations))))
         }
 
         /// What the file system says about every file the entry names, for the

@@ -13,8 +13,8 @@ import Testing
 /// - **The schema is defined twice.** A column added on one side and forgotten on
 ///   the other is the failure mode; ``everyStoredColumnSurvivesARoundTrip``
 ///   reads every one of them back.
-/// - **Each conformance owns its own mapping.** `ClipRecordMapping` and
-///   `SyncMetaMapping` belong to SwiftData, `SQLiteClipMapping` to SQLite;
+/// - **Each conformance owns its own mapping.** `ClipRecordMapping` belongs to
+///   SwiftData, `SQLiteClipRow` to SQLite;
 ///   ``theIndexDescribesWhatAPeerNeeds`` in `HistoryStoringSyncTests` compares
 ///   what the two produce against the same fixture.
 /// - **Semantics can drift** — sort order, what a nil column means, transaction

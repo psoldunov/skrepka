@@ -38,7 +38,7 @@
             #expect(await store.retentionPolicy.maximumItems == 2)
         }
 
-        /// The rule `applyRetention` documents at length: a cap is local, and a
+        /// The rule `sweepRetention` documents at length: a cap is local, and a
         /// tombstone would carry it to every peer.
         @Test("eviction from a changed cap writes no tombstones")
         func aLoweredCapWritesNoTombstones() async throws {
@@ -56,19 +56,6 @@
                 RetentionPolicy(maximumItems: 10, maximumAge: nil), now: EngineFixtures.at(10))
             #expect(evicted == 0)
             #expect(try await store.summaries().count == 3)
-        }
-
-        @Test("the sweep ages entries out with nothing captured")
-        func theSweepAgesEntriesOut() async throws {
-            let store = try await Self.store(holding: 3)
-            try await store.setRetention(
-                RetentionPolicy(maximumItems: nil, maximumAge: 100), now: EngineFixtures.at(10))
-            #expect(try await store.summaries().count == 3)
-
-            let evicted = try await store.sweepRetention(now: EngineFixtures.at(101.5))
-            #expect(evicted == 2)
-            #expect(try await store.summaries().map(\.text) == ["entry 2"])
-            #expect(try await store.tombstones(since: nil).isEmpty)
         }
 
         @Test("counts report entries, pinned entries and pictures")

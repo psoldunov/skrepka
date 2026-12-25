@@ -36,8 +36,15 @@ protocol HistoryStoreConforming: Sendable {
     func livePushCreatedAt(for item: ClipItem) async -> Date?
     func syncIndex(since cursor: Date?) async throws -> [SyncClipMeta]
     func applyRemote(_ actions: [MergeAction]) async throws
+    @discardableResult
+    func mergeRemote(
+        items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
+    ) async throws -> (localItems: [SyncClipMeta], actions: [MergeAction])
     func tombstones(since cursor: Date?) async throws -> [Tombstone]
     func recordTombstone(_ tombstone: Tombstone) async throws
+
+    /// `now` is explicit for the reason `asOf` is below.
+    @discardableResult func sweepRetention(now: Date) async throws -> Int
 
     /// Housekeeping `HistoryStoring` never asks for, because a transport has no
     /// business scheduling it — but both engines have to do it and both have to

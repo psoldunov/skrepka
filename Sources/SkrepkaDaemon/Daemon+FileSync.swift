@@ -57,30 +57,6 @@ extension Daemon {
         return await localDeviceHex()
     }
 
-    /// Whether a row with this origin was recorded by another device.
-    ///
-    /// A row with no origin was recorded here before this device had an
-    /// identity. When this device's own identity is unknown, any origin is
-    /// foreign — the safe side: a local file row pastes as its names, where
-    /// the other answer pastes a path that does not exist.
-    static func isForeign(origin: String?, local: String?) -> Bool {
-        guard let origin else { return false }
-        return origin != local
-    }
-
-    /// Whether a listed row must be treated as another device's: its origin
-    /// says so, or it names an origin and may have been learned from a peer
-    /// that claimed this device.
-    ///
-    /// - Parameters:
-    ///   - listing: the stored row.
-    ///   - local: this device's identity as hex, nil when unknown.
-    /// - Returns: true when the row's file references must not be trusted.
-    static func isForeign(_ listing: SQLiteHistoryStore.ClipListing, local: String?) -> Bool {
-        isForeign(origin: listing.originDeviceID, local: local)
-            || (listing.originDeviceID != nil && listing.mayBeLearned)
-    }
-
     /// What a row puts on the clipboard, any files a peer sent with it written
     /// to the cache first. Off this actor: that is up to 32 MB of writes.
     @concurrent

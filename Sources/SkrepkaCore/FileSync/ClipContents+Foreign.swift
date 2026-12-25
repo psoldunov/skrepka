@@ -7,7 +7,7 @@ extension ClipContents {
     /// A peer-learned row that this device later copies again gains a local file
     /// list but keeps the peer's payload, which is never rewritten. A row with a
     /// pin author may be such a row — see
-    /// ``ForeignFileGuard/mayBeLearned(pinnedBy:fileURLStrings:)`` — so only the
+    /// ``SkrepkaSync/ClipState/isForeign(to:)`` — so only the
     /// list, written by local captures alone, is believed.
     ///
     /// - Parameter pinnedBy: the stored author of the row's pin.
