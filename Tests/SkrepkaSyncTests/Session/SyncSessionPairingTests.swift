@@ -84,6 +84,52 @@ struct SyncSessionPairingTests {
         #expect(try await offer.value.code == asked.code)
     }
 
+    @Test("The peer dialling in replaces this device's own offer to it, and the two pair")
+    func incomingReplacesOwnOffer() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await beta.acceptPairing(from: alpha)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        try await beta.session.answer(try await beta.whenAsked().id, accept: true)
+        let abandoned = try await offer.value
+        try await beta.session.unpair(alpha.deviceID)
+
+        try await alpha.acceptPairing(from: beta)
+        let newer = Task { try await beta.session.pair(alpha.deviceID) }
+        let asked = try await alpha.whenAsked()
+        #expect(await alpha.session.state.proposals == [asked])
+        await #expect { try await alpha.session.answer(abandoned.id, accept: true) } throws: {
+            if case SyncSessionError.proposalGone = $0 { true } else { false }
+        }
+        try await alpha.session.answer(asked.id, accept: true)
+        try await beta.session.answer(try await newer.value.id, accept: true)
+        try await alpha.whenSynced(with: beta)
+        #expect(await alpha.session.state.oneSided.isEmpty)
+    }
+
+    /// The unpair is given time to finish first, which only the wrong order
+    /// lets it do.
+    @Test("A device forgotten while its accept is still being saved stays forgotten")
+    func unpairOutlastsAnAccept() async throws {
+        let (alpha, beta) = try await twoDevices()
+        let saving = Checkpoint()
+        await beta.trust.beforeSaving { await saving.pass() }
+        try await beta.acceptPairing(from: alpha)
+        let offer = Task { try await alpha.session.pair(beta.deviceID) }
+        let asked = try await beta.whenAsked()
+        let accept = Task { try await beta.session.answer(asked.id, accept: true) }
+        await saving.reached()
+
+        let forget = Task { try await beta.session.unpair(alpha.deviceID) }
+        try? await Deadline.run(.milliseconds(300), expiry: HarnessTimeout()) { try await forget.value }
+        await saving.open()
+        try await accept.value
+        try await forget.value
+        _ = try await offer.value
+
+        #expect(await beta.session.state.isPaired(with: alpha) == false)
+        #expect(await beta.trust.pairedPeer(alpha.deviceID) == nil)
+    }
+
     /// A second connection from `device`, made by hand beside its session.
     private static func dialAgain(as device: SessionDevice, port: Int) async throws {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)

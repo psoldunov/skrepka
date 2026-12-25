@@ -116,7 +116,9 @@ actor Presence {
 
     private func sight(_ peer: DiscoveredPeer) {
         switch peer.advertisement {
-        case .read(let advertisement): record(advertisement, of: peer)
+        case .read(let advertisement):
+            newestRead[peer.instanceName] = readCount
+            record(advertisement, of: peer)
         case .unread where snapshot.isReady: read(peer)
         case .unread: unread.append(peer)
         case .unreadable(let error): log("Ignoring \(peer.instanceName): \(error)")
@@ -127,7 +129,8 @@ actor Presence {
     ///
     /// Avahi reports one peer once per interface, and any of those may be the
     /// one that resolves, so reads run side by side. An answer is dropped only
-    /// when a later read has answered or the peer has gone since.
+    /// when the peer has gone since, or a later read has answered or arrived
+    /// with the browse.
     private func read(_ peer: DiscoveredPeer) {
         guard let discovery else { return }
         readCount += 1

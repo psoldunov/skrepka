@@ -52,18 +52,31 @@ extension SyncSession {
             gate.admitDeferredCopy(
                 meta.contentHash, ticket: ticket, isConcealed: meta.isConcealed, at: Date())
         else { return }
-        for (deviceID, link) in receivers {
-            let previous = stack?.pushes[deviceID]
-            stack?.pushes[deviceID] = Task {
-                await previous?.value
-                await link.push(meta, payloads: payloads)
-            }
+        guard let id = stack?.id else { return }
+        for deviceID in receivers.keys {
+            stack?.waiting[deviceID] = (meta, payloads)
+            guard stack?.pushing.insert(deviceID).inserted == true else { continue }
+            Task { await push(to: deviceID, stack: id) }
         }
     }
 
-    /// The links live push is on for.
+    /// Sends one peer the newest copy, then whichever is the newest by the time
+    /// that is done, until there is none or the peer no longer takes them.
+    private func push(to deviceID: SyncDeviceID, stack id: SyncStack.ID) async {
+        while let copy = running(id)?.waiting[deviceID], let link = receivers[deviceID] {
+            update(id) { $0.waiting[deviceID] = nil }
+            await link.push(copy.meta, payloads: copy.payloads)
+        }
+        update(id) {
+            $0.waiting[deviceID] = nil
+            $0.pushing.remove(deviceID)
+        }
+    }
+
+    /// The links live push is on for. A device just forgotten has a link until
+    /// the next pass.
     private var receivers: [SyncDeviceID: PeerLink] {
-        (stack?.links ?? [:]).filter { livePush(for: $0.key).isOn }
+        (stack?.links ?? [:]).filter { paired[$0.key] != nil && livePush(for: $0.key).isOn }
     }
 
     // MARK: - Receiving

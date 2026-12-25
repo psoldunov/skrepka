@@ -35,7 +35,41 @@ struct SyncSessionLivePushTests {
         return hash
     }
 
-    private static func meta(_ hash: String, byteCount: Int, from origin: SyncDeviceID) -> SyncClipMeta {
+    /// Offers `letter` as a copy without keeping it, so that a push is the only
+    /// way it can reach a peer.
+    ///
+    /// - Parameter source: the application it names, for a push of any size.
+    /// - Returns: the copy's hash.
+    @discardableResult
+    private static func offer(
+        _ letter: Character,
+        source: String? = nil,
+        on device: SessionDevice
+    ) async -> String {
+        let hash = String(repeating: letter, count: 64)
+        await device.session.copied(hash).offer { origin in
+            (meta(hash, byteCount: 1, source: source, from: origin), [key: Data([1])])
+        }
+        return hash
+    }
+
+    /// Offers a copy to `beta` that stays half sent until the relay wakes.
+    private static func stall(
+        _ alpha: SessionDevice,
+        pushingTo beta: SessionDevice
+    ) async throws -> (relay: SleepyRelay, first: String) {
+        let relay = try await alpha.relayedLink(to: beta, dozingAfter: 1 << 20)
+        let first = await offer("a", source: String(repeating: "a", count: 8 << 20), on: alpha)
+        try await relay.dozed.next()
+        return (relay, first)
+    }
+
+    private static func meta(
+        _ hash: String,
+        byteCount: Int,
+        source: String? = nil,
+        from origin: SyncDeviceID
+    ) -> SyncClipMeta {
         let now = Date()
         return SyncClipMeta(
             contentHash: hash,
@@ -43,6 +77,7 @@ struct SyncSessionLivePushTests {
             preview: "copied",
             createdAt: now,
             isPinned: LWWRegister(value: false, timestamp: now, deviceID: origin),
+            sourceBundleID: source,
             originDeviceID: origin,
             representations: [RepresentationDescriptor(key: key, byteCount: byteCount)]
         )
@@ -56,12 +91,38 @@ struct SyncSessionLivePushTests {
         try await beta.clipboard.received(copies[5])
         let written = await beta.clipboard.written
         #expect(written == copies.filter(written.contains))
-        #expect(await beta.session.state.peer(alpha.deviceID)?.activity.received ?? 0 >= copies.count)
+        #expect(await beta.session.state.peer(alpha.deviceID)?.activity.received ?? 0 >= written.count)
 
         try await Self.copy("f", on: beta)
         let answer = try await Self.copy("0", on: beta)
         try await alpha.clipboard.received(answer)
         #expect(await alpha.clipboard.written == [answer])
+    }
+
+    @Test("A slow peer gets the copy already on its way and then the newest, and none between")
+    func skipsToTheNewest() async throws {
+        let (alpha, beta) = try await Self.pairedDevices()
+        let (relay, _) = try await Self.stall(alpha, pushingTo: beta)
+        for letter in "bcde" { await Self.offer(letter, on: alpha) }
+        let newest = await Self.offer("f", on: alpha)
+        relay.wake()
+        try await beta.clipboard.received(newest)
+        #expect(await beta.session.state.peer(alpha.deviceID)?.activity.received == 2)
+    }
+
+    @Test("A copy still waiting when live push is turned off is not sent")
+    func turningOffDropsWhatWaits() async throws {
+        let (alpha, beta) = try await Self.pairedDevices()
+        let (relay, first) = try await Self.stall(alpha, pushingTo: beta)
+        await Self.offer("b", on: alpha)
+        try await alpha.session.setLivePush(.off, for: beta.deviceID)
+        relay.wake()
+        try await beta.clipboard.received(first)
+
+        let before = await alpha.session.state.peer(beta.deviceID)?.activity.lastSyncedAt
+        await alpha.session.resync()
+        try await alpha.when { $0.peer(beta.deviceID)?.activity.lastSyncedAt != before }
+        #expect(await beta.session.state.peer(alpha.deviceID)?.activity.received == 1)
     }
 
     @Test("A push too large to carry its bytes is fetched and written")

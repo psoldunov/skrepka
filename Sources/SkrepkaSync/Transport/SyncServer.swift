@@ -131,20 +131,20 @@ actor SyncServer {
     /// out belongs to a caller with no reason to know the server went. Both are
     /// live sockets to unverified or half-verified peers on channels this object
     /// opened, and "stopped" that leaves them open is not stopped.
+    ///
+    /// The listener goes first, so that no peer is let in behind the children
+    /// being closed. They are closed together, because each peer that is asleep
+    /// takes until its TLS shutdown times out.
     func stop() async {
         accepted.finish()
+        // Already closed is the state being asked for, here and below.
+        try? await channel.close().get()
         let live = children.withLockedValue { live -> [any Channel] in
             let channels = Array(live.values)
             live.removeAll()
             return channels
         }
-        for child in live {
-            // Already closed is the state being asked for, and a child that
-            // closed itself a moment ago is the ordinary case here.
-            try? await child.close().get()
-        }
-        // The same, for the listening channel.
-        try? await channel.close().get()
+        for closing in live.map({ $0.close() }) { try? await closing.get() }
     }
 
     private static func initialise(

@@ -61,7 +61,7 @@ struct SyncSessionLifecycleTests {
         let (alpha, beta) = try await twoDevices()
         await beta.trust.beforeSaving { [discovery = beta.discovery, session = beta.session] in
             await discovery.grantAccess()
-            _ = await session.resync()
+            Task { await session.resync() }
         }
         try await alpha.pair(with: beta)
         try await alpha.whenSynced(with: beta)
@@ -114,6 +114,49 @@ struct SyncSessionLifecycleTests {
         #expect(await device.session.state.isOn)
         try await device.session.setEnabled(false)
         #expect(await device.session.state.isOn == false)
+    }
+
+    @Test("Off does not return while a listener being replaced is still closing")
+    func offWaitsForARebind() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await alpha.pair(with: beta)
+        let relay = try await alpha.relayedLink(to: beta)
+        try await relay.sleep()
+        let rebind = Task { try await beta.session.unpair(alpha.deviceID) }
+        while await beta.session.state.syncPort != nil { await Task.yield() }
+
+        let off = Task {
+            try await beta.session.setEnabled(false)
+            return relay.isAwake
+        }
+        _ = try? await Deadline.run(.milliseconds(300), expiry: HarnessTimeout()) { try await off.value }
+        #expect(await beta.session.state.isOn == false)
+        relay.wake()
+        #expect(try await off.value)
+        try await rebind.value
+    }
+
+    @Test("A slow resolve does not undo what a record that arrived whole has said since")
+    func ignoresAStaleResolve() async throws {
+        let network = FakeNetwork()
+        let beta = try SessionDevice("beta", on: network)
+        try await beta.session.setEnabled(true)
+        try await beta.when { $0.isPublished }
+        let alpha = try SessionDevice("alpha", on: network, carriesRecords: false)
+        let slow = Checkpoint()
+        await alpha.discovery.slowResolving(at: slow)
+        try await alpha.session.setEnabled(true)
+        await slow.reached()
+
+        await alpha.discovery.carryRecords(true)
+        try await beta.acceptPairing(from: alpha)
+        await slow.open()
+        await alpha.discovery.carryRecords(false)
+        let gamma = try SessionDevice("gamma", on: network)
+        try await gamma.session.setEnabled(true)
+        try await alpha.when { $0.peer(gamma.deviceID)?.sighting != nil }
+        let sighting = await alpha.session.state.peer(beta.deviceID)?.sighting
+        #expect(sighting?.advertisement.isAcceptingPairing == true)
     }
 
     @Test("A roster that cannot be read once keeps sync off, and the next try pairs nobody anew")

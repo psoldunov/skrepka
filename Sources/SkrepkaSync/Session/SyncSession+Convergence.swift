@@ -117,13 +117,19 @@ extension SyncSession {
 
     /// One pass, in a turn of its own. Each step compares against the thing
     /// itself, so it does not matter which event asked, or how many did.
+    ///
+    /// The stack holds the pass, because what the pass is closing or binding is
+    /// in nobody else's hands until it is done.
     private func reconcile() async {
         guard let id = stack?.id else { return announce() }
-        update(id) { $0.listenerFailure = nil }
-        await holdPinnedListener(id)
-        await holdPairingListener(id)
-        await holdAdvertisement(id)
-        await holdLinks(id)
+        let pass = Task {
+            await holdPinnedListener(id)
+            await holdPairingListener(id)
+            await holdAdvertisement(id)
+            await holdLinks(id)
+        }
+        update(id) { ($0.listenerFailure, $0.pass) = (nil, pass) }
+        await pass.value
         announce()
     }
 

@@ -43,6 +43,7 @@ extension ProbePeer {
         pairingPort: UInt16,
         syncPort: UInt16
     ) async throws -> String {
+        guard try await deviceID != localDeviceID() else { throw ProbeError.ownDevice }
         await addresses.place(deviceID, at: host, syncPort: syncPort, pairingPort: pairingPort)
         for await state in await session.states() {
             guard let peer = state.peers.first(where: { $0.id == deviceID }),
@@ -79,11 +80,11 @@ extension ProbePeer {
             """
     }
 
-    /// The operator's answer to a waiting pairing.
+    /// The operator's answer to the pairing on screen.
     func answerPairing(_ accepted: Bool) async throws -> String {
-        guard let waiting = await session.state.proposals.first(where: { $0.direction == .incoming })
+        guard let printed, await session.state.proposals.contains(where: { $0.id == printed })
         else { return "nothing is waiting to be paired" }
-        try await session.answer(waiting.id, accept: accepted)
+        try await session.answer(printed, accept: accepted)
         return accepted ? "paired" : "refused"
     }
 

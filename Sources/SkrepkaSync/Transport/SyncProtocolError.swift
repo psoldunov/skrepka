@@ -6,6 +6,10 @@ enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertible {
     /// The peer went away where an answer was required.
     case connectionClosed
 
+    /// The connection ended without the peer's side of the goodbye, so it may
+    /// have sent something that never arrived.
+    case closeUnanswered
+
     /// An index did not fit within the allowed number of pages.
     case indexOfferTooLarge
 
@@ -30,6 +34,8 @@ enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertible {
         switch self {
         case .connectionClosed:
             "the peer closed the connection before answering"
+        case .closeUnanswered:
+            "the peer stopped answering"
         case .indexOfferTooLarge:
             "the index exceeds the \(SyncLimits.maximumIndexPages) page limit"
         case .indexEntryTooLarge:

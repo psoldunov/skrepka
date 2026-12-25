@@ -131,9 +131,11 @@ public actor SyncSession {
     /// too.
     public func unpair(_ deviceID: SyncDeviceID) async throws {
         try await loadRoster()
-        try await trust.forgetPairedPeer(deviceID)
-        roster?.remove(deviceID)
-        oneSided[deviceID] = nil
+        try await inTurn { session in
+            try await session.trust.forgetPairedPeer(deviceID)
+            session.roster?.remove(deviceID)
+            session.oneSided[deviceID] = nil
+        }.get()
         await converge()
     }
 

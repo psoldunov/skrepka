@@ -7,8 +7,8 @@ import NIOCore
 
 /// The two TCP ports a session listens on, and what happens when one is taken.
 ///
-/// The pairing listener takes the port after the sync one, so one firewall rule
-/// covers both.
+/// The pairing listener takes the port after the sync one unless told otherwise,
+/// so one firewall rule covers both.
 public struct ListenerPorts: Sendable, Hashable {
     /// Whatever the kernel hands out, for a device no firewall rule has to name.
     public static let any = ListenerPorts(sync: 0, mayFallBack: true)
@@ -21,11 +21,12 @@ public struct ListenerPorts: Sendable, Hashable {
     public let mayFallBack: Bool
 
     /// The pairing listener's port. `0` asks for any free one.
-    public var pairing: Int { sync == 0 ? 0 : sync + 1 }
+    public var pairing: Int
 
     public init(sync: Int, mayFallBack: Bool) {
         self.sync = sync
         self.mayFallBack = mayFallBack
+        pairing = sync == 0 ? 0 : sync + 1
     }
 
     /// Binds `port` through `start`, or a free port when that one is taken and

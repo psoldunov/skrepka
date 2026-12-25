@@ -18,7 +18,10 @@ struct PairingDesk {
         enum Side {
             /// The responder of the exchange `exchange` is parked on `reply`.
             case incoming(reply: CheckedContinuation<Bool, Never>, exchange: UUID)
-            case outgoing(dial: Task<PairingProposal, any Error>)
+            /// `dial` ends at its limit, or as soon as it is cancelled. `call`
+            /// is the connection under it, and says how that really ended.
+            case outgoing(
+                dial: Task<PairingProposal, any Error>, call: Task<PairingProposal, any Error>)
         }
 
         let id: SyncProposal.ID
@@ -28,13 +31,6 @@ struct PairingDesk {
         var shown: SyncProposal?
         /// What accepting trusts. Nil until the other device's user has agreed.
         var record: PairedPeer?
-
-        /// Whether the other device may already have recorded this one, which it
-        /// does the moment its own user accepts.
-        var mayBeOneSided: Bool {
-            guard case .outgoing = side else { return false }
-            return shown != nil
-        }
     }
 
     let prompts: SyncPolicy.Prompts
@@ -92,6 +88,15 @@ struct PairingDesk {
             }
             return proposal
         }
+    }
+
+    /// Removes this device's own offer to `peer`, for a proposal from that peer
+    /// to take its place. Never another incoming one: that would swap the code
+    /// under the user.
+    mutating func takeOffer(to peer: SyncDeviceID) -> Entry? {
+        takeAll { entry in
+            if case .outgoing = entry.side { entry.deviceID == peer } else { false }
+        }.first
     }
 
     // MARK: - The window

@@ -144,6 +144,7 @@ public enum ProbeError: Error, CustomStringConvertible {
     case unknownCommand(String)
     case missingArgument(command: String, expected: String)
     case noSuchDevice(String)
+    case ownDevice
 
     public var description: String {
         switch self {
@@ -155,6 +156,8 @@ public enum ProbeError: Error, CustomStringConvertible {
             "'\(command)' needs \(expected)"
         case .noSuchDevice(let prefix):
             "no device starts with \(prefix)"
+        case .ownDevice:
+            "that is this device"
         }
     }
 }

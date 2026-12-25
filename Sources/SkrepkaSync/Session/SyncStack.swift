@@ -22,8 +22,13 @@ struct SyncStack: Identifiable, Sendable {
 
     var links: [SyncDeviceID: PeerLink] = [:]
     var activity: [SyncDeviceID: PeerActivity] = [:]
-    /// The newest push to each peer, for the next one to follow.
-    var pushes: [SyncDeviceID: Task<Void, Never>] = [:]
+    /// The peers a push is running to.
+    var pushing: Set<SyncDeviceID> = []
+    /// The newest copy each of them has yet to be sent.
+    var waiting: [SyncDeviceID: (meta: SyncClipMeta, payloads: [RepresentationKey: Data])] = [:]
+    /// The last pass over all of this, which waits on nothing slower than a
+    /// connection closing.
+    var pass: Task<Void, Never>?
 
     /// Connections being answered.
     var exchanges: [UUID: Task<Void, any Error>] = [:]
@@ -36,10 +41,11 @@ struct SyncStack: Identifiable, Sendable {
     func tearDown() async {
         await withTaskGroup { group in
             for link in links.values { group.addTask { await link.stop() } }
+            group.addTask { await pinned?.server.stop() }
         }
         for exchange in answered { _ = await exchange.result }
-        await pinned?.server.stop()
         await pairing?.server.stop()
         await presence.stop()
+        await pass?.value
     }
 }
