@@ -105,7 +105,7 @@ extension AvahiDiscovery {
     /// `STRING GetNameOwner (in STRING name)`, from the D-Bus specification's
     /// `org.freedesktop.DBus` interface, which answers
     /// `org.freedesktop.DBus.Error.NameHasNoOwner` when nothing owns the name.
-    private func avahiNameOwner() async -> String? {
+    func avahiNameOwner() async -> String? {
         do {
             let reply = try await call(
                 destination: AvahiNames.BusDaemon.name,
@@ -162,8 +162,8 @@ extension AvahiDiscovery {
     /// dormant, what would make it fire, and how the two are kept from each
     /// spending a rebuild for one event once it does.
     func recover() async {
-        let descriptor = published
-        let wasBrowsing = browserPath != nil || !browseTasks.isEmpty
+        let descriptor = announcer == nil ? published : nil
+        let wasBrowsing = browserPath != nil || !browseTasks.isEmpty || !eventSinks.isEmpty
         guard descriptor != nil || wasBrowsing else { return }
         if wasBrowsing, spendBrowseAttempt() {
             restartBrowse()

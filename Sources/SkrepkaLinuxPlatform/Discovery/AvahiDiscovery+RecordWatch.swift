@@ -68,7 +68,7 @@ extension AvahiDiscovery {
             return
         }
         recordWatches[item.name] = PeerRecordWatch(
-            peer: peer, current: watch.current, reported: watch.reported)
+            peer: peer, current: watch.current, reported: watch.reported, records: watch.records)
     }
 
     private func stopFollowing(_ name: String) {
@@ -120,6 +120,7 @@ extension AvahiDiscovery {
 
     // MARK: - Signals
 
+    /// Applies one record-browser signal to its peer and reports advertisement changes.
     func receiveRecordSignal(_ message: DBusMessage) {
         guard let path = message.path else { return }
         guard let instance = recordWatchPaths[path] else {
@@ -132,7 +133,12 @@ extension AvahiDiscovery {
         case AvahiNames.RecordBrowser.itemRemove:
             guard let item = AvahiSignals.recordItem(message.body), let watch = recordWatches[instance]
             else { return }
-            recordWatches[instance] = watch.leaving(item.rdata)
+            let next = watch.leaving(
+                item.rdata, on: item.interfaceIndex, protocol: item.networkProtocol)
+            recordWatches[instance] = next
+            if let advertisement = next.reported, advertisement != watch.reported {
+                emit(.changed(next.changedPeer(advertisement)))
+            }
         case AvahiNames.RecordBrowser.failure:
             logger.notice(
                 "avahi stopped following a peer's record; changes to it will be missed",
@@ -156,11 +162,13 @@ extension AvahiDiscovery {
         }
     }
 
+    /// Decodes a TXT arrival and reports a changed or unreadable advertisement.
     private func recordArrived(_ body: [DBusValue], for instance: String) {
         guard let item = AvahiSignals.recordItem(body), item.recordType == AvahiNames.dnsTypeTXT,
             let watch = recordWatches[instance]
         else { return }
-        let (next, outcome) = watch.arriving(item.rdata)
+        let (next, outcome) = watch.arriving(
+            item.rdata, on: item.interfaceIndex, protocol: item.networkProtocol)
         recordWatches[instance] = next
         switch outcome {
         case .unchanged:
