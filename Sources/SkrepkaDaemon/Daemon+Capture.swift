@@ -54,7 +54,16 @@ extension Daemon {
             sessionReport = running.report
             clipboard = running
             startCaptureLoop(over: running)
-        } catch ClipboardBackend.StartError.unsupportedSession(let report) {
+        } catch let error as ClipboardBackend.StartError {
+            clipboardStartupFailed(error)
+        }
+    }
+
+    /// Records a backend startup failure and schedules recovery when it can help.
+    /// - Parameter error: The unsupported session or backend failure reported at startup.
+    func clipboardStartupFailed(_ error: ClipboardBackend.StartError) {
+        switch error {
+        case .unsupportedSession(let report):
             sessionReport = report
             logger.warning(
                 "nothing to watch in this session",
@@ -65,7 +74,7 @@ extension Daemon {
                 ]
             )
             clipboardUnavailable(report, attempt: 0)
-        } catch ClipboardBackend.StartError.backendFailed(let report, let error) {
+        case .backendFailed(let report, let error):
             sessionReport = report
             logger.error(
                 "the clipboard backend would not start",

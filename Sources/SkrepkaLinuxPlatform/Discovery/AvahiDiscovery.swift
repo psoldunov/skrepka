@@ -30,9 +30,8 @@ import SkrepkaSync
 /// - **Subscription happens before the object exists.** The browser avahi
 ///   creates starts immediately and answers from its cache, so a subscription
 ///   taken after `ServiceBrowserNew` returns can miss the first results. The
-///   library's `subscribeToSignal(interface:member:)` filters on interface and
-///   member and not on path, so this subscribes first and filters by object
-///   path itself — which closes the race rather than narrowing it.
+///   browser streams accept every member on their interface and filter by
+///   object path after creation, preserving bus order across member changes.
 public actor AvahiDiscovery: PeerDiscovery {
     /// How long any single method call to avahi may take before the daemon is
     /// treated as absent.
@@ -66,6 +65,9 @@ public actor AvahiDiscovery: PeerDiscovery {
     var entryGroupTask: Task<Void, Never>?
     var registrationValue: ServiceRegistration?
     var failureSinks: [UUID: AsyncStream<DiscoveryError>.Continuation] = [:]
+
+    /// One ordered stream per browser interface, fed by the connection's unmatched-message handler.
+    var browserSignalSinks: [String: AsyncStream<DBusMessage>.Continuation] = [:]
 
     var browserPath: String?
     var browseTasks: [Task<Void, Never>] = []
