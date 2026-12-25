@@ -21,6 +21,14 @@ words.
 
 ### Fixed
 
+- **Devices keep trying to become visible while sharing is on.** A Linux device
+  also chooses another service name when Avahi already holds its name locally.
+- **A record that disappears just after publishing no longer retries every
+  second.** Retries slow down until the record stays up.
+- **Linux reports when Avahi stops**, and resumes discovery when it returns.
+- **A pairing window closed just after opening no longer stays open on Linux
+  peers** for minutes.
+
 - **Searching on Linux selects the top result.** The picker kept the row that
   was selected before the search, so Return pasted that one.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**

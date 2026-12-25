@@ -47,7 +47,8 @@ struct BrowsedPeersTests {
         _ = browsed.left(cable)
         #expect(browsed.standing(cable.peer) == wireless.peer)
         _ = browsed.left(wireless)
-        #expect(browsed.standing(cable.peer) == cable.peer)
+        let departed: DiscoveredPeer? = browsed.standing(cable.peer)
+        #expect(departed == nil)
     }
 
     @Test("a peer reported twice in one place leaves it once, and IPv4 and IPv6 are two places")

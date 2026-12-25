@@ -28,6 +28,17 @@ struct AvahiPublishingRefusalTests {
         #expect(!AvahiDiscovery.isPublishingRefusal(AvahiError.noReply(method: "EntryGroupNew")))
     }
 
+    /// Local AddService collisions need the same rename as asynchronous collisions.
+    @Test("An immediate name collision is eligible for renaming")
+    func recognisesImmediateCollision() {
+        let error = AvahiError.refused(
+            method: "AddService", name: "org.freedesktop.Avahi.CollisionError", detail: "")
+        #expect(AvahiDiscovery.isNameCollision(error))
+        #expect(
+            !AvahiDiscovery.isNameCollision(
+                AvahiError.refused(method: "AddService", name: Self.notPermitted, detail: "")))
+    }
+
     @Test("the message names the setting that refused, and SteamOS")
     func namesTheSetting() {
         let userServices = AvahiError.refused(method: "EntryGroupNew", name: Self.notPermitted, detail: "")
