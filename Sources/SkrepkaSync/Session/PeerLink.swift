@@ -74,7 +74,7 @@ actor PeerLink {
     /// says to call it immediately before connecting.
     private let resolve: @Sendable () async throws -> ResolvedPeer
     private let report: @Sendable (LinkEvent) async -> Void
-    /// Told about a pushed item once its bytes have been fetched and stored.
+    /// Told about a pushed item once its bytes are in the history.
     private let onPushFetched: LivePushSink
 
     private var task: Task<Void, Never>?
@@ -93,10 +93,10 @@ actor PeerLink {
     }
 
     /// - Parameter onPushFetched: told about an item handed to
-    ///   ``fetchPushed(_:)`` once its bytes have been fetched and stored,
-    ///   within ``pushFetchWindow``. It receives every representation the
-    ///   fetch brought. Whether to put it on the clipboard is the caller's —
-    ///   see ``LivePushGate/claimFetched(_:at:)``.
+    ///   ``fetchPushed(_:)`` once its bytes are in the history, within
+    ///   ``pushFetchWindow``. It receives every representation held, fetched
+    ///   for this push or before. Whether to put it on the clipboard is the
+    ///   caller's — see ``LivePushGate/claimFetched(_:at:)``.
     init(
         peerDeviceID: SyncDeviceID,
         runtime: SyncRuntime,
@@ -176,7 +176,7 @@ actor PeerLink {
     ///
     /// Asks for an exchange — the peer only serves bytes of what it offered on
     /// this connection, so the fetch has to follow a fresh index — and puts the
-    /// item first in its fetch order. Once the bytes are stored they go to
+    /// item first in its fetch order. Once the bytes are held they go to
     /// `onPushFetched`, provided that happens within ``pushFetchWindow``.
     ///
     /// A second call replaces the first: only the newest push is worth putting

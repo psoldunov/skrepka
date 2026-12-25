@@ -41,6 +41,9 @@ enum PublishRetryPolicy: Sendable {
     /// its own — unlike ``PeerLink/retryDelays``, which climbs to a minute
     /// because it is waiting for a whole other machine to come back. Three
     /// attempts inside about twenty seconds, and then a sentence for the user.
+    ///
+    /// ``Presence`` waits the same before browsing again, and goes on at the
+    /// last of them: a responder that is not running may be started later.
     static let delays: [Duration] = [.seconds(1), .seconds(5), .seconds(15)]
 
     /// What should happen after a publish failed, given how many times it has

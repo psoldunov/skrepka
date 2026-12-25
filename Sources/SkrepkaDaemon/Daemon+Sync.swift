@@ -30,7 +30,8 @@ extension Daemon {
     /// Opens discovery through avahi.
     ///
     /// - Throws: ``SkrepkaSync/DiscoveryError`` when avahi is not running. The
-    ///   daemon carries on without finding peers, and `skrepka doctor` says so.
+    ///   daemon carries on without finding peers, `skrepka doctor` says so, and
+    ///   the session calls this again until it succeeds.
     private func openDiscovery() async throws -> any PeerDiscovery {
         discovery = nil
         let opened = AvahiDiscovery(session: systemBus, logger: logger)

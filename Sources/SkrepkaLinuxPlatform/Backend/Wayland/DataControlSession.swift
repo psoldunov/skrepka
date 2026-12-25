@@ -176,7 +176,7 @@ final class DataControlSession: DataControlSessionEvents {
             // write overtook, publishes nothing. The offer bookkeeping above
             // has still been done, so the next selection destroys this offer
             // like any other.
-            if pendingEchoes.takeReport() { publish(snapshot(fromOwnedPayloadOfferedAs: targets)) }
+            if pendingEchoes.takeReport() { publish(ownedSnapshot()) }
             return
         }
 
@@ -221,7 +221,7 @@ final class DataControlSession: DataControlSessionEvents {
     }
 
     func sourceWasAskedToSend(mimeType: String, fileDescriptor: Int32) {
-        guard let bytes = ownedPayload[mimeType] else {
+        guard let bytes = LinuxRepresentationMap.withTextAliases(ownedPayload)[mimeType] else {
             // Asked for something never offered. Closing is the only correct
             // answer: the requestor reads to EOF, and leaving it open hangs it.
             close(fileDescriptor)
@@ -271,10 +271,10 @@ final class DataControlSession: DataControlSessionEvents {
         ownedSource != nil && pendingEchoes.isReport(offering: targets)
     }
 
-    private func snapshot(fromOwnedPayloadOfferedAs targets: [String]) -> PasteboardRead {
+    private func ownedSnapshot() -> PasteboardRead {
         .contents(
             LinuxSnapshotBuilder.snapshot(
-                offeredTargets: targets,
+                offeredTargets: ownedPayload.keys.sorted(),
                 payloads: ownedPayload,
                 concealedHintSecret: false
             )

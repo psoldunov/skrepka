@@ -13,7 +13,8 @@ struct SyncExchange: Sendable {
     /// just pushed without its bytes. See ``PeerLink/fetchPushed(_:)``.
     let priority: String?
     /// Told about every item whose bytes this exchange fetched and stored,
-    /// with the bytes it fetched.
+    /// with those bytes, and about ``priority`` with all of its bytes that are
+    /// held, fetched now or not.
     private let onFetched: LivePushSink
     /// Bytes this exchange may fetch — ``PeerLink/payloadBudgetPerSync``
     /// outside a test.
@@ -126,7 +127,10 @@ struct SyncExchange: Sendable {
                 !available.contains($0.key)
                     && FileSyncLimit.admits($0, under: fileLimit)
             }
-            guard !missing.isEmpty else { continue }
+            guard !missing.isEmpty else {
+                try await handOn(meta)
+                continue
+            }
             // Ended however the fetch ends, and only once the bytes are stored,
             // so a row's bar gives way to the finished row rather than to
             // "not synced yet" for the moment in between.
@@ -155,7 +159,20 @@ struct SyncExchange: Sendable {
             return
         }
         guard try await runtime.store.capture(meta, payloads: fetched) else { return }
-        await onFetched(meta, fetched)
+        try await handOn(meta, fetched: fetched)
+    }
+
+    /// Reports an item and the bytes just fetched for it. The pushed one is
+    /// completed from the history, which may have held some or all of it.
+    private func handOn(_ meta: SyncClipMeta, fetched: [RepresentationKey: Data] = [:]) async throws {
+        var payloads = fetched
+        if meta.contentHash == priority {
+            for key in meta.representations.map(\.key) where payloads[key] == nil {
+                payloads[key] = try await runtime.store.payload(for: meta.contentHash, key: key)
+            }
+        }
+        guard !payloads.isEmpty else { return }
+        await onFetched(meta, payloads)
     }
 
     private func fetchOrder(_ offered: [SyncClipMeta]) -> [SyncClipMeta] {
