@@ -53,6 +53,7 @@ extension AvahiDiscovery {
             }
         }
         freeRecordWatches()
+        browsed = BrowsedPeers()
         for sink in eventSinks.values { sink.finish() }
         eventSinks = [:]
     }
@@ -86,7 +87,7 @@ extension AvahiDiscovery {
         browseTasks.append(task)
     }
 
-    /// Subscribes to all four browser signals, creates the browser, and fans
+    /// Subscribes to the browser's signals, creates the browser, and fans
     /// its signals into the event streams.
     ///
     /// The subscriptions come first and that is the point: avahi's browser
@@ -100,6 +101,8 @@ extension AvahiDiscovery {
             interface: AvahiNames.Interface.serviceBrowser, member: AvahiNames.Browser.itemNew)
         let removals = try await signals(
             interface: AvahiNames.Interface.serviceBrowser, member: AvahiNames.Browser.itemRemove)
+        let enumerations = try await signals(
+            interface: AvahiNames.Interface.serviceBrowser, member: AvahiNames.Browser.allForNow)
         let failures = try await signals(
             interface: AvahiNames.Interface.serviceBrowser, member: AvahiNames.Browser.failure)
         // Before `ServiceBrowserNew`, so no record browser a sighting creates
@@ -115,6 +118,7 @@ extension AvahiDiscovery {
 
         browseTasks.append(consume(items, at: path, isArrival: true))
         browseTasks.append(consume(removals, at: path, isArrival: false))
+        browseTasks.append(consumeEnumerations(enumerations, at: path))
         browseTasks.append(consumeFailures(failures, at: path))
     }
 
@@ -147,20 +151,37 @@ extension AvahiDiscovery {
                 guard message.path == path, let item = AvahiSignals.browseItem(message.body) else {
                     continue
                 }
-                await self?.browsed(item, isArrival: isArrival)
+                await self?.note(item, isArrival: isArrival)
             }
         }
     }
 
-    /// Reports one browse result, and starts or stops following its record.
-    private func browsed(_ item: AvahiSignals.BrowseItem, isArrival: Bool) {
-        if isArrival {
-            emit(.appeared(item.peer))
-            noteSighting(item)
-        } else {
-            emit(.disappeared(item.peer))
-            noteDeparture(item)
+    /// Reports what one browse result means, and brings the watch on the peer's
+    /// record into line.
+    private func note(_ item: AvahiSignals.BrowseItem, isArrival: Bool) {
+        for event in isArrival ? browsed.arrived(item) : browsed.left(item) { emit(event) }
+        followRecord(of: item)
+    }
+
+    /// Takes back the peers a restarted avahi no longer finds.
+    ///
+    /// Read from a stream of its own, so an arrival sent just before it may be
+    /// handled just after. That peer is then reported gone and at once back.
+    private func consumeEnumerations(
+        _ signals: AsyncStream<DBusMessage>,
+        at path: String
+    ) -> Task<Void, Never> {
+        Task { [weak self] in
+            for await message in signals {
+                guard !Task.isCancelled else { return }
+                guard message.path == path else { continue }
+                await self?.takeBackUnconfirmed()
+            }
         }
+    }
+
+    private func takeBackUnconfirmed() {
+        for event in browsed.enumerated() { emit(event) }
     }
 
     private func consumeFailures(

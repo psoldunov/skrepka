@@ -96,13 +96,6 @@ actor TypedAddresses: PeerDiscovery {
 
     // MARK: - Advertising
 
-    /// What Bonjour granted is not this type's to say.
-    nonisolated var registration: ServiceRegistration? { nil }
-
-    func startAdvertising(_ descriptor: ServiceDescriptor) async throws {
-        try await automatic?.startAdvertising(descriptor)
-    }
-
     func updateAdvertisement(_ descriptor: ServiceDescriptor) async throws {
         try await automatic?.updateAdvertisement(descriptor)
     }

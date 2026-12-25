@@ -81,8 +81,9 @@ public enum SkrepkaInterface {
     ///   heartbeat and explicit disable notification.
     /// - 7: ``Member/previewLayer`` — one picture per file of a copied
     ///   selection, for the stack a multi-file row draws.
-    /// - 8: the typed ``PeerDocument/link`` beside its `linkState`, and
-    ///   ``DiagnosticsDocument/findings`` beside its `problems`.
+    /// - 8: the typed ``PeerDocument/link`` beside its `linkState`,
+    ///   ``DiagnosticsDocument/findings`` beside its `problems`, and
+    ///   ``PeersDocument/pairingRequests``.
     public static let version: UInt32 = 8
 
     /// Signals a client may subscribe to.

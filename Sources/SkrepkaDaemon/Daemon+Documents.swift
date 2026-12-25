@@ -134,7 +134,8 @@ extension Daemon {
                 ($0.isPaired ? 0 : 1, $0.name ?? $0.fingerprint)
                     < ($1.isPaired ? 0 : 1, $1.name ?? $1.fingerprint)
             },
-            pairingPort: state.window.map { UInt16($0.port) }
+            pairingPort: state.window.map { UInt16($0.port) },
+            pairingRequests: Self.waitingRequests(in: state).map(Self.document)
         )
     }
 

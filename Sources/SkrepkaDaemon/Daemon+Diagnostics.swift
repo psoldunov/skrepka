@@ -86,21 +86,25 @@ extension Daemon {
                 nativeWaylandCapture: nil
             )
         }
+        let isExtensionLive = isShellExtensionLive(at: now)
+        // The extension hands over every copy, whatever the probe found.
+        let problem = isExtensionLive ? nil : report.problem
         return DiagnosticsDocument.Session(
             backend: report.backend?.rawValue,
-            backendName: report.backend?.displayName ?? "none",
+            backendName: report.backend?.displayName
+                ?? (isExtensionLive ? "GNOME Shell extension" : "none"),
             waylandGlobals: report.waylandGlobals,
             waylandDisplay: report.waylandDisplay,
             x11Display: report.x11Display,
             desktop: report.desktop,
             isXWaylandFallback: report.isXWaylandFallback,
-            problem: report.problem?.reportLine,
+            problem: problem?.reportLine,
             // A session on the deprecated protocol reports a problem and
             // captures perfectly well, which is the whole distinction
             // `LinuxCaptureProblem.isBlocking` exists to draw.
-            isBlocking: report.problem?.isBlocking ?? false,
+            isBlocking: problem?.isBlocking ?? false,
             restarts: sessionRestarts,
-            nativeWaylandCapture: isShellExtensionLive(at: now) ? .shellExtension : nil
+            nativeWaylandCapture: isExtensionLive ? .shellExtension : nil
         )
     }
 

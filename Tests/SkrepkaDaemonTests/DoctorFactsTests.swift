@@ -73,6 +73,12 @@ struct DoctorFactsTests {
         #expect(Self.problems(session: session, isShellExtensionLive: true).isEmpty)
     }
 
+    @Test("a live Shell extension settles a session that offers nothing else to watch")
+    func extensionAlone() {
+        let session = Self.session(problem: .gnomeWithoutShellExtension)
+        #expect(Self.problems(session: session, isShellExtensionLive: true).isEmpty)
+    }
+
     @Test("an absent peer, a pairing left one-sided, and a port that was taken")
     func peers() {
         let deck = SyncFixtures.paired("a Deck", named: "steamdeck")
@@ -80,12 +86,15 @@ struct DoctorFactsTests {
             syncPort: 40123,
             peers: [SyncFixtures.peer(Self.mac, isSighted: false)],
             problems: [.oneSidedPairing(deck.deviceID, name: "steamdeck")])
+        let found = Self.problems(sync: state, port: 7011)
+        let command = "skrepka unpair \(deck.deviceID.fingerprint)"
         #expect(
-            Self.problems(sync: state, port: 7011) == [
-                .oneSidedPairing(name: "steamdeck"),
+            found == [
+                .oneSidedPairing(name: "steamdeck", clearedBy: command),
                 .portTaken(use: "sync", wanted: 7011, bound: 40123),
                 .peersAbsent(["BigMac"]),
             ])
+        #expect(found.first?.detail.contains("`\(command)`") == true)
     }
 
     @Test("a peer that never connects back comes with how to open this machine's firewall")
@@ -107,5 +116,12 @@ struct DoctorFactsTests {
             problems: [.discovery(refused), .publishing(refused, willRetry: true)])
         #expect(Self.problems(sync: state) == [.networkUnseen(reason: String(describing: refused))])
         #expect(Self.problems(sync: SyncFixtures.state(isPublished: false)) == [.notVisible])
+    }
+
+    @Test("a port that could not be opened is the reason nobody finds this device, not a firewall")
+    func listenerFailure() {
+        let state = SyncFixtures.state(
+            syncPort: nil, isPublished: false, problems: [.listener(CancellationError())])
+        #expect(Self.problems(sync: state) == [.listenerFailed(reason: "CancellationError()")])
     }
 }

@@ -9,6 +9,7 @@ extension SyncSession {
     /// Builds a stack and binds its listener, in a turn of its own.
     func bringUp() async throws {
         guard stack == nil else { return }
+        startFailure = nil
         await teardown?.value
         try await loadRoster()
         let runtime = runtime(identity: try await trust.localIdentity())
@@ -20,6 +21,7 @@ extension SyncSession {
         await reconcile()
         guard let held = running(fresh.id) else { throw SyncSessionError.off }
         guard held.pinned != nil else {
+            startFailure = held.listenerFailure
             await takeDown()
             throw held.listenerFailure ?? SyncSessionError.off
         }

@@ -171,12 +171,18 @@ public struct PeersDocument: SkrepkaDocument, Hashable {
     /// port. Nil when the window is closed.
     public let pairingPort: UInt16?
 
+    /// The requests to pair that still wait for this device's user, oldest
+    /// first. One a client has shown and no longer finds here can no longer be
+    /// answered. Nil from a daemon older than interface version 8.
+    public let pairingRequests: [PairingProposalDocument]?
+
     public init(
         localDeviceID: String,
         localFingerprint: String,
         localName: String,
         peers: [PeerDocument],
         pairingPort: UInt16?,
+        pairingRequests: [PairingProposalDocument]? = nil,
         version: UInt32 = SkrepkaInterface.version
     ) {
         self.version = version
@@ -185,5 +191,6 @@ public struct PeersDocument: SkrepkaDocument, Hashable {
         self.localName = localName
         self.peers = peers
         self.pairingPort = pairingPort
+        self.pairingRequests = pairingRequests
     }
 }

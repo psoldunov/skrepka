@@ -33,6 +33,9 @@ public actor SyncSession {
     var stack: SyncStack?
     /// The last stack to go, still giving its ports back.
     var teardown: Task<Void, Never>?
+    /// Why the last attempt to turn sync on is not listening. Gone with the next
+    /// attempt, or once sync is not wanted.
+    var startFailure: (any Error)?
 
     /// Nil until the trust store has been read.
     var roster: Roster?
@@ -122,7 +125,10 @@ public actor SyncSession {
     ///   ``SyncSessionError/off`` when it was turned off again meanwhile.
     public func setEnabled(_ enabled: Bool) async throws {
         isWanted = enabled
-        guard enabled else { return await takeDown() }
+        guard enabled else {
+            startFailure = nil
+            return await takeDown()
+        }
         try await inTurn { try await $0.bringUp() }.get()
     }
 
@@ -253,7 +259,7 @@ extension SyncSession {
         if let failure = stack?.network.publishFailure {
             problems.append(.publishing(failure.error, willRetry: failure.willRetry))
         }
-        if let error = stack?.listenerFailure { problems.append(.listener(error)) }
+        if let error = stack?.listenerFailure ?? startFailure { problems.append(.listener(error)) }
         if let error = rosterFailure { problems.append(.roster(error)) }
         return problems + oneSided.map { .oneSidedPairing($0, name: $1) }
     }

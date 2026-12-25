@@ -175,6 +175,31 @@ struct SyncSessionLifecycleTests {
         try await again.setEnabled(false)
     }
 
+    @Test("A port that could not be opened stays a problem until the next try, or until sync is off")
+    func keepsWhyItIsDown() async throws {
+        let network = FakeNetwork()
+        let holder = try SessionDevice("holder", on: network)
+        try await holder.session.setEnabled(true)
+        let held = try #require(await holder.session.state.syncPort)
+        let late = try SessionDevice("late", on: network) {
+            $0.ports = ListenerPorts(sync: held, mayFallBack: false)
+        }
+
+        await #expect(throws: (any Error).self) { try await late.session.setEnabled(true) }
+        let down = await late.session.state
+        #expect(!down.isOn)
+        #expect(down.isListenerBlamed)
+
+        try await late.session.setEnabled(false)
+        #expect(await late.session.state.problems.isEmpty)
+
+        await #expect(throws: (any Error).self) { try await late.session.setEnabled(true) }
+        try await holder.session.setEnabled(false)
+        try await late.session.setEnabled(true)
+        #expect(await late.session.state.problems.isEmpty)
+        try await late.session.setEnabled(false)
+    }
+
     @Test("A store that stops answering while sync is on costs no pairing")
     func readsOnlyOnce() async throws {
         let (alpha, beta) = try await twoDevices()
@@ -212,5 +237,13 @@ extension SessionDevice {
             clipboard: { _, _ in nil },
             log: { _ in }
         )
+    }
+}
+
+extension SyncState {
+    /// Whether the one thing wrong is a listener that could not bind.
+    fileprivate var isListenerBlamed: Bool {
+        guard problems.count == 1, case .listener = problems[0] else { return false }
+        return true
     }
 }

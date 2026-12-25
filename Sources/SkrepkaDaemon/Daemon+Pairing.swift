@@ -99,6 +99,11 @@ extension Daemon {
         Self.requests(in: await session.states())
     }
 
+    /// The proposals other devices made that still wait for an answer.
+    static func waitingRequests(in state: SyncState) -> [SyncProposal] {
+        state.proposals.filter { $0.direction == .incoming }
+    }
+
     /// Each proposal another device made, once. One this device made is
     /// ``pair(withFingerprint:)``'s answer instead.
     static func requests(in states: AsyncStream<SyncState>) -> AsyncStream<PairingProposalDocument> {
@@ -106,7 +111,7 @@ extension Daemon {
         let task = Task {
             var known: Set<SyncProposal.ID> = []
             for await state in states {
-                let waiting = state.proposals.filter { $0.direction == .incoming }
+                let waiting = waitingRequests(in: state)
                 for proposal in waiting where !known.contains(proposal.id) {
                     sink.yield(document(proposal))
                 }

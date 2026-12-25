@@ -30,19 +30,29 @@ struct DoctorFacts {
 
     private var captureProblems: [DiagnosticsProblem] {
         guard let session else { return [.clipboardNotWatched] }
+        guard !isShellExtensionLive else { return [] }
         if let problem = session.problem?.asDiagnosticsProblem { return [problem] }
-        return session.isXWaylandFallback && !isShellExtensionLive ? [.waylandCopiesUnseen] : []
+        return session.isXWaylandFallback ? [.waylandCopiesUnseen] : []
     }
 
     private func syncProblems(_ state: SyncState) -> [DiagnosticsProblem] {
         // One responder refusing fails browsing and publishing with the same
         // words, so only the first is said.
-        var responder = state.problems.filter { $0.responderError != nil }.prefix(1).map(
-            DiagnosticsProblem.init)
-        if responder.isEmpty, !state.isPublished { responder = [.notVisible] }
-        return responder
-            + state.problems.filter { $0.responderError == nil }.map(DiagnosticsProblem.init)
+        let responder = state.problems.filter { $0.responderError != nil }.prefix(1)
+        let others = state.problems.filter { $0.responderError == nil }
+        let isExplained = state.problems.contains(where: \.keepsThisDeviceUnseen)
+        return responder.map(DiagnosticsProblem.init)
+            + (state.isPublished || isExplained ? [] : [.notVisible]) + others.map(Self.worded)
             + silentPeers(state) + Self.takenPorts(state, wanted: wantedPorts) + absentPeers(state)
+    }
+
+    /// A one-sided pairing with the command that clears it: a terminal has no
+    /// button to dismiss it with.
+    private static func worded(_ problem: SyncProblem) -> DiagnosticsProblem {
+        guard case .oneSidedPairing(let deviceID, let name) = problem else {
+            return DiagnosticsProblem(problem)
+        }
+        return .oneSidedPairing(name: name, clearedBy: "skrepka unpair \(deviceID.fingerprint)")
     }
 
     private func absentPeers(_ state: SyncState) -> [DiagnosticsProblem] {
@@ -84,6 +94,15 @@ extension SyncProblem {
         switch self {
         case .discovery(let error), .publishing(let error, _): error
         case .listener, .roster, .oneSidedPairing: nil
+        }
+    }
+
+    /// Whether it is reason enough for this device not to be published, so that
+    /// no firewall need be suspected.
+    var keepsThisDeviceUnseen: Bool {
+        switch self {
+        case .discovery, .publishing, .listener, .roster: true
+        case .oneSidedPairing: false
         }
     }
 }

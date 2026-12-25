@@ -49,4 +49,22 @@ struct ShellExtensionLivenessTests {
                 at: start + Daemon.shellExtensionTimeout + .nanoseconds(1)
             ).nativeWaylandCapture == nil)
     }
+
+    @Test("a session only the extension can watch is blocked exactly while the extension is away")
+    func extensionAloneUnblocks() async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let start = ContinuousClock.now
+        let report = SessionProbe.decide(
+            waylandGlobals: [], waylandDisplay: "wayland-0", x11Display: nil, desktop: "GNOME")
+
+        let without = await daemon.sessionSection(report: report, at: start)
+        #expect(without.isBlocking)
+        #expect(without.problem != nil)
+
+        _ = await daemon.setShellExtensionActive(true, at: start)
+        let with = await daemon.sessionSection(report: report, at: start)
+        #expect(!with.isBlocking)
+        #expect(with.problem == nil)
+        #expect(with.backendName == "GNOME Shell extension")
+    }
 }
