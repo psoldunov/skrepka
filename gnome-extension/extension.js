@@ -147,12 +147,23 @@ export default class SkrepkaExtension extends Extension {
         );
     }
 
+    /**
+     * Submits what the clipboard holds. A copy with nothing Skrepka can read is
+     * submitted empty, so that no older push from a peer overwrites it. A
+     * clipboard that offers nothing was cleared, which is not a copy.
+     *
+     * @param {number} generation - The owner change this capture answers.
+     * @param {?string} sourceApplication - The app that was in front.
+     */
     async _capture(generation, sourceApplication) {
         const selection = this._selection;
         if (!selection || generation !== this._generation)
             return;
 
         const offered = new Set(selection.get_mimetypes(CLIPBOARD) ?? []);
+        if (offered.size === 0)
+            return;
+
         const cancellable = new Gio.Cancellable();
         this._transfer = cancellable;
 
@@ -175,7 +186,7 @@ export default class SkrepkaExtension extends Extension {
                 cancellable,
                 generation
             );
-            if (generation !== this._generation || Object.keys(representations).length === 0)
+            if (generation !== this._generation)
                 return;
             submit(representations, sourceApplication, false);
         } catch (error) {

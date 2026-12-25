@@ -181,14 +181,10 @@ public actor ClipboardWatcher {
         lastChangeCount = current
 
         let (bundleID, activated) = await sourceProvider()
-        guard isStillCurrent(current) else { return }
-        let previousBundleID = lastFrontmostBundleID
+        let excluded = excludedApp(among: [bundleID, lastFrontmostBundleID], activated: activated)
+        guard isStillCurrent(current) else { return handBack(current, to: last, excluded: excluded) }
         lastFrontmostBundleID = bundleID
 
-        let excluded =
-            [bundleID, previousBundleID].compactMap { $0 }
-            .first(where: rules.excludedBundleIDs.contains)
-            ?? rules.excludedBundleIDs.first(where: activated.contains)
         if let excluded {
             await rejectExcludedInterval(bundleID: excluded, sampledCount: current, previousCount: last)
             return
@@ -197,7 +193,7 @@ public actor ClipboardWatcher {
         guard current != last else { return }
         newestCapture = nil
         let read = await source.read(sourceBundleID: bundleID)
-        guard await canEmitRead(at: current) else { return }
+        guard await canEmitRead(at: current) else { return handBack(current, to: last, excluded: excluded) }
 
         switch read {
         case .contents(let snapshot):
@@ -208,6 +204,22 @@ public actor ClipboardWatcher {
             // install indistinguishable from an idle one.
             emit(.rejectedUnreadable)
         }
+    }
+
+    /// The excluded app a change may have come from: in front at either end of
+    /// the interval, or activated during it.
+    private func excludedApp(among endpoints: [String?], activated: Set<String>) -> String? {
+        endpoints.compactMap { $0 }.first(where: rules.excludedBundleIDs.contains)
+            ?? rules.excludedBundleIDs.first(where: activated.contains)
+    }
+
+    /// Leaves a change for the next check, unless another check or write has
+    /// dealt with it: the write this one gave way to may step aside in turn.
+    ///
+    /// Never for a change an excluded app may have made. The app sample that
+    /// says so is drained, so the next check would capture it.
+    private func handBack(_ changeCount: Int, to previousCount: Int, excluded: String?) {
+        if excluded == nil, lastChangeCount == changeCount { lastChangeCount = previousCount }
     }
 
     /// Checks that a read belongs to the clipboard count whose app activity was sampled.
