@@ -32,6 +32,11 @@ words.
 - **A synced link that arrived without its data pastes on the Mac**, and a row
   with nothing to paste no longer empties the clipboard.
 - **Something you copy while the Mac app is pasting is kept.**
+- **A slow paste on the Mac no longer replaces something you copied after
+  picking it**, and a copy pushed from a paired device no longer replaces one
+  the Mac has not recorded yet.
+- **A copy from an excluded app stays out of the Mac's history** when Skrepka
+  pasted something just before it.
 - **Paste as plain text works on Linux for entries stored with formatted text
   only.**
 - **On GNOME, copying a password is no longer overwritten** by an older copy
@@ -45,6 +50,11 @@ words.
   pairing on the Mac now times out.
 - **Skrepka says when only the other device may have recorded a pairing**, so
   you can pair again or remove it.
+- **On Linux, a device on two networks no longer disappears when one of them
+  goes**, and one that left while Avahi was restarting is no longer listed as
+  nearby.
+- **`skrepka doctor` no longer reports capture as blocked on GNOME** while the
+  Shell extension is working.
 - **A paired device's status and its problems read the same on both
   platforms.**
 
