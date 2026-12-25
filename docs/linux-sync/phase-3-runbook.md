@@ -33,7 +33,7 @@ five times while this was written and was green each time.
 | 1 | **Pairing** — same code both sides, both persist, relaunch reconnects | `probe-runbook.sh cross` | **Pass.** Both ends derive the same code — sixteen hex digits since [OQ-15](open-questions.md#oq-15) widened it; the initiator pins the peer; a relaunch against the same stores keeps the device identity, keeps the pin, and raises no second sheet. |
 | 2 | **Mismatch** — refusing leaves nothing paired on either end | `probe-runbook.sh apple` | **Pass, by the refusal path.** The probe is told to `reject`; the initiator reports "the peer declined the pairing" and neither side records a peer. See the note below on what this does *not* prove. |
 | 3 | **History both ways** | `probe-runbook.sh cross` | **Pass.** Each peer holds the other's clipping after one exchange in each direction. |
-| 4 | **Live push is on**, because the probe advertises `plat=linux` | `probe-runbook.sh cross` (protocol half) | **Partial, and limited by design in this phase.** The push crosses the wire and the receiving peer stores it. **Landing on the Mac's pasteboard is not covered** — the probe has no clipboard, which is the point of it. Separately, **only an item whose bytes came inline is written to the clipboard at all** — see the note below. |
+| 4 | **Live push is on**, because the probe advertises `plat=linux` | `probe-runbook.sh cross` (protocol half) | **Partial.** The push crosses the wire and the receiving peer stores it. **Landing on the Mac's pasteboard is not covered** — the probe has no clipboard, which is the point of it. An item over 256 KB is fetched before it is written; see the note below. |
 | 5 | **No echo loop** | `RecentHashesTests`, `LivePushPolicyTests` | **Partial.** The suppression rule is asserted directly: a hash accepted from a peer is not re-broadcast, the set is bounded by count and by age, and suppression lapses so a deliberate re-copy still syncs. **A real two-machine loop is not exercised**, because reproducing one needs two pasteboards. |
 | 6 | **Pins propagate**, both directions, and an unpin too | `probe-runbook.sh cross` | **Pass.** A pin made on one peer reaches the other, and since 2026-09-18 the unpin that follows it does too: the script reads only the newest `list`, because the earlier "pinned" row is still in the log. |
 | 7 | **Deletes do not resurrect** | `probe-runbook.sh cross` | **Pass.** Deleted on one peer, two forced re-syncs later it is still gone from the other. |
@@ -45,29 +45,18 @@ five times while this was written and was green each time.
 
 ---
 
-## A known limitation of step 4, not a gap in the testing
+## Step 4: pushes too large to carry their bytes
 
-**A live push over 256 KB reaches history and never reaches the clipboard.**
-`LivePushPayload.inline` sends no bytes at all when a push's representations
-total more than `SyncLimits.livePushInlineLimit`, and
-`SyncSession` declines an empty set. Design §11 says to
-"push metadata and let the peer fetch lazily"; this phase implements the first
-half. Most images are over the limit, so for images live push currently means
-"the row appears in the picker" rather than "the clipboard is handed over".
+When a push's representations total more than `SyncLimits.livePushInlineLimit`
+(256 KB), it crosses the wire as metadata alone, which is the case for most
+images. The receiver adds the entry to its history, then fetches the bytes over
+its own link to the sender and writes them to the clipboard. `FetchOnPushTests`
+covers this.
 
-The item is not lost: it is in history immediately, its bytes arrive on the next
-exchange within `PeerLink.resyncInterval`, and it pastes normally from the
-picker. What the user does not get is the ⌘V-and-it-is-there path.
-
-Wiring the fetch is blocked on something structural rather than on effort.
-`LivePushSink` carries no peer identity, so the receiving side cannot name the
-link to fetch over — and if it could, that fetch would be a second concurrent
-requester on a `SyncInitiator` whose `fetchPayload` suspends between its `send`
-and its `expect`. Two interleaved requests on one initiator take each other's
-`payloadChunk` replies. Live push is safe on a turn-taking protocol *only*
-because it expects no answer; a fetch expects one. So this needs a request lock
-on `SyncInitiator` first, which is the same change that would end the argument
-in that type's doc comment for why no message needs a correlation identifier.
+The bytes have to arrive within 60 seconds of the push
+(`PeerLink.pushFetchWindow`), or within that time of the newest one if several
+arrive together. Later than that they still go into the history, but the
+clipboard is left alone. A copy made on the receiver in the meantime also wins.
 
 ## What the automated half does not prove
 

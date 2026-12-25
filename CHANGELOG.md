@@ -37,6 +37,9 @@ words.
   the Mac has not recorded yet.
 - **A copy from an excluded app stays out of the Mac's history** when Skrepka
   pasted something just before it.
+- **On Linux, picking a second entry while the first is still being prepared
+  leaves the second on the clipboard.** The first used to replace it when it was
+  ready.
 - **Paste as plain text works on Linux for entries stored with formatted text
   only.**
 - **On GNOME, copying a password is no longer overwritten** by an older copy
@@ -54,7 +57,8 @@ words.
   goes**, and one that left while Avahi was restarting is no longer listed as
   nearby.
 - **`skrepka doctor` no longer reports capture as blocked on GNOME** while the
-  Shell extension is working.
+  Shell extension is working. It now does say when Skrepka could not start
+  watching the clipboard on Linux.
 - **A paired device's status and its problems read the same on both
   platforms.**
 - **Avahi can start after Skrepka on Linux.** Devices on the network used to
