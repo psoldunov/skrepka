@@ -34,7 +34,7 @@ package protocol CaptureSink: Sendable {
 /// - Text and pictures are stored before ``take(_:from:into:)`` returns.
 /// - Copied files are read outside the caller's loop, one copy at a time with
 ///   one more waiting. A newer file copy takes the waiting one's place, which
-///   is then stored without its files' contents, so a stalled disk holds up
+///   is stored at once without its files' contents, so a stalled disk holds up
 ///   neither other copies nor memory.
 /// - A copy is offered to peers only after it is stored, and only while it is
 ///   still the newest.
@@ -58,8 +58,10 @@ package actor CaptureIntake {
     }
 
     private var newest: ClipItem.ID?
-    /// The last file copy in the queue: the one being read, or the one waiting.
-    private var lastFile: (id: ClipItem.ID, task: Task<Outcome, Never>)?
+    private var isReadingFile = false
+    /// Tells the waiting file copy whether it may read its files. Nil while
+    /// none waits, as when none is being read.
+    private var waitingFile: AsyncStream<Bool>.Continuation?
     private var isStopped = false
 
     package init() {}
@@ -101,24 +103,30 @@ package actor CaptureIntake {
     /// Drops the waiting file copy, and whatever the one being read finds.
     package func stop() {
         isStopped = true
-        lastFile = nil
+        waitingFile?.yield(false)
+        waitingFile = nil
     }
 
     private func queue(_ copy: Copy) -> Task<Outcome, Never> {
-        let previous = lastFile?.task
-        let task = Task {
-            _ = await previous?.value
-            let isDisplaced = previous != nil && lastFile?.id != copy.item.id
-            return isDisplaced ? await record(copy.item, of: copy) : await read(copy)
+        guard isReadingFile else {
+            isReadingFile = true
+            return Task { await read(copy) }
         }
-        lastFile = (copy.item.id, task)
-        return task
+        waitingFile?.yield(false)
+        let (turn, continuation) = AsyncStream<Bool>.makeStream()
+        waitingFile = continuation
+        return Task {
+            let mayRead = await turn.first { _ in true } ?? false
+            return mayRead ? await read(copy) : await record(copy.item, of: copy)
+        }
     }
 
     private func read(_ copy: Copy) async -> Outcome {
         let bundled = await FileBundleReader.attachingBundle(to: copy.item, limit: copy.sink.fileLimit)
         let outcome = await record(bundled, of: copy)
-        if lastFile?.id == copy.item.id { lastFile = nil }
+        isReadingFile = waitingFile != nil
+        waitingFile?.yield(true)
+        waitingFile = nil
         return outcome
     }
 

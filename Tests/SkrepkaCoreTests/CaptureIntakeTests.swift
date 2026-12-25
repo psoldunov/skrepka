@@ -62,7 +62,9 @@ struct CaptureIntakeTests {
         #expect(await sink.events == [.noted, .refused, .stored("slow")])
     }
 
-    @Test("a file copy displaced while it waits is stored without its contents")
+    @Test(
+        "a file copy displaced while it waits is stored at once, without its contents",
+        .timeLimit(.minutes(1)))
     func displacedFileIsStored() async throws {
         let names = ["first", "second", "third"]
         let files = names.map { TemporaryFolders.path($0) }
@@ -74,30 +76,33 @@ struct CaptureIntakeTests {
         await sink.gate.waitForFirstEntry()
         let second = await intake.take(.captured(item(.file, files[1].absoluteString)), into: sink)
         let third = await intake.take(.captured(item(.file, files[2].absoluteString)), into: sink)
+        _ = await second.value
         await sink.gate.open()
-        for copy in [first, second, third] { _ = await copy.value }
+        for copy in [first, third] { _ = await copy.value }
 
-        #expect(await sink.stored.map(\.text) == files.map(\.absoluteString))
+        #expect(await sink.stored.map(\.text) == [files[1], files[0], files[2]].map(\.absoluteString))
         #expect(
             await sink.stored.map { $0.payload.data(forType: FileBundle.storageType) != nil }
-                == [true, false, true])
+                == [false, true, true])
     }
 
-    @Test("one file copy waits behind the one being read, and only the newest is offered")
+    @Test(
+        "one file copy waits behind the one being read, and only the newest is offered",
+        .timeLimit(.minutes(1)))
     func newestFileWaits() async {
         await sink.hold("first")
         let first = await intake.take(.captured(item(.file, "first")), into: sink)
         await sink.gate.waitForFirstEntry()
         let second = await intake.take(.captured(item(.file, "second")), into: sink)
         let third = await intake.take(.captured(item(.file, "third")), into: sink)
+        #expect(await second.value == .recorded(contentHash: item(.file, "second").contentHash))
         await sink.gate.open()
 
         #expect(await first.value == .recorded(contentHash: item(.file, "first").contentHash))
-        #expect(await second.value == .recorded(contentHash: item(.file, "second").contentHash))
         #expect(await third.value == .recorded(contentHash: item(.file, "third").contentHash))
         #expect(
             await sink.events.suffix(4) == [
-                .stored("first"), .stored("second"), .stored("third"), .offered("third"),
+                .stored("second"), .stored("first"), .stored("third"), .offered("third"),
             ])
     }
 
