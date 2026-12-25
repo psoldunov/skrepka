@@ -51,6 +51,12 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
     /// False for a row stored before stacks existed, and false on Linux, where
     /// nothing can render one yet.
     public let hasStackIcons: Bool
+    /// How many lines of ``text`` have something on them, at least 1. For a file
+    /// entry that counts names, so a row never shows it there.
+    ///
+    /// Counted once, when the summary is made: text can be tens of megabytes,
+    /// and a row asks every time it is drawn.
+    public let lineCount: Int
 
     public init(
         id: UUID,
@@ -78,6 +84,28 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         self.fileCount = fileCount
         self.hasThumbnail = hasThumbnail
         self.hasStackIcons = hasStackIcons
+        lineCount = isConcealed ? 1 : max(1, Self.filledLines(in: text))
+    }
+
+    /// Counts the lines that are not empty, ending one wherever
+    /// `Character.isNewline` would. By scalar, because finding the characters of
+    /// a long text takes many times longer.
+    ///
+    /// - Parameter text: The text.
+    /// - Returns: How many there are.
+    private static func filledLines(in text: String) -> Int {
+        var count = 0
+        var isInLine = false
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x0A...0x0D, 0x85, 0x2028, 0x2029:
+                isInLine = false
+            default:
+                if !isInLine { count += 1 }
+                isInLine = true
+            }
+        }
+        return count
     }
 
     /// Single-line preview, masked when the entry came from a password manager.
@@ -93,13 +121,6 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         if let collapsed = PreviewText.collapsed(text, separator: separator) { return collapsed }
         if kind == .image, let imageSize { return imageSize.description }
         return kind.displayName
-    }
-
-    /// Line count of the original text. For a file entry that counts names, so a
-    /// row never shows it there.
-    public var lineCount: Int {
-        guard !isConcealed else { return 1 }
-        return max(1, text.split(whereSeparator: \.isNewline).count)
     }
 
     /// Whether this entry is a picture, for counting and for anything that

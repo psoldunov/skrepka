@@ -145,33 +145,11 @@ public struct PaletteMetrics: Sendable, Equatable {
         row.isTall ? imageRowHeight : standardRowHeight
     }
 
-    /// Where each row starts in the list. ``PickerStyle`` pads the list by 6
-    /// pixels, and a row's height already counts the margin around its body.
+    /// Where `rows` go in the list, which ``PickerStyle`` pads by 6 pixels.
     ///
-    /// GTK knows no position for a row until it has laid it out, a frame after
-    /// it was added.
-    ///
-    /// - Parameter rowHeights: The rows' heights, in order.
-    /// - Returns: Each one's distance from the top of the list.
-    func rowTops(_ rowHeights: [Int32]) -> [Int32] {
-        var next = scale.length(6)
-        return rowHeights.map { height in
-            defer { next += height }
-            return next
-        }
-    }
-
-    /// Which rows show in the list.
-    ///
-    /// - Parameters:
-    ///   - rowHeights: The rows' heights, in order.
-    ///   - offset: How far the list is scrolled.
-    ///   - height: How much of it shows.
-    /// - Returns: The places of the rows at least partly in view.
-    func rowsInView(_ rowHeights: [Int32], offset: Double, height: Double) -> Range<Int> {
-        let tops = rowTops(rowHeights)
-        let first = tops.lastIndex { Double($0) <= offset } ?? 0
-        let end = tops.firstIndex { Double($0) >= offset + height } ?? tops.count
-        return first..<max(first, end)
+    /// - Parameter rows: The rows, in order.
+    /// - Returns: Their layout at these sizes.
+    func layout(of rows: [PickerRow]) -> PickerRowLayout {
+        PickerRowLayout(heights: rows.map(rowHeight(for:)), padding: scale.length(6))
     }
 }

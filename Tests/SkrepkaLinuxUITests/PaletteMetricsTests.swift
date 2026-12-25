@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaCore
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -67,13 +68,32 @@ struct PaletteMetricsTests {
 
     @Test("the rows in view follow the scroll position, whatever mix of heights is above them")
     func rowsInView() {
-        let metrics = PaletteMetrics.standard
-        let heights: [Int32] = [46, 64, 46, 64, 46]
-        #expect(metrics.rowTops(heights) == [6, 52, 116, 162, 226])
-        #expect(metrics.rowsInView(heights, offset: 0, height: 110) == 0..<2)
-        #expect(metrics.rowsInView(heights, offset: 100, height: 100) == 1..<4)
-        #expect(metrics.rowsInView(heights, offset: 200, height: 400) == 3..<5)
-        #expect(metrics.rowsInView([], offset: 0, height: 400).isEmpty)
+        let rows = [false, true, false, true, false].map { PickerRow(kindName: "image", hasPreview: $0) }
+        let layout = PaletteMetrics.standard.layout(of: rows)
+        #expect(layout.heights == [46, 64, 46, 64, 46])
+        #expect(layout.tops == [6, 52, 116, 162, 226])
+        #expect(layout.rowsInView(offset: 0, height: 110) == 0..<2)
+        #expect(layout.rowsInView(offset: 6, height: 46) == 0..<1)
+        #expect(layout.rowsInView(offset: 52, height: 64) == 1..<2)
+        #expect(layout.rowsInView(offset: 100, height: 100) == 1..<4)
+        #expect(layout.rowsInView(offset: 200, height: 400) == 3..<5)
+        #expect(PaletteMetrics.standard.layout(of: []).rowsInView(offset: 0, height: 400).isEmpty)
+    }
+
+    /// Compared with laying out, not with a clock: a scan of every row costs
+    /// about as much as a layout, so a hundred of them could not come in under one.
+    @Test("a hundred scroll events cost less than laying a long list out once")
+    func scrollingIsNotLinear() throws {
+        let heights = [Int32](repeating: 46, count: 100_000)
+        let clock = ContinuousClock()
+        let layingOut = clock.measure { _ = PickerRowLayout(heights: heights, padding: 6) }
+        let layout = PickerRowLayout(heights: heights, padding: 6)
+        let scrolling = (0..<3).map { _ in
+            clock.measure {
+                for step in 0..<100 { _ = layout.rowsInView(offset: Double(step * 40_000), height: 400) }
+            }
+        }
+        #expect(try #require(scrolling.min()) < layingOut)
     }
 
     // MARK: - Placement

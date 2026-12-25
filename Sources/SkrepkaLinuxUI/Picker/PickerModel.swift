@@ -16,6 +16,11 @@ struct PickerModel: Equatable, Sendable {
     private(set) var query = ""
     /// The selection among ``rows``, by content hash.
     var selection: PickerSelection<String>
+    /// Whether the reply to ``query`` is still to come, so ``rows`` answer the
+    /// query before.
+    private var isSearching = false
+    /// The choice pressed while searching, which the reply carries out.
+    private var waitingChoice: PickerCommand?
 
     /// A fresh opening on `page` of the history.
     init(_ page: HistoryDocument = HistoryDocument(clips: [], total: 0)) {
@@ -42,18 +47,31 @@ struct PickerModel: Equatable, Sendable {
         var next = self
         next.query = query
         next.selection = selection.searching()
+        next.isSearching = true
+        next.waitingChoice = nil
         return next
     }
 
     /// Holds a reply to ``query``: its first results, or a refresh of them.
     ///
     /// - Parameter page: The daemon's reply.
-    /// - Returns: The model of it.
-    func showing(_ page: HistoryDocument) -> PickerModel {
+    /// - Returns: The model of it, and the effect of a choice that waited for it.
+    func showing(_ page: HistoryDocument) -> (model: PickerModel, effect: PickerEffect?) {
         var next = self
         next.rows = page.clips
         next.total = page.total
         next.selection = selection.showing(page.clips.map(\.contentHash))
+        next.isSearching = false
+        next.waitingChoice = nil
+        return (next, waitingChoice.flatMap { next.handling($0).effect })
+    }
+
+    /// Drops a choice still waiting for its results.
+    ///
+    /// - Returns: The model without it.
+    func forgettingChoice() -> PickerModel {
+        var next = self
+        next.waitingChoice = nil
         return next
     }
 
@@ -73,29 +91,35 @@ struct PickerModel: Equatable, Sendable {
 
     /// The next model and the one thing to ask the daemon for a decoded press.
     ///
+    /// A choice made during a search waits for ``showing(_:)``, because the rows
+    /// on screen are not the ones the user typed for. Any other key drops it.
+    ///
     /// - Parameter command: The press.
     /// - Returns: The model with the selection moved, and the effect of a key
     ///   that acts. A key that acts on the selection does nothing without one.
     func handling(_ command: PickerCommand) -> (model: PickerModel, effect: PickerEffect?) {
+        var next = forgettingChoice()
         let selected = selection.index.map { rows[$0] }
         switch command {
+        case .choose where isSearching, .chooseRow where isSearching:
+            next.waitingChoice = command
+            return (next, nil)
         case .move(let move):
-            var next = self
             next.selection = selection.moving(move)
             return (next, nil)
         case .dismiss:
-            return (self, .dismiss)
+            return (next, .dismiss)
         case .choose(let style):
-            return (self, selected.map { .choose(hash: $0.contentHash, style: style.copyStyle) })
+            return (next, selected.map { .choose(hash: $0.contentHash, style: style.copyStyle) })
         case .chooseRow(let index):
-            guard rows.indices.contains(index) else { return (self, nil) }
-            return (self, .choose(hash: rows[index].contentHash, style: .rich))
+            let row = rows.indices.contains(index) ? rows[index] : nil
+            return (next, row.map { .choose(hash: $0.contentHash, style: .rich) })
         case .togglePin:
-            return (self, selected.map { .setPinned(hash: $0.contentHash, pinned: !$0.isPinned) })
+            return (next, selected.map { .setPinned(hash: $0.contentHash, pinned: !$0.isPinned) })
         case .deleteSelection:
-            return (self, selected.map { .delete(hash: $0.contentHash) })
+            return (next, selected.map { .delete(hash: $0.contentHash) })
         case .type:
-            return (self, nil)
+            return (next, nil)
         }
     }
 }

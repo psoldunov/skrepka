@@ -57,6 +57,10 @@ public final class PickerController {
             guard let self else { return }
             model.selection = model.selection.pointerMoved(toX: x, y: y)
         }
+        window.panel.onPressed = { [weak self] in
+            guard let self else { return }
+            model = model.forgettingChoice()
+        }
         window.panel.list.onPin = { [weak self] hash in self?.pin(hash) }
         window.panel.list.onCopyPlain = { [weak self] hash in self?.choose(hash, style: .plain) }
         window.panel.list.onDelete = { [weak self] hash in self?.delete(hash) }
@@ -138,6 +142,7 @@ public final class PickerController {
     /// Searches for `text`, back on the first page.
     private func query(_ text: String) {
         model = model.searching(for: text)
+        showSelection()
         paging = PickerPaging()
         window.panel.footer.showError(nil)
         link.search(text)
@@ -154,6 +159,11 @@ public final class PickerController {
             showSelection()
             if next.selection.index == next.rows.count - 1 { reachedEnd() }
         }
+        perform(effect)
+    }
+
+    /// Does what a key press, or a choice that waited for its results, asks.
+    private func perform(_ effect: PickerEffect?) {
         guard let effect else { return }
         switch effect {
         case .choose(let hash, let style): choose(hash, style: style)
@@ -179,12 +189,6 @@ public final class PickerController {
         window.panel.footer.showError(nil)
         link.refreshSettings()
         link.copy(hash: hash, style: style, choice: choice.latest)
-    }
-
-    /// Toggles a row's pin from the context menu, reading its current state.
-    private func pin(_ hash: String) {
-        guard let document = model.rows.first(where: { $0.contentHash == hash }) else { return }
-        link.setPinned(hash: hash, pinned: !document.isPinned)
     }
 
     /// Deletes a row — from the menu or Alt+Backspace. The list updates at once
@@ -247,6 +251,7 @@ extension PickerController {
         case .failed(let message):
             window.panel.footer.showError(message)
         case .unreachable(let headline, let detail):
+            model = model.forgettingChoice()
             window.panel.showEmpty(.unreachable(headline: headline, detail: detail))
         case .history, .results, .preview, .transfers:
             break
@@ -258,17 +263,12 @@ extension PickerController {
     /// that re-configures under a keystroke can drop it. A failure on screen is
     /// always drawn over: a reply is the daemon answering again.
     private func apply(_ page: HistoryDocument) {
-        let next = model.showing(page)
+        let (next, effect) = model.showing(page)
         guard next != model || window.panel.isShowingFailure else { return }
         let hasNewRows = next.rows != model.rows
         model = next
         render(rebuild: hasNewRows)
-    }
-
-    /// The list moved: the pointer rests on another row, and others are in view.
-    private func viewChanged() {
-        model.selection = model.selection.scrolled()
-        requestPreviews()
+        perform(effect)
     }
 
     // MARK: - Rendering

@@ -32,18 +32,54 @@ struct PickerModelTests {
 
     @Test("Return pastes the top hit of a new query, even when the old row still matches")
     func returnPastesTheTopHit() {
-        let results = model.searching(for: "x").showing(page(["c", "a"]))
+        let results = model.searching(for: "x").showing(page(["c", "a"])).model
         #expect(results.handling(.choose(.rich)).effect == .choose(hash: "c", style: .rich))
     }
 
-    @Test("between typing and the reply no key acts on a selection, and a numbered row still can")
+    @Test("between typing and the reply no key acts on the rows of the query before")
     func nothingToActOnWhileSearching() {
         let waiting = model.searching(for: "x")
-        for command in [PickerCommand.choose(.rich), .togglePin, .deleteSelection] {
+        #expect(waiting.selection.index == nil)
+        for command in [
+            PickerCommand.choose(.rich), .chooseRow(index: 1), .togglePin, .deleteSelection,
+        ] {
             #expect(waiting.handling(command).effect == nil)
             #expect(waiting.handling(.move(.down)).model.handling(command).effect == nil)
         }
-        #expect(waiting.handling(.chooseRow(index: 1)).effect == .choose(hash: "b", style: .rich))
+    }
+
+    @Test(
+        "a choice made during a search runs once, on the results it waited for",
+        arguments: [
+            (.choose(.rich), .choose(hash: "c", style: .rich)),
+            (.choose(.plainText), .choose(hash: "c", style: .plain)),
+            (.chooseRow(index: 1), .choose(hash: "a", style: .rich)),
+            (.chooseRow(index: 2), nil),
+        ] as [(PickerCommand, PickerEffect?)])
+    func aChoiceWaits(command: PickerCommand, effect: PickerEffect?) {
+        let answered = model.searching(for: "x").handling(command).model.showing(page(["c", "a"]))
+        #expect(answered.effect == effect)
+        #expect(answered.model.showing(page(["new", "c", "a"])).effect == nil)
+    }
+
+    @Test("a choice whose search finds nothing is not kept for a later capture")
+    func aChoiceOfNothing() {
+        let answered = model.searching(for: "x").handling(.choose(.rich)).model.showing(page([]))
+        #expect(answered.effect == nil)
+        #expect(answered.model.showing(page(["a"])).effect == nil)
+        #expect(answered.model.handling(.choose(.rich)).model.showing(page(["a"])).effect == nil)
+    }
+
+    @Test("any other key, a new query and a click each drop a waiting choice, and a later choice replaces it")
+    func droppingAChoice() {
+        let waiting = model.searching(for: "x").handling(.choose(.rich)).model
+        for command in [PickerCommand.move(.down), .togglePin, .deleteSelection, .dismiss, .type] {
+            #expect(waiting.handling(command).model.showing(page(["c", "a"])).effect == nil)
+        }
+        #expect(waiting.searching(for: "xy").showing(page(["c", "a"])).effect == nil)
+        #expect(waiting.forgettingChoice().showing(page(["c", "a"])).effect == nil)
+        let replaced = waiting.handling(.chooseRow(index: 1)).model
+        #expect(replaced.showing(page(["c", "a"])).effect == .choose(hash: "a", style: .rich))
     }
 
     @Test("reporting the query already held does not start a search")
@@ -53,7 +89,7 @@ struct PickerModelTests {
 
     @Test("a refresh of the same query keeps the selected entry")
     func aRefreshKeepsTheSelection() {
-        let selected = model.handling(.move(.down)).model.showing(page(["new", "a", "b"]))
+        let selected = model.handling(.move(.down)).model.showing(page(["new", "a", "b"])).model
         #expect(selected.handling(.choose(.plainText)).effect == .choose(hash: "b", style: .plain))
     }
 
@@ -93,9 +129,9 @@ struct PickerModelTests {
 
     @Test("a reply that changes nothing leaves the model equal, and one with a new total does not")
     func whatNeedsDrawing() {
-        #expect(model.showing(page(["a", "b", "c"])) == model)
-        #expect(model.showing(page(["a", "b", "c"], total: 300)) != model)
-        #expect(model.showing(page(["a", "b"])) != model)
+        #expect(model.showing(page(["a", "b", "c"])).model == model)
+        #expect(model.showing(page(["a", "b", "c"], total: 300)).model != model)
+        #expect(model.showing(page(["a", "b"])).model != model)
     }
 
     @Test("a visible picker draws only the reply to what the field holds, and a hidden one none")

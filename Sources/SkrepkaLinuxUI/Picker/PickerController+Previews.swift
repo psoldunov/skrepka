@@ -29,6 +29,12 @@ extension PickerController {
         requestPreviews()
     }
 
+    /// The list moved: the pointer rests on another row, and others are in view.
+    func viewChanged() {
+        model.selection = model.selection.scrolled()
+        requestPreviews()
+    }
+
     /// Asks for the pictures of the rows in view and those about to be. A hidden
     /// picker asks for nothing.
     func requestPreviews() {
