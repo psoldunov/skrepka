@@ -39,6 +39,9 @@ extension SyncSession {
             $0.exchanges[exchange] = serving
             if window == nil { $0.activity[peer, default: PeerActivity()].hasDialledIn = true }
         }
+        if window == nil, let link = running(id)?.links[peer] {
+            Task { await link.retryNow() }
+        }
         announce()
         Task { [weak self, log] in
             if case .failure(let error) = await serving.result { log("A peer connection ended: \(error)") }

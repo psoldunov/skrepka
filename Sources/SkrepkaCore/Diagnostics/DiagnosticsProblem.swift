@@ -30,7 +30,7 @@ public enum DiagnosticsProblem: Sendable, Hashable {
     // What can be synced.
     case localNetworkDenied
     case networkUnseen(reason: String)
-    case notPublished(reason: String, willRetry: Bool)
+    case notPublished(reason: String)
     /// Nothing failed, and yet this device's record is not out there.
     case notVisible
     case listenerFailed(reason: String)
@@ -38,6 +38,7 @@ public enum DiagnosticsProblem: Sendable, Hashable {
     /// `clearedBy` is the command that drops the warning, on a surface that has
     /// no button for it.
     case oneSidedPairing(name: String, clearedBy: String? = nil)
+    case pairingRefused(name: String)
     case peersSilent([String], remedy: String)
     case portTaken(use: String, wanted: Int, bound: Int)
     case peersAbsent([String])
@@ -71,7 +72,7 @@ public enum DiagnosticsProblem: Sendable, Hashable {
             true
         case .storageUnreadable, .waylandCopiesUnseen, .accessibilityMissing, .localNetworkDenied,
             .networkUnseen, .notPublished, .notVisible, .listenerFailed, .rosterUnreadable,
-            .oneSidedPairing, .peersSilent, .portTaken, .peersAbsent, .clockNotSet:
+            .oneSidedPairing, .pairingRefused, .peersSilent, .portTaken, .peersAbsent, .clockNotSet:
             false
         }
     }
@@ -84,7 +85,7 @@ public enum DiagnosticsProblem: Sendable, Hashable {
 
     private var reason: String? {
         switch self {
-        case .storageUnreadable(let reason), .networkUnseen(let reason), .notPublished(let reason, _),
+        case .storageUnreadable(let reason), .networkUnseen(let reason), .notPublished(let reason),
             .listenerFailed(let reason), .rosterUnreadable(let reason):
             reason
         default: nil

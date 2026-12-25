@@ -54,9 +54,8 @@ public struct SyncProposal: Sendable, Hashable, Identifiable {
 public enum SyncProblem: Sendable {
     /// Peers cannot be found: no responder, no network, or no permission.
     case discovery(any Error)
-    /// This device is not published. `willRetry` is false once retrying has
-    /// stopped, until the network next comes back.
-    case publishing(any Error, willRetry: Bool)
+    /// This device is not published.
+    case publishing(any Error)
     case listener(any Error)
     /// The paired devices could not be read, so none is served.
     case roster(any Error)
@@ -65,4 +64,5 @@ public enum SyncProblem: Sendable {
     /// so, so it stands until the two pair or ``SyncSession/unpair(_:)`` drops
     /// it.
     case oneSidedPairing(SyncDeviceID, name: String)
+    case pairingRefused(SyncDeviceID, name: String)
 }

@@ -63,6 +63,29 @@ extension HistoryStoringTests {
         #expect(try await store.tombstones(since: nil).isEmpty)
     }
 
+    /// An exchange with no writes leaves retention to its scheduled sweep.
+    /// - Parameter engine: The store implementation to exercise.
+    @Test("Empty merge and apply do not sweep history", arguments: HistoryStoreEngine.all)
+    func emptyPlansLeaveRetentionAlone(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(
+            engine, retention: RetentionPolicy(maximumItems: nil, maximumAge: 100))
+        let now = Date()
+        let offer = EngineFixtures.meta("held", at: now)
+        try await store.mergeRemote(items: [offer], tombstones: [], receivedAt: now)
+        let held = try await store.summaries()
+        let result = try await store.mergeRemote(
+            items: [offer], tombstones: [], receivedAt: now.addingTimeInterval(200))
+        #expect(result.actions.isEmpty)
+        try await store.applyRemote([])
+        #expect(try await store.summaries() == held)
+        let oldStore = try await Self.makeStore(
+            engine, retention: RetentionPolicy(maximumItems: nil, maximumAge: 100))
+        let oldOffer = EngineFixtures.meta("old held", at: EngineFixtures.epoch)
+        try await oldStore.mergeRemote(items: [oldOffer], tombstones: [], receivedAt: EngineFixtures.epoch)
+        try await oldStore.applyRemote([])
+        #expect(try await oldStore.summaries().map(\.text) == ["old held"])
+    }
+
     /// Longer than one SwiftData batch, with a deletion whose tombstone lands
     /// batches before the row it removes.
     @Test("A plan longer than one batch lands whole", arguments: HistoryStoreEngine.all)

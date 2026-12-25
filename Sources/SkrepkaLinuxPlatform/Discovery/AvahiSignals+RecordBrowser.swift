@@ -7,9 +7,11 @@ import SkrepkaSync
 extension AvahiSignals {
     /// One `ItemNew` or `ItemRemove` from a `RecordBrowser`:
     /// `(i interface, i protocol, s name, q clazz, q type, ay rdata, u flags)`,
-    /// kept to the part a watch reads. The browser was opened for one instance
-    /// name, so the name, interface and protocol it answers on say nothing new.
+    /// with interface and protocol retained because identical records on separate
+    /// links expire independently.
     struct RecordItem: Sendable, Hashable {
+        let interfaceIndex: Int32
+        let networkProtocol: Int32
         let recordClass: UInt16
         let recordType: UInt16
         /// Wire-format RDATA. For a TXT record, RFC 6763 §6.1 length-prefixed
@@ -26,17 +28,23 @@ extension AvahiSignals {
         }
     }
 
+    /// Decodes a record-browser signal body, or nil when its shape is invalid.
     static func recordItem(_ body: [DBusValue]) -> RecordItem? {
         guard body.count >= 7,
-            case .int32 = body[0],
-            case .int32 = body[1],
+            case .int32(let interfaceIndex) = body[0],
+            case .int32(let networkProtocol) = body[1],
             case .string = body[2],
             case .uint16(let recordClass) = body[3],
             case .uint16(let recordType) = body[4],
             let rdata = bytes(body[5]),
             case .uint32 = body[6]
         else { return nil }
-        return RecordItem(recordClass: recordClass, recordType: recordType, rdata: rdata)
+        return RecordItem(
+            interfaceIndex: interfaceIndex,
+            networkProtocol: networkProtocol,
+            recordClass: recordClass,
+            recordType: recordType,
+            rdata: rdata)
     }
 
     /// One `ay`.

@@ -13,24 +13,39 @@ import Foundation
 /// line appears the moment it is produced — which matters most for the pairing
 /// prompt, where the question has to be on screen before the answer is typed.
 public enum CLIConsole {
+    /// Prints `message` as one line on standard output.
     public static func say(_ message: String) {
-        FileHandle.standardOutput.write(Data((message + "\n").utf8))
+        write(message + "\n", to: .standardOutput)
     }
 
-    /// A prompt with no trailing newline, so the cursor sits after the question.
+    /// Prints `prompt` without a newline so input follows the question.
     public static func ask(_ prompt: String) {
-        FileHandle.standardOutput.write(Data(prompt.utf8))
+        write(prompt, to: .standardOutput)
     }
 
+    /// Prints `message` as an error on standard error.
     public static func fail(_ message: String) {
-        FileHandle.standardError.write(Data("error: \(message)\n".utf8))
+        write("error: \(message)\n", to: .standardError)
     }
 
-    /// A line of advice under an error — what to do about it, on stderr with
-    /// the error it belongs to so a redirected stdout still carries only the
-    /// command's own output.
+    /// Prints `message` as advice on standard error.
     public static func advise(_ message: String) {
-        FileHandle.standardError.write(Data((message + "\n").utf8))
+        write(message + "\n", to: .standardError)
+    }
+
+    /// Writes `message` to `handle`, ending quietly when a pipe reader closes.
+    private static func write(_ message: String, to handle: FileHandle) {
+        do {
+            try handle.write(contentsOf: Data(message.utf8))
+        } catch {
+            let failure = error as NSError
+            let cause = failure.userInfo[NSUnderlyingErrorKey] as? NSError ?? failure
+            if cause.domain == NSPOSIXErrorDomain && cause.code == Int(EPIPE) {
+                if handle == .standardOutput { exit(0) }
+                return
+            }
+            exit(1)
+        }
     }
 
     /// Reads `yes` or `no` from stdin, asking again on anything else.

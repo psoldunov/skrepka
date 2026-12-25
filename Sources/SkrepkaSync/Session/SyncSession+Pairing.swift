@@ -230,6 +230,9 @@ extension SyncSession {
             log("Cannot record \(peer.deviceID.fingerprint) as paired: \(error)")
             throw SyncSessionError.notRecorded(error)
         }
+        let previous = stack?.links.removeValue(forKey: peer.deviceID)
+        stack?.activity[peer.deviceID] = nil
+        await previous?.stop()
         roster?.add(peer)
         oneSided[peer.deviceID] = nil
         closeWindow()

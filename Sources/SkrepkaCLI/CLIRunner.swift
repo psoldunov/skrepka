@@ -12,6 +12,7 @@ import SkrepkaIPC
 /// against: `0` it happened, `1` the daemon reported it did not, `2` the
 /// command line was wrong.
 public enum CLIRunner {
+    /// Runs `arguments` and returns the CLI exit code.
     public static func run(_ arguments: [String]) async -> Int32 {
         let options: CLIOptions
         do {
@@ -28,6 +29,10 @@ public enum CLIRunner {
 
         if case .help = options.command {
             CLIConsole.say(CLIOptions.usage)
+            return 0
+        }
+        if case .version = options.command {
+            CLIConsole.say("skrepka \(DaemonVersion.current)")
             return 0
         }
         return await connect(options)
@@ -59,10 +64,11 @@ public enum CLIRunner {
         error.isDaemonNotRunning ? "the Skrepka daemon is not running" : error.description
     }
 
+    /// Executes `options` against `proxy` and returns its exit code.
     private static func perform(_ options: CLIOptions, with proxy: DaemonProxy) async throws -> Int32 {
         switch options.command {
-        case .help:
-            CLIConsole.say(CLIOptions.usage)
+        case .help, .version:
+            CLIConsole.say(options.command == .help ? CLIOptions.usage : "skrepka \(DaemonVersion.current)")
             return 0
         case .list(let limit):
             return try await list(limit: limit, isJSON: options.isJSON, proxy: proxy)
@@ -101,6 +107,7 @@ public enum CLIRunner {
         return 0
     }
 
+    /// Applies a history `command` through `proxy` and returns its exit code.
     private static func historyAction(
         _ command: CLIOptions.Command,
         proxy: DaemonProxy
@@ -121,7 +128,7 @@ public enum CLIRunner {
         case .clear(let keepingPinned):
             return CLIOutcome.report(
                 try await proxy.clear(keepingPinned: keepingPinned), whenSilent: "Cleared.")
-        case .list, .pair, .peers, .doctor, .sync, .unpair, .config, .configure, .help:
+        case .list, .pair, .peers, .doctor, .sync, .unpair, .config, .configure, .help, .version:
             return 2
         }
     }

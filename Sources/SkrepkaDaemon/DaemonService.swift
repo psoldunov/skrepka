@@ -19,6 +19,7 @@ public actor DaemonService {
     private let daemon: Daemon
     private let session: BusSession
     private let calls: CallGate<DBusMessage>
+    private let dispatch = CallDispatch<DBusMessage>()
     private let logger: Logger
     private var server: DBusObjectServer?
     private var historyTask: Task<Void, Never>?
@@ -63,27 +64,20 @@ public actor DaemonService {
     public func start() async throws {
         let connection = try await session.connection()
 
-        // `BusReplyConnection` rather than the live connection directly: the
-        // object server sends its method returns through this, and the live
-        // connection's `send(_:)` waits for a reply to each one — a reply a
-        // method return never gets — which parks the read loop after the first
-        // call. See `BusReplyConnection` for the whole of it.
         let server = DBusObjectServer(
             connection: BusReplyConnection(writer: connection),
             logger: logger
         )
-        await server.export(exportedObject())
+        let plan = exportPlan()
+        await server.export(plan.object)
         self.server = server
         startSignalPumps(on: connection)
-        // Every call the connection does not recognise as a reply reaches the
-        // gate, which has been its message handler since before the name was
-        // claimed. Opening it answers what it held while the daemon came up —
-        // the tray app's first calls, at login — and routes everything after
-        // straight here. `DBusObjectServer` answers the members it exports and
-        // returns `UnknownMethod` for the rest, which is what a D-Bus client
-        // expects.
-        await calls.open { [weak server] message in
-            await server?.handle(message: message)
+        await calls.open { [weak server, dispatch, waiting = plan.waiting] message in
+            let server = server
+            let key = waiting.contains(message.member ?? "") ? nil : message.sender
+            await dispatch.receive(message, orderedAs: key) { message in
+                await server?.handle(message: message)
+            }
         }
         logger.notice("exported \(SkrepkaInterface.name) on the session bus")
     }
@@ -95,6 +89,7 @@ public actor DaemonService {
     /// the connection out from under a caller that has not finished with it.
     /// The runner closes it last, after the daemon has stopped.
     public func stop() async {
+        await dispatch.stop()
         historyTask?.cancel()
         historyTask = nil
         pairingTask?.cancel()

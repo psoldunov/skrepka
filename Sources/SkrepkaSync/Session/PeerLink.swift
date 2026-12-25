@@ -79,6 +79,8 @@ actor PeerLink {
 
     private var task: Task<Void, Never>?
     private var isStopped = false
+    var retryRequested = false
+    var failureWasUnreachable = false
     private var connection: SyncConnection?
     private var initiator: SyncInitiator?
     private var consecutiveFailures = 0
@@ -137,8 +139,8 @@ actor PeerLink {
     /// in ordinary use, and no use at all to somebody checking that a deletion
     /// stuck.
     ///
-    /// Does nothing to a link that is not connected: there is nothing to hurry,
-    /// and the reconnect loop is already trying.
+    /// A disconnected link keeps its retry delay. Fresh network evidence calls
+    /// `retryNow()` instead.
     func resync() {
         isResyncRequested = true
     }
@@ -191,8 +193,10 @@ actor PeerLink {
 
     // MARK: - The loop
 
+    /// Connects, exchanges history and retries until stopped.
     private func run() async {
         while !Task.isCancelled {
+            retryRequested = false
             do {
                 try await connectAndSync()
                 consecutiveFailures = 0
@@ -200,15 +204,18 @@ actor PeerLink {
                 return
             } catch {
                 consecutiveFailures += 1
+                failureWasUnreachable = Self.failedToReachPeer(error)
                 await report(.failed(error))
             }
             await closeConnection()
             guard !Task.isCancelled else { return }
-            try? await Task.sleep(for: retryDelay())
+            await waitToRetry(for: retryDelay())
         }
     }
 
-    private func retryDelay() -> Duration {
+    /// The delay for the current number of failed attempts.
+    /// - Returns: A bounded retry delay.
+    func retryDelay() -> Duration {
         let index = min(max(consecutiveFailures - 1, 0), Self.retryDelays.count - 1)
         return Self.retryDelays[index]
     }

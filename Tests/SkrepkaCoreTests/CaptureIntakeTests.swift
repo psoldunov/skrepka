@@ -107,6 +107,40 @@ struct CaptureIntakeTests {
             ])
     }
 
+    @Test(
+        "file reads respect both the copied and current limits",
+        arguments: [[0, 1024], [4, 1024], [1024, 0]])
+    func fileLimitAtCopyIsRespected(_ limits: [Int]) async throws {
+        let file = TemporaryFolders.path("waiting.txt")
+        try Data("contents".utf8).write(to: file)
+        await sink.keepFiles(upTo: limits[0])
+        await sink.hold("first")
+        let first = await intake.take(.captured(item(.file, "first")), into: sink)
+        await sink.gate.waitForFirstEntry()
+        let waiting = await intake.take(.captured(item(.file, file.absoluteString)), into: sink)
+        await sink.keepFiles(upTo: limits[1])
+        await sink.gate.open()
+        _ = await first.value
+        _ = await waiting.value
+        let stored = try #require(await sink.stored.last)
+        #expect(stored.payload.data(forType: FileBundle.storageType) == nil)
+    }
+
+    @Test("an own write is stored without being mistaken for a real copy")
+    func ownWriteDoesNotNoteRealCopy() async throws {
+        let source = FakeClipboardSource(pushes: true)
+        let watcher = ClipboardWatcher(source: source)
+        let stream = await watcher.start()
+        let snapshot = PasteboardSnapshot(
+            representations: [PasteboardType.string: Data("picked".utf8)], declaredTypes: [])
+        await source.put(.ownWrite(snapshot))
+        await watcher.checkForChange()
+        var decisions = stream.makeAsyncIterator()
+        await intake.take(try #require(await decisions.next()), from: watcher, into: sink)
+        #expect(await sink.events == [.own, .stored("picked"), .offered("picked")])
+        await watcher.stop()
+    }
+
     @Test("the queue is free again once it has drained")
     func queueDrains() async {
         for name in ["first", "second"] {
@@ -168,7 +202,7 @@ struct CaptureIntakeTests {
 /// Records what the intake asked for, in order, and can hold one store call open.
 private actor FakeCaptureSink: CaptureSink {
     enum Event: Equatable {
-        case noted, refused
+        case noted, refused, own
         case stored(String)
         case offered(String)
     }
@@ -192,6 +226,11 @@ private actor FakeCaptureSink: CaptureSink {
     }
 
     func noteRefusedCopy() { events.append(.refused) }
+
+    func noteOwnCopy(_: String) -> UUID {
+        events.append(.own)
+        return UUID()
+    }
 
     func record(_ item: ClipItem) async -> ClipItem? {
         if item.text == held { await gate.enter() }

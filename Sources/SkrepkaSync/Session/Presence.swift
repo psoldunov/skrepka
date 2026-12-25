@@ -8,15 +8,6 @@ import Foundation
 /// Local Network permission where publishing and resolving are refused outright;
 /// both wait here for ``DiscoveryEvent/ready``.
 actor Presence {
-    struct Snapshot: Sendable {
-        /// Whether the network has let this device on, once at least.
-        var isReady = false
-        var isPublished = false
-        var sightings: [SyncDeviceID: PeerSighting] = [:]
-        var browseFailure: (any Error)?
-        var publishFailure: (error: any Error, willRetry: Bool)?
-    }
-
     /// The picture after each change, newest only.
     nonisolated let snapshots: AsyncStream<Snapshot>
 
@@ -50,6 +41,7 @@ actor Presence {
     private var isPublishing = false
     /// The record's loss while its update was being confirmed.
     private var lossWhilePublishing: DiscoveryError?
+    private var publishedSince: ContinuousClock.Instant?
     private var failedAttempts = 0
     private var retry: Task<Void, Never>?
 
@@ -136,6 +128,7 @@ actor Presence {
 
     // MARK: - Browsing
 
+    /// Applies a browse event, invalidating sightings and reads when the browse stalls.
     private func note(_ event: DiscoveryEvent) {
         switch event {
         case .appeared(let peer), .changed(let peer):
@@ -151,8 +144,13 @@ actor Presence {
             for peer in unread { read(peer) }
             unread = []
             published = nil
-            publishAfresh()
+            publish()
         case .stalled(let error):
+            unread = []
+            newestRead = [:]
+            lastVoidRead = readCount
+            snapshot.isReady = false
+            snapshot.sightings = [:]
             snapshot.browseFailure = error
             log("Cannot see the network: \(error)")
         case .failed(let error):
@@ -164,6 +162,7 @@ actor Presence {
     /// time in a row.
     private func browsingFailed(_ error: any Error) {
         guard !isStopped else { return }
+        snapshot.isReady = false
         snapshot.browseFailure = error
         if failedBrowses == 0 { log("Cannot look for peers: \(error)") }
     }
@@ -214,19 +213,17 @@ actor Presence {
     func advertise(_ descriptor: ServiceDescriptor) {
         guard descriptor != wanted else { return }
         wanted = descriptor
-        publishAfresh()
-    }
-
-    private func publishAfresh() {
-        failedAttempts = 0
         publish()
     }
 
     /// Brings the published record to ``wanted``, one update at a time. A
     /// record lost while its update was being confirmed is a failed attempt.
+    /// A surviving record remains writable while browsing is stalled.
     private func publish() {
         retry?.cancel()
-        guard snapshot.isReady, !isStopped, !isPublishing, let discovery else { return }
+        guard snapshot.isReady || snapshot.isPublished, !isStopped, !isPublishing, let discovery else {
+            return
+        }
         isPublishing = true
         Task {
             defer { isPublishing = false }
@@ -240,7 +237,7 @@ actor Presence {
                 } catch {
                     return publishingFailed(error)
                 }
-                failedAttempts = 0
+                if !snapshot.isPublished { publishedSince = .now }
                 snapshot.isPublished = true
                 snapshot.publishFailure = nil
             }
@@ -251,17 +248,19 @@ actor Presence {
     /// ``PublishRetryPolicy``.
     private func publishingFailed(_ error: any Error) {
         guard !isStopped else { return }
+        if let publishedSince, publishedSince.duration(to: .now) >= PublishRetryPolicy.stablePublication {
+            failedAttempts = 0
+        }
+        publishedSince = nil
         published = nil
         snapshot.isPublished = false
         log("Cannot publish this device: \(error)")
+        snapshot.publishFailure = error
         switch PublishRetryPolicy.recovery(from: error, afterAttempts: failedAttempts) {
         case .waitForAccess:
-            snapshot.publishFailure = (error, willRetry: true)
-        case .giveUp:
-            snapshot.publishFailure = (error, willRetry: false)
+            break
         case .retry(let delay):
-            snapshot.publishFailure = (error, willRetry: true)
-            failedAttempts += 1
+            failedAttempts = min(failedAttempts + 1, PublishRetryPolicy.delays.count)
             retry = Task {
                 try? await Task.sleep(for: delay)
                 if !Task.isCancelled { publish() }
@@ -277,5 +276,18 @@ actor Presence {
         guard isPublishing else { return publishingFailed(error) }
         published = nil
         lossWhilePublishing = error
+    }
+}
+
+// MARK: - State
+
+extension Presence {
+    struct Snapshot: Sendable {
+        /// Whether the browse is currently ready to discover peers.
+        var isReady = false
+        var isPublished = false
+        var sightings: [SyncDeviceID: PeerSighting] = [:]
+        var browseFailure: (any Error)?
+        var publishFailure: (any Error)?
     }
 }

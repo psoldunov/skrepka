@@ -55,8 +55,18 @@ extension Daemon {
                 sightedCount: sync.peers.count { $0.sighting != nil }
             ),
             storage: storageSection(itemCount: itemCount),
-            findings: facts.problems.map(Self.finding)
+            findings: facts.problems.map(captureFinding)
         )
+    }
+
+    /// Reports an unreachable named display instead of an unsupported compositor.
+    private func captureFinding(_ problem: DiagnosticsProblem) -> DiagnosticsDocument.Finding {
+        let isUnsupported =
+            problem == .clipboardSessionUnsupported || problem == .clipboardNeedsShellExtension
+        if let message = sessionReport?.displayWaitMessage, isUnsupported {
+            return .init(headline: "Waiting for the clipboard display", detail: message, isBlocking: true)
+        }
+        return Self.finding(problem)
     }
 
     /// One line each: a problem quotes names and errors another machine chose.
@@ -68,6 +78,7 @@ extension Daemon {
         )
     }
 
+    /// Builds session diagnostics from `reportOverride` or the current probe at `now`.
     func sessionSection(
         report reportOverride: SessionProbe.Report? = nil,
         at now: ContinuousClock.Instant = .now
@@ -88,7 +99,6 @@ extension Daemon {
             )
         }
         let isExtensionLive = isShellExtensionLive(at: now)
-        // The extension hands over every copy, whatever the probe found.
         let problem = isExtensionLive ? nil : report.problem
         return DiagnosticsDocument.Session(
             backend: report.backend?.rawValue,
@@ -99,10 +109,7 @@ extension Daemon {
             x11Display: report.x11Display,
             desktop: report.desktop,
             isXWaylandFallback: report.isXWaylandFallback,
-            problem: problem?.reportLine,
-            // A session on the deprecated protocol reports a problem and
-            // captures perfectly well, which is the whole distinction
-            // `LinuxCaptureProblem.isBlocking` exists to draw.
+            problem: isExtensionLive ? nil : (report.displayWaitMessage ?? problem?.reportLine),
             isBlocking: problem?.isBlocking ?? false,
             restarts: sessionRestarts,
             nativeWaylandCapture: isExtensionLive ? .shellExtension : nil

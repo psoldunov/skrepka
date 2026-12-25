@@ -49,6 +49,7 @@ public actor ProbeStore: HistoryStoring {
     }
 
     private let url: URL
+
     /// Internal rather than private: Swift scopes `private` to the file, and
     /// the writes are in `ProbeStore+Rules.swift`.
     var contents: Contents
@@ -68,6 +69,8 @@ public actor ProbeStore: HistoryStoring {
     /// A store whose file will not parse is refused rather than silently
     /// replaced: the runbook's whole value is that a surprising result is worth
     /// investigating, and quietly starting over destroys the evidence.
+    /// - Parameters:
+    ///   - url: The probe history file.
     public init(url: URL) throws {
         self.url = url
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -125,7 +128,11 @@ public actor ProbeStore: HistoryStoring {
         return entry.payloads[key.canonical]
     }
 
-    /// Stores visible peer content and fills missing representations, returning whether the offer was accepted.
+    /// Stores visible peer content and fills missing representations.
+    /// - Parameters:
+    ///   - meta: The offered row.
+    ///   - payloads: The payload bytes supplied with the offer.
+    /// - Returns: Whether the offer was accepted.
     @discardableResult
     public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
         let entry = contents.items[meta.contentHash]
@@ -142,7 +149,11 @@ public actor ProbeStore: HistoryStoring {
     }
 
     /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
-    /// Returns the pre-merge index and the actions for payload fetch planning.
+    /// - Parameters:
+    ///   - items: The peer's offered rows.
+    ///   - tombstones: The peer's deletions.
+    ///   - receivedAt: The merge clock.
+    /// - Returns: The pre-merge index and actions for payload fetch planning.
     @discardableResult
     public func mergeRemote(
         items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
@@ -157,10 +168,13 @@ public actor ProbeStore: HistoryStoring {
                 now: receivedAt
             )
         )
-        try applyRemote(plan)
+        perform(plan)
+        try save()
         return (localItems, plan)
     }
 
+    /// Applies a peer history plan.
+    /// - Parameter actions: The proposed writes.
     public func applyRemote(_ actions: [MergeAction]) throws {
         perform(actions)
         try save()
@@ -169,6 +183,10 @@ public actor ProbeStore: HistoryStoring {
     // MARK: - Local edits, for the runbook
 
     /// Records something copied on this peer.
+    /// - Parameters:
+    ///   - meta: The copied row.
+    ///   - payloads: Its locally captured bytes.
+    /// - Returns: Whether a new row was inserted.
     @discardableResult
     public func add(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
         let entry = contents.items[meta.contentHash]

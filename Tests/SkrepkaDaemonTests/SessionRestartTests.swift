@@ -1,15 +1,12 @@
 import Foundation
+import SkrepkaIPC
 import SkrepkaLinuxPlatform
 import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
-/// When a daemon that has never captured stops rebuilding its clipboard
-/// session, and when it keeps going.
-///
-/// A refusal gives up after the delay list; a backend that only ran out of
-/// time does not, because the next attempt may well get its first read in.
+/// Clipboard sessions keep retrying until the daemon stops.
 @Suite("Rebuilding the clipboard session", .temporaryFolders)
 struct SessionRestartTests {
     /// A started daemon with nothing to watch, so no retry is running yet.
@@ -22,35 +19,63 @@ struct SessionRestartTests {
         return daemon
     }
 
-    @Test("a backend that timed out is retried past the delay list, even before any capture")
-    func timeoutKeepsRetrying() async throws {
+    @Test("an answering unsupported compositor does not schedule another probe")
+    func unsupportedDesktopDoesNotRetry() async throws {
         let daemon = try await Self.idleDaemon()
+        let report = SessionProbe.decide(
+            waylandGlobals: ["wl_compositor", "wl_seat"],
+            waylandDisplay: "wayland-0",
+            x11Display: nil,
+            desktop: "GNOME"
+        )
+        await daemon.clipboardUnavailable(report, attempt: 0)
         #expect(await daemon.captureTask == nil)
-        await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count, isTransient: true)
+        await daemon.stop()
+    }
+
+    @Test(
+        "a display that is late starts retries and is named truthfully in doctor",
+        arguments: [["DISPLAY": ":65432"], ["WAYLAND_DISPLAY": "/nonexistent/skdaem-wayland"]])
+    func lateDisplayIsRetried(_ environment: [String: String]) async throws {
+        var options = DaemonOptions()
+        options.syncEnabled = false
+        options.dataDirectory = TemporaryFolders.path("late-display")
+        let daemon = try Daemon(options: options, environment: environment)
+        try await daemon.start()
+        let report = await daemon.sessionSection()
+        #expect(report.x11Display == environment["DISPLAY"])
+        #expect(report.waylandDisplay == environment["WAYLAND_DISPLAY"])
+        #expect(report.problem?.contains("No clipboard display is answering") == true)
         #expect(await daemon.captureTask != nil)
         await daemon.stop()
     }
 
-    @Test("any other failure still gives up after the delay list when nothing was captured")
-    func refusalGivesUp() async throws {
+    /// Routes each distinct backend startup error through the daemon retry decision.
+    /// - Parameter failure: The backend failure reported during startup.
+    @Test(
+        "startup timeout and connection refusal both schedule a fresh clipboard session",
+        arguments: [LinuxSessionStartError.timedOut, .sessionFailed("connection refused")])
+    func startupFailureIsRetried(_ failure: LinuxSessionStartError) async throws {
         let daemon = try await Self.idleDaemon()
-        await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count)
+        let report = SessionProbe.decide(
+            waylandGlobals: ["wl_compositor", "wl_seat", "ext_data_control_manager_v1"],
+            waylandDisplay: "wayland-0",
+            x11Display: nil,
+            desktop: "sway"
+        )
         #expect(await daemon.captureTask == nil)
+        await daemon.clipboardStartupFailed(.backendFailed(report, failure))
+        #expect(await daemon.captureTask != nil)
+        #expect(await daemon.sessionSection().waylandDisplay == "wayland-0")
         await daemon.stop()
     }
 
-    @Test("only a timeout is transient, bare or wrapped as the backend's failure")
-    func classifiesTimeouts() {
-        let report = SessionProbe().run(environment: [:])
-        #expect(Daemon.isTransient(LinuxSessionStartError.timedOut))
-        #expect(
-            Daemon.isTransient(
-                ClipboardBackend.StartError.backendFailed(report, LinuxSessionStartError.timedOut)))
-        #expect(!Daemon.isTransient(ClipboardBackend.StartError.unsupportedSession(report)))
-        #expect(
-            !Daemon.isTransient(LinuxSessionStartError.sessionFailed("This X server has no XFIXES extension"))
-        )
-        #expect(!Daemon.isTransient(LinuxSessionStartError.outOfFileDescriptors))
-        #expect(!Daemon.isTransient(CancellationError()))
+    /// Verifies a late desktop can recover after every configured delay was used.
+    @Test("retries continue past the delay list")
+    func retriesHaveNoAttemptLimit() async throws {
+        let daemon = try await Self.idleDaemon()
+        await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count)
+        #expect(await daemon.captureTask != nil)
+        await daemon.stop()
     }
 }

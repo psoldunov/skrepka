@@ -19,6 +19,9 @@ package protocol CaptureSink: Sendable {
     /// as a recorded copy does.
     func noteRefusedCopy() async
 
+    /// Notes a captured own write without outdating a newer pick.
+    func noteOwnCopy(_ contentHash: String) async -> Ticket
+
     /// Stores a copy, opening the files it names for what its row shows. Asked
     /// for one file copy at a time.
     ///
@@ -57,6 +60,7 @@ package actor CaptureIntake {
 
     private struct Copy {
         let item: ClipItem
+        let fileLimit: Int
         /// Offers the copy as it was stored. Nil when something newer was on the
         /// clipboard already.
         let offer: (@Sendable (ClipItem) async -> Void)?
@@ -76,6 +80,9 @@ package actor CaptureIntake {
     /// Takes one decision.
     ///
     /// - Parameters:
+    ///   - decision: The capture rules' result for the observed clipboard content.
+    ///   - isOwnWrite: Whether a submitted decision came from the current own write.
+    ///   - sink: The destination that stores and offers accepted copies.
     ///   - watcher: the watcher that made the decision, asked whether the copy
     ///     is still on the clipboard. Nil for a copy a client submitted.
     /// - Returns: a task that finishes with the outcome. Only a file copy's is
@@ -84,6 +91,7 @@ package actor CaptureIntake {
     package func take<Sink: CaptureSink>(
         _ decision: CaptureDecision,
         from watcher: ClipboardWatcher? = nil,
+        isOwnWrite: Bool = false,
         into sink: Sink
     ) async -> Task<Outcome, Never> {
         guard let item = decision.item else {
@@ -92,10 +100,17 @@ package actor CaptureIntake {
             return Task { .refused }
         }
         newest = item.id
+        let fileLimit = await sink.fileLimit
         let isNewest = await watcher?.isNewest(item.id) ?? true
-        let ticket = isNewest ? await sink.noteCopy(item.contentHash) : nil
+        let watchedOwnWrite = await watcher?.takeOwnWrite(item.id) ?? false
+        let ticket =
+            isNewest
+            ? ((isOwnWrite || watchedOwnWrite)
+                ? await sink.noteOwnCopy(item.contentHash) : await sink.noteCopy(item.contentHash))
+            : nil
         let copy = Copy(
             item: item,
+            fileLimit: fileLimit,
             offer: ticket.map { ticket in { @Sendable item in await sink.offer(item, ticket: ticket) } },
             watcher: watcher,
             sink: sink
@@ -114,6 +129,7 @@ package actor CaptureIntake {
         waitingFile = nil
     }
 
+    /// Serializes file reads for `copy`, keeping at most one waiting.
     private func queue(_ copy: Copy) -> Task<Outcome, Never> {
         guard isReadingFile else {
             isReadingFile = true
@@ -128,8 +144,10 @@ package actor CaptureIntake {
         }
     }
 
+    /// Reads `copy` under both file limits and releases the next waiting read.
     private func read(_ copy: Copy) async -> Outcome {
-        let bundled = await FileBundleReader.attachingBundle(to: copy.item, limit: copy.sink.fileLimit)
+        let limit = min(copy.fileLimit, await copy.sink.fileLimit)
+        let bundled = await FileBundleReader.attachingBundle(to: copy.item, limit: limit)
         let outcome = await finish(copy) { await $0.record(bundled) }
         isReadingFile = waitingFile != nil
         waitingFile?.yield(true)
@@ -148,5 +166,12 @@ package actor CaptureIntake {
             await offer(stored)
         }
         return .recorded(contentHash: stored.contentHash)
+    }
+}
+
+extension CaptureSink {
+    /// Treats an own write as a copy unless the sink distinguishes picks.
+    package func noteOwnCopy(_ contentHash: String) async -> Ticket {
+        await noteCopy(contentHash)
     }
 }

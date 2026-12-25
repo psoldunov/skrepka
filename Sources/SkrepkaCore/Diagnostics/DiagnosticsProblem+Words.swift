@@ -16,6 +16,7 @@ extension DiagnosticsProblem {
         case .listenerFailed: "Other devices can't connect"
         case .rosterUnreadable: "Paired devices can't be read"
         case .oneSidedPairing(let name, _): "Pairing with \(name) did not finish"
+        case .pairingRefused(let name): "\(name) no longer accepts this device"
         case .peersSilent: "Paired devices can't connect back"
         case .portTaken(_, let wanted, _): "Port \(wanted) is taken"
         case .peersAbsent(let names): names.count == 1 ? "A paired device is away" : "Paired devices are away"
@@ -63,6 +64,8 @@ extension DiagnosticsProblem {
             "Skrepka could not read the devices you have paired with, so none of them can sync."
         case .oneSidedPairing(let name, _):
             "\(name) may list this device as paired, but this device did not save the pairing."
+        case .pairingRefused(let name):
+            "\(name) has repeatedly refused this device’s secure connection. It may have removed the pairing."
         case .peersSilent(let names, _):
             """
             Not connecting back: \(names.joined(separator: ", ")). What is copied there reaches \
@@ -113,9 +116,9 @@ extension DiagnosticsProblem {
             "Allow it in System Settings ▸ Privacy & Security ▸ Local Network."
         case .networkUnseen:
             "Check that this device is on a network. Skrepka tries again by itself."
-        case .notPublished(_, willRetry: true):
+        case .notPublished:
             "Skrepka tries again by itself."
-        case .notPublished, .listenerFailed:
+        case .listenerFailed:
             "Turn sharing off and on again to retry."
         case .notVisible:
             "A firewall here is the usual cause: allow UDP 5353."
@@ -125,6 +128,8 @@ extension DiagnosticsProblem {
             "Pair again, or unpair this device there."
         case .oneSidedPairing(_, let command?):
             "Pair again, or unpair this device there and run `\(command)` here."
+        case .pairingRefused(let name):
+            "Pair the devices again, or remove \(name) from paired devices."
         case .peersSilent(_, let remedy):
             "A firewall here is the usual cause. \(remedy)"
         case .portTaken(_, let wanted, _):

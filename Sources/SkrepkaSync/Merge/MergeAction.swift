@@ -31,6 +31,8 @@ public enum MergeAction: Sendable, Hashable {
     case applyPin(contentHash: String, register: LWWRegister<Bool>)
     /// A live tombstone covers content the local store still holds.
     case deleteLocally(contentHash: String)
+    /// A local retention removal, spared if the row was re-copied or pinned since planning.
+    case evictLocally(contentHash: String, through: Date)
     /// A deletion the local store has not recorded, or has recorded
     /// differently.
     case recordTombstone(Tombstone)

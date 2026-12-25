@@ -1,8 +1,9 @@
 import Foundation
-import SkrepkaProbe
 import SkrepkaSync
 import SkrepkaTestSupport
 import Testing
+
+@testable import SkrepkaProbe
 
 /// The history rules through ``ProbeStore``'s local edits, which
 /// `HistoryStoring` has no words for.

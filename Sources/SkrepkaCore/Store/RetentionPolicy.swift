@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaRules
+import SkrepkaSync
 
 /// How much history to keep. Pinned entries are exempt from both limits.
 public struct RetentionPolicy: Sendable, Hashable, Codable {
@@ -27,22 +28,22 @@ public struct RetentionPolicy: Sendable, Hashable, Codable {
         )
     }
 
-    /// Ids to evict, given entries ordered newest first.
+    /// Ids beyond either limit, counting from the later of copying and changing the pin.
+    /// - Parameters:
+    ///   - entries: Local history summaries, in any order.
+    ///   - now: The retention clock.
+    /// - Returns: The identities to remove without tombstones.
     ///
     /// Pure so eviction is testable without a store.
     public func idsToEvict(from entries: [ClipSummary], now: Date = Date()) -> Set<UUID> {
-        let unpinned = entries.filter { !$0.isPinned }
-        var doomed: Set<UUID> = []
-
-        if let maximumAge {
-            let cutoff = now.addingTimeInterval(-maximumAge)
-            doomed.formUnion(unpinned.filter { $0.createdAt < cutoff }.map(\.id))
-        }
-        if let maximumItems, unpinned.count > maximumItems {
-            let sorted = unpinned.sorted { $0.createdAt > $1.createdAt }
-            doomed.formUnion(sorted.dropFirst(maximumItems).map(\.id))
-        }
-        return doomed
+        HistoryRules.idsToEvict(
+            from: entries.map {
+                RetentionEntry(
+                    id: $0.id, createdAt: $0.createdAt, isPinned: $0.isPinned, pinnedAt: $0.pinnedAt)
+            },
+            maximumItems: maximumItems,
+            maximumAge: maximumAge,
+            now: now)
     }
 
     /// Calls `sweep` now and then every hour, on the caller's actor, until the

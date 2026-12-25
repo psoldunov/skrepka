@@ -49,9 +49,7 @@
         /// Records an item learned from a peer, with whatever payload bytes came
         /// with it.
         ///
-        /// Writes no tombstone and applies no retention — the same division
-        /// `applyRemote(_:)` keeps. Eviction is a local policy decision and does
-        /// not belong on the path that learns something.
+        /// Only a new row runs retention; filling existing bytes does not rescan history.
         ///
         /// **Draws the row's picture out of the arriving bytes**, because nothing
         /// else will: no thumbnail crosses the wire, and the local detail pass
@@ -71,6 +69,9 @@
         ///
         /// - Returns: true if the offer was accepted, including when its bytes
         ///   were already held.
+        /// - Parameters:
+        ///   - meta: The offered row.
+        ///   - payloads: The representations delivered with it.
         @discardableResult
         public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws -> Bool {
             SkrepkaLog.noteConcealedOffers(in: [.insert(meta)])
@@ -104,6 +105,7 @@
                 context.rollback()
                 throw error
             }
+            if existing == nil { sweepRetention() }
             return true
         }
 

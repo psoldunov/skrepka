@@ -25,6 +25,12 @@ struct SessionProbeTests {
         )
     }
 
+    @Test("a named X display remains named when it is not answering")
+    func unreachableDisplayKeepsItsName() {
+        let report = SessionProbe().run(environment: ["DISPLAY": ":65432"])
+        #expect(report.x11Display == ":65432")
+    }
+
     @Test("ext-data-control is chosen when advertised")
     func choosesExt() {
         let report = decide(globals: ["wl_seat", SessionProbe.extGlobal])

@@ -25,7 +25,7 @@ struct MergeReplica: Equatable {
                 items[contentHash] = items[contentHash].map { Self.copy($0, createdAt: createdAt) }
             case .applyPin(let contentHash, let register):
                 items[contentHash] = items[contentHash].map { Self.copy($0, isPinned: register) }
-            case .deleteLocally(let contentHash):
+            case .deleteLocally(let contentHash), .evictLocally(let contentHash, _):
                 items[contentHash] = nil
             case .recordTombstone(let tombstone):
                 tombstones[tombstone.contentHash] = tombstone

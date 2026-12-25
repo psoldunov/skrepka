@@ -17,16 +17,18 @@ struct SyncNotice: Hashable {
 }
 
 extension SyncNotice {
+    /// Describes a session problem with its available UI remedy.
+    /// - Parameter problem: The session problem.
     init(_ problem: SyncProblem) {
         let standing = DiagnosticsProblem(problem)
         message = "\(standing.summary) \(standing.remedy)"
         remedy =
             switch problem {
             case .discovery(DiscoveryError.localNetworkDenied),
-                .publishing(DiscoveryError.localNetworkDenied, willRetry: _):
+                .publishing(DiscoveryError.localNetworkDenied):
                 .allowLocalNetwork
             case .oneSidedPairing(let deviceID, _): .dismiss(deviceID)
-            case .discovery, .publishing, .listener, .roster: nil
+            case .discovery, .publishing, .listener, .roster, .pairingRefused: nil
             }
     }
 }

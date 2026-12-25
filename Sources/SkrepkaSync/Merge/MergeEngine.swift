@@ -27,10 +27,10 @@ import Foundation
 ///    same verdict from the same pair of timestamps.
 /// 3. **Retention is not deletion.** The engine never emits
 ///    ``MergeAction/recordTombstone(_:)`` for an item merely absent locally.
-///    Absence means "evicted here", and re-learning an evicted clip from a peer
-///    is correct — the local cap simply re-evicts it. A 500-item cap on one
-///    machine must not wipe a peer keeping 5000, and conflating the two verbs
-///    is how a sync feature quietly destroys history.
+///    Stores constrain the plan with `HistoryRules.retaining` before applying
+///    it or fetching bytes. Unpinned rows past local limits are skipped;
+///    newer rows displace older ones locally, and pinned rows always cross.
+///    Raising a limit allows older rows to arrive at the next exchange.
 public enum MergeEngine {
     /// The plan, in a deterministic order.
     ///
@@ -117,17 +117,12 @@ public enum MergeEngine {
 
         for hash in Set(local.keys).union(remote.keys).sorted() {
             let held = local[hash]
-            // Rule 2, in either arrival order: a live tombstone beats content
-            // it predates, and loses to content created after it.
             guard !suppresses(tombstones[hash], held: held, offered: remote[hash]) else {
                 if held != nil { deletions.append(.deleteLocally(contentHash: hash)) }
                 continue
             }
             guard let offered = remote[hash] else { continue }
             guard let held else {
-                // Rule 3: absent locally means evicted here, not deleted
-                // anywhere. Re-learning it is correct, and no tombstone is
-                // written.
                 inserts.append(.insert(offered))
                 continue
             }

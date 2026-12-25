@@ -181,10 +181,9 @@ struct SyncSessionLivePushTests {
         try await Self.copy("a", byteCount: byteCount, on: alpha)
         await preparing.reached()
         try await beta.session.unpair(alpha.deviceID)
-        await preparing.open()
-
         try await alpha.session.unpair(beta.deviceID)
         try await alpha.pair(with: beta)
+        await preparing.open()
         try await alpha.whenSynced(with: beta)
         let later = try await Self.copy("b", on: alpha)
         try await beta.clipboard.received(later)

@@ -65,7 +65,7 @@ extension XClipboardSession {
     func publishOwnSelection() {
         guard pendingEchoes.takeReport() else { return }
         publish(
-            .contents(
+            .ownWrite(
                 LinuxSnapshotBuilder.snapshot(
                     offeredTargets: Array(ownedPayload.keys),
                     payloads: ownedPayload,

@@ -46,6 +46,7 @@ public actor ClipboardWatcher {
     private var rules: CaptureRules
     /// How many of Skrepka's own writes are being made right now.
     private var ownWrites = 0
+    private var ownCopies: Set<ClipItem.ID> = []
 
     /// Creates a watcher for the supplied clipboard, privacy rules, and app observations.
     ///
@@ -125,6 +126,7 @@ public actor ClipboardWatcher {
         continuation = nil
         lastChangeCount = nil
         newestCapture = nil
+        ownCopies = []
     }
 
     /// Makes one of Skrepka's own writes to the clipboard, and never captures it.
@@ -162,6 +164,11 @@ public actor ClipboardWatcher {
         return await source.changeCount() == newestCapture.changeCount
     }
 
+    /// Consumes the origin of a captured copy with `id` for its intake.
+    package func takeOwnWrite(_ id: ClipItem.ID) -> Bool {
+        ownCopies.remove(id) != nil
+    }
+
     /// One look at the clipboard — a notification's worth in push mode, a timer
     /// beat's worth when polling. Internal rather than private so a test can
     /// drive either loop a step at a time instead of racing a timer.
@@ -195,13 +202,20 @@ public actor ClipboardWatcher {
         let read = await source.read(sourceBundleID: frontmost)
         guard await isCovered(current), settle(current, after: last, frontmost: frontmost) else { return }
 
+        emit(read, observedChangeCount: current)
+    }
+
+    /// Delivers `read` at `changeCount`, preserving the origin of a recorded own write.
+    private func emit(_ read: PasteboardRead, observedChangeCount changeCount: Int) {
         switch read {
         case .contents(let snapshot):
-            emit(rules.decide(snapshot), observedChangeCount: current)
+            emit(rules.decide(snapshot), observedChangeCount: changeCount)
+        case .ownWrite(let snapshot):
+            let decision = rules.decide(snapshot)
+            guard let item = decision.item else { return }
+            ownCopies.insert(item.id)
+            emit(decision, observedChangeCount: changeCount)
         case .unreadable:
-            // Emitted rather than dropped. This is what a denied pasteboard
-            // looks like, and swallowing it here is what made an unusable
-            // install indistinguishable from an idle one.
             emit(.rejectedUnreadable)
         }
     }
@@ -238,7 +252,8 @@ public actor ClipboardWatcher {
         if let observedChangeCount, let item = decision.item {
             newestCapture = (item.id, observedChangeCount)
         }
-        if case .dropped = continuation?.yield(decision) {
+        if case .dropped(let dropped) = continuation?.yield(decision) {
+            if let item = dropped.item { ownCopies.remove(item.id) }
             SkrepkaLog.clipboard.notice("Skipped a clipboard decision because capture was busy.")
         }
     }
