@@ -100,7 +100,7 @@ enum PreferencesFixtures {
     }
 
     static func diagnostics(
-        problems: [String] = [],
+        findings: [DiagnosticsDocument.Finding] = [],
         isBlocking: Bool = false,
         isXWaylandFallback: Bool = false,
         nativeWaylandCapture: DiagnosticsDocument.Session.NativeWaylandCapture? = nil
@@ -132,7 +132,7 @@ enum PreferencesFixtures {
                 itemCount: 42,
                 lastCapturedAt: nil,
                 mode: "0600"),
-            problems: problems
+            findings: findings
         )
     }
 

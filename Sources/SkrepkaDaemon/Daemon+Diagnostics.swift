@@ -3,6 +3,7 @@ import Logging
 import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaLinuxPlatform
+import SkrepkaRules
 import SkrepkaSync
 
 #if canImport(Glibc)
@@ -29,7 +30,17 @@ extension Daemon {
         let sync = await session.state
         let responder = await responder(sync)
         let now = ContinuousClock.now
-        let clock = await ClockCheck.run(over: systemBus)
+        let (itemCount, storageError) = await countItems()
+        let facts = DoctorFacts(
+            session: sessionReport,
+            isShellExtensionLive: isShellExtensionLive(at: now),
+            storageError: storageError,
+            sync: isSyncWanted ? sync : nil,
+            wantedPorts: listenerPorts,
+            firewall: .current(),
+            clock: await ClockCheck.run(over: systemBus),
+            now: Date()
+        )
         return DiagnosticsDocument(
             daemonVersion: DaemonVersion.current,
             deviceFingerprint: sync.deviceID?.fingerprint ?? "",
@@ -42,10 +53,17 @@ extension Daemon {
                 pairedCount: sync.peers.count { $0.paired != nil },
                 sightedCount: sync.peers.count { $0.sighting != nil }
             ),
-            storage: await storageSection(),
-            problems: captureProblems(at: now)
-                + syncProblems(sync, responderProblem: responder.problem)
-                + [clock.problem].compactMap { $0 }
+            storage: storageSection(itemCount: itemCount),
+            findings: facts.problems.map(Self.finding)
+        )
+    }
+
+    /// One line each: a problem quotes names and errors another machine chose.
+    private static func finding(_ problem: DiagnosticsProblem) -> DiagnosticsDocument.Finding {
+        DiagnosticsDocument.Finding(
+            headline: SafeText.oneLine(problem.headline),
+            detail: SafeText.oneLine(problem.detail, limit: 4 * SafeText.previewLimit),
+            isBlocking: problem.isBlocking
         )
     }
 
@@ -86,22 +104,21 @@ extension Daemon {
         )
     }
 
-    private func storageSection() async -> DiagnosticsDocument.Storage {
-        let path = options.storeURL(environment: environment).path
-        var itemCount = 0
+    /// How many entries are stored, or 0 and why that could not be told.
+    private func countItems() async -> (count: Int, failure: (any Error)?) {
         do {
-            itemCount = try await store.listing().count
+            return (try await store.listing().count, nil)
         } catch {
-            // Reported and then counted as zero. `Storage.itemCount` is an
-            // `Int` with nowhere to say "unknown", and a report that refused
-            // to render because one of its six lines failed would hide the
-            // other five — which is the opposite of what `skrepka doctor` is
-            // for.
             logger.error(
                 "could not count the stored items for the diagnostics report",
                 metadata: ["error": .string(String(describing: error))]
             )
+            return (0, error)
         }
+    }
+
+    private func storageSection(itemCount: Int) -> DiagnosticsDocument.Storage {
+        let path = options.storeURL(environment: environment).path
         return DiagnosticsDocument.Storage(
             path: path,
             itemCount: itemCount,
@@ -120,30 +137,5 @@ extension Daemon {
         var status = stat()
         guard stat(path, &status) == 0 else { return "????" }
         return String(format: "%04o", status.st_mode & 0o7777)
-    }
-
-    /// What keeps this session from being watched, in sentences.
-    private func captureProblems(at now: ContinuousClock.Instant) -> [String] {
-        var found: [String] = []
-        if let report = sessionReport, report.problem?.isBlocking == true {
-            found.append(report.problem?.reportLine ?? "this session cannot be watched")
-        } else if sessionReport?.backend == nil {
-            found.append(
-                """
-                Nothing in this session can be watched, so nothing is being captured. \
-                Run `skrepka doctor --json` and include the session block in a bug report.
-                """
-            )
-        }
-        if sessionReport?.isXWaylandFallback == true && !isShellExtensionLive(at: now) {
-            found.append(
-                """
-                Capturing through XWayland, which sees only what X11 applications copy — \
-                anything copied from a native Wayland application is invisible unless the \
-                Skrepka GNOME Shell extension is active.
-                """
-            )
-        }
-        return found
     }
 }

@@ -1,3 +1,4 @@
+import SkrepkaCore
 import SkrepkaSync
 
 /// One warning on the Sync pane, and the button that settles it, if any does.
@@ -17,7 +18,8 @@ struct SyncNotice: Hashable {
 
 extension SyncNotice {
     init(_ problem: SyncProblem) {
-        message = SyncFailureText.describe(problem)
+        let standing = DiagnosticsProblem(problem)
+        message = "\(standing.summary) \(standing.remedy)"
         remedy =
             switch problem {
             case .discovery(DiscoveryError.localNetworkDenied),

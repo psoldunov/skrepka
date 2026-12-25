@@ -47,7 +47,7 @@ struct DiagnosticsGatherer {
         preferences: Preferences,
         storage: DiagnosticsSnapshot.Storage
     ) -> DiagnosticsProblem? {
-        DiagnosticsProblem.ranked(
+        DiagnosticsProblem.primary(
             storage: storage,
             clipboardStatus: clipboardStatus(health: health),
             pasteBack: pasteBackStatus(preferences: preferences)

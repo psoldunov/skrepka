@@ -76,8 +76,6 @@ public struct PeerActivity: Sendable {
     public var firstSyncedAt: Date?
     /// Items the peer gave this device, by exchange or live push.
     public var received = 0
-    /// Live pushes written to the peer.
-    public var pushed = 0
     /// Whether the peer has reached this device's listener.
     public var hasDialledIn = false
 
@@ -87,12 +85,11 @@ public struct PeerActivity: Sendable {
     mutating func note(_ event: LinkEvent, at now: Date) {
         link = event
         switch event {
-        case .connecting, .connected: break
+        case .connecting, .connected, .pushed: break
         case .synced(let learned):
             received += learned
             lastSyncedAt = now
             firstSyncedAt = firstSyncedAt ?? now
-        case .pushed: pushed += 1
         case .failed: firstSyncedAt = nil
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaRules
 import Testing
 
 @testable import SkrepkaSync

@@ -1,0 +1,111 @@
+import Foundation
+import SkrepkaCore
+import SkrepkaRules
+import Testing
+
+@testable import SkrepkaDaemon
+@testable import SkrepkaLinuxPlatform
+@testable import SkrepkaSync
+
+@Suite("What doctor makes of the facts")
+struct DoctorFactsTests {
+    private static let mac = SyncFixtures.paired("a paired Mac", named: "BigMac")
+
+    private static func session(
+        problem: LinuxCaptureProblem? = nil,
+        isXWaylandFallback: Bool = false
+    ) -> SessionProbe.Report {
+        SessionProbe.Report(
+            backend: problem?.isBlocking == true ? nil : isXWaylandFallback ? .xFixes : .extDataControl,
+            waylandGlobals: [],
+            waylandDisplay: "wayland-0",
+            x11Display: ":0",
+            desktop: nil,
+            problem: problem
+        )
+    }
+
+    private static func problems(
+        session: SessionProbe.Report? = session(),
+        isShellExtensionLive: Bool = false,
+        storageError: (any Error)? = nil,
+        sync: SyncState? = SyncFixtures.state(),
+        port: Int? = nil,
+        clock: ClockCheck.Finding = .synchronised
+    ) -> [DiagnosticsProblem] {
+        DoctorFacts(
+            session: session,
+            isShellExtensionLive: isShellExtensionLive,
+            storageError: storageError,
+            sync: sync,
+            wantedPorts: ListenerPorts(configured: port),
+            firewall: FirewallAdvice(family: .nixos),
+            clock: clock,
+            now: SyncFixtures.now
+        ).problems
+    }
+
+    @Test("a machine where everything works has none, and sync that is off is not a problem")
+    func healthy() {
+        #expect(Self.problems().isEmpty)
+        #expect(Self.problems(session: Self.session(problem: .deprecatedProtocolOnly)).isEmpty)
+        #expect(Self.problems(sync: nil, clock: .unknown(reason: "no systemd")).isEmpty)
+    }
+
+    @Test("a session that cannot be watched leads, whatever else is wrong")
+    func blockedSession() {
+        let found = Self.problems(
+            session: Self.session(problem: .gnomeWithoutShellExtension),
+            storageError: CancellationError(),
+            clock: .notSynchronised)
+        #expect(
+            found == [
+                .clipboardNeedsShellExtension, .storageUnreadable(reason: "CancellationError()"),
+                .clockNotSet,
+            ])
+        #expect(Self.problems(session: nil) == [.clipboardNotWatched])
+    }
+
+    @Test("reading through XWayland is a problem until the Shell extension covers for it")
+    func xwayland() {
+        let session = Self.session(isXWaylandFallback: true)
+        #expect(Self.problems(session: session) == [.waylandCopiesUnseen])
+        #expect(Self.problems(session: session, isShellExtensionLive: true).isEmpty)
+    }
+
+    @Test("an absent peer, a pairing left one-sided, and a port that was taken")
+    func peers() {
+        let deck = SyncFixtures.paired("a Deck", named: "steamdeck")
+        let state = SyncFixtures.state(
+            syncPort: 40123,
+            peers: [SyncFixtures.peer(Self.mac, isSighted: false)],
+            problems: [.oneSidedPairing(deck.deviceID, name: "steamdeck")])
+        #expect(
+            Self.problems(sync: state, port: 7011) == [
+                .oneSidedPairing(name: "steamdeck"),
+                .portTaken(use: "sync", wanted: 7011, bound: 40123),
+                .peersAbsent(["BigMac"]),
+            ])
+    }
+
+    @Test("a peer that never connects back comes with how to open this machine's firewall")
+    func silentPeer() {
+        var activity = PeerActivity()
+        activity.firstSyncedAt = SyncFixtures.now - 600
+        let found = Self.problems(
+            sync: SyncFixtures.state(peers: [SyncFixtures.peer(Self.mac, activity: activity)]))
+        #expect(found.count == 1)
+        #expect(found.first?.detail.contains("BigMac") == true)
+        #expect(found.first?.detail.contains("programs.skrepka.openFirewall") == true)
+    }
+
+    @Test("a responder that refuses is one problem, and an unpublished device without one is another")
+    func responder() {
+        let refused = DiscoveryError.resolutionTimedOut(peer: "avahi")
+        let state = SyncFixtures.state(
+            isPublished: false,
+            problems: [.discovery(refused), .publishing(refused, willRetry: true)])
+        #expect(Self.problems(sync: state) == [.networkUnseen(reason: String(describing: refused))])
+        #expect(Self.problems(sync: SyncFixtures.state(isPublished: false)) == [.notVisible])
+    }
+}

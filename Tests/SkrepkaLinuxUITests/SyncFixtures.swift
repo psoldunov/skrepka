@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 
 @testable import SkrepkaLinuxUI
 
@@ -13,12 +14,12 @@ enum SyncFixtures {
     static func paired(
         _ id: String = macID,
         name: String? = "MacBook",
-        linkState: String = "synced",
+        link: LinkStatus? = .up,
         isSighted: Bool = true,
         lastSyncedAt: Date? = now - 90,
         livePush: Bool = true,
         choice: String? = PeerDocument.LivePushChoiceName.followsPlatformDefault,
-        reason: String? = PeerDocument.LivePushDefaultName.on
+        reason: String? = LivePushDefault.on.rawValue
     ) -> PeerDocument {
         PeerDocument(
             deviceID: id,
@@ -28,7 +29,8 @@ enum SyncFixtures {
             isPaired: true,
             isSighted: isSighted,
             isAcceptingPairing: false,
-            linkState: linkState,
+            link: link,
+            linkState: "synced",
             livePush: livePush,
             lastSyncedAt: lastSyncedAt,
             livePushChoice: choice,
@@ -49,6 +51,7 @@ enum SyncFixtures {
             isPaired: false,
             isSighted: true,
             isAcceptingPairing: isAccepting,
+            link: .idle,
             linkState: "not paired",
             livePush: false,
             lastSyncedAt: nil

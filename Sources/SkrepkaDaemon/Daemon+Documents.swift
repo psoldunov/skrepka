@@ -2,6 +2,7 @@ import Foundation
 import Logging
 import SkrepkaCore
 import SkrepkaIPC
+import SkrepkaRules
 import SkrepkaSync
 
 extension Daemon {
@@ -147,20 +148,22 @@ extension Daemon {
             isPaired: isPaired,
             isSighted: peer.sighting != nil,
             isAcceptingPairing: peer.sighting?.advertisement.isAcceptingPairing ?? false,
+            link: isPaired ? peer.activity.linkStatus : .idle,
             linkState: isPaired ? linkState(peer.activity.link) : "not paired",
             // Live push to a device that is not paired is not a setting, it is
             // impossible: off, with no choice and no default to explain.
             livePush: isPaired && peer.livePush.isOn,
             lastSyncedAt: peer.activity.lastSyncedAt,
             livePushChoice: isPaired ? peer.livePush.choice.rawValue : nil,
-            livePushDefault: isPaired ? wireName(peer.livePush.reason) : nil
+            livePushDefault: isPaired ? peer.livePush.reason.rawValue : nil
         )
     }
 
     /// A link's last event as ``SkrepkaIPC/PeerDocument/linkState`` spells it.
     ///
-    /// A failure is the one free text among them, worded by a TLS or protocol
-    /// error a peer can influence, so it is sanitised as a name is.
+    /// For clients from before version 8, and the one place a failure this build
+    /// has no name for is spelled out — in words a peer can influence, so they
+    /// are sanitised as a name is.
     static func linkState(_ event: LinkEvent?) -> String {
         switch event {
         case nil: "idle"
@@ -169,17 +172,10 @@ extension Daemon {
         case .synced(let learned): learned > 0 ? "synced, learned \(learned)" : "synced"
         case .pushed: "pushed"
         case .failed(let error):
-            "failed: " + SafeText.oneLine(DialFailure.linkReason(for: error), limit: SafeText.nameLimit)
-        }
-    }
-
-    /// Exhaustive on purpose, so a new default is a compile error here rather
-    /// than a string no client recognises.
-    static func wireName(_ reason: LivePushDefault) -> String {
-        switch reason {
-        case .on: PeerDocument.LivePushDefaultName.on
-        case .offBetweenAppleDevices: PeerDocument.LivePushDefaultName.offBetweenAppleDevices
-        case .offForUnrecognisedPlatform: PeerDocument.LivePushDefaultName.offForUnrecognisedPlatform
+            switch LinkFailure(error) {
+            case .other: "failed: \(SafeText.oneLine(String(describing: error), limit: SafeText.nameLimit))"
+            case let failure: "failed: \(failure.sentence)"
+            }
         }
     }
 

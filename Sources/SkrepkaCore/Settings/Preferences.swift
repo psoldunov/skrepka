@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SkrepkaRules
 import SkrepkaSync
 
 /// User-visible settings, backed by `UserDefaults`.
@@ -9,17 +10,12 @@ import SkrepkaSync
 @MainActor
 @Observable
 public final class Preferences {
-    /// "No limit", stored rather than represented by an absent key — removing
-    /// the key would read back as the default on the next launch, silently
-    /// undoing the user's choice.
-    private static let noLimit = 0
-
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        maximumItems = Self.limit(defaults.value(for: .maximumItems))
-        maximumAgeDays = Self.limit(defaults.value(for: .maximumAgeDays))
+        maximumItems = max(0, defaults.value(for: .maximumItems))
+        maximumAgeDays = max(0, defaults.value(for: .maximumAgeDays))
         excludedBundleIDs = Set(defaults.value(for: .excludedBundleIDs))
         pasteAutomatically = defaults.value(for: .pasteAutomatically)
         hasCompletedFirstRun = defaults.value(for: .hasCompletedFirstRun)
@@ -28,14 +24,15 @@ public final class Preferences {
         hasRemovedUniversalClipboardRelays = defaults.value(for: .hasRemovedUniversalClipboardRelays)
     }
 
-    /// Maximum unpinned entries, nil for unlimited.
-    public var maximumItems: Int? {
-        didSet { defaults.set(maximumItems ?? Self.noLimit, for: .maximumItems) }
+    /// ``SettingLimit/items``. 0, "no limit", is stored rather than the key
+    /// removed, which would read back as the default and undo the choice.
+    public var maximumItems: Int {
+        didSet { defaults.set(maximumItems, for: .maximumItems) }
     }
 
-    /// Maximum age of an unpinned entry in days, nil for unlimited.
-    public var maximumAgeDays: Int? {
-        didSet { defaults.set(maximumAgeDays ?? Self.noLimit, for: .maximumAgeDays) }
+    /// ``SettingLimit/ageDays``; 0 for no limit.
+    public var maximumAgeDays: Int {
+        didSet { defaults.set(maximumAgeDays, for: .maximumAgeDays) }
     }
 
     /// Apps whose copies are never recorded. Backstop for password managers
@@ -101,18 +98,11 @@ public final class Preferences {
     }
 
     public var retentionPolicy: RetentionPolicy {
-        RetentionPolicy(
-            maximumItems: maximumItems,
-            maximumAge: maximumAgeDays.map { TimeInterval($0) * 60 * 60 * 24 }
-        )
+        RetentionPolicy(maximumItems: maximumItems, maximumAgeDays: maximumAgeDays)
     }
 
     public var captureRules: CaptureRules {
         CaptureRules(excludedBundleIDs: excludedBundleIDs)
-    }
-
-    private static func limit(_ stored: Int) -> Int? {
-        stored <= noLimit ? nil : stored
     }
 }
 
@@ -125,10 +115,10 @@ struct PreferenceKey<Value: Sendable>: Sendable {
     let defaultValue: Value
 
     static var maximumItems: PreferenceKey<Int> {
-        .init(name: "maximumItems", defaultValue: RetentionPolicy.default.maximumItems ?? 0)
+        .init(name: "maximumItems", defaultValue: SettingLimit.items.defaultValue)
     }
     static var maximumAgeDays: PreferenceKey<Int> {
-        .init(name: "maximumAgeDays", defaultValue: 30)
+        .init(name: "maximumAgeDays", defaultValue: SettingLimit.ageDays.defaultValue)
     }
     static var excludedBundleIDs: PreferenceKey<[String]> {
         .init(name: "excludedBundleIDs", defaultValue: [])
@@ -143,7 +133,7 @@ struct PreferenceKey<Value: Sendable>: Sendable {
         .init(name: "syncEnabled", defaultValue: false)
     }
     static var maximumFileSyncBytes: PreferenceKey<Int> {
-        .init(name: "maximumFileSyncBytes", defaultValue: FileSyncLimit.defaultBytes)
+        .init(name: "maximumFileSyncBytes", defaultValue: SettingLimit.fileBytes.defaultValue)
     }
     static var hasRemovedUniversalClipboardRelays: PreferenceKey<Bool> {
         .init(name: "hasRemovedUniversalClipboardRelays", defaultValue: false)

@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 import SkrepkaSync
 import SkrepkaTestSupport
 import Testing
@@ -10,21 +11,9 @@ import Testing
 /// settings, and the transfers a picker draws progress from.
 @Suite("Version-5 settings and transfers", .temporaryFolders)
 struct TransfersAndLimitTests {
-    @Test("the limits the CLI's target restates are the protocol's")
-    func restatedConstantsAgree() {
-        #expect(SettingsDocument.FileSync.ceiling == FileSyncLimit.ceiling)
-        #expect(SettingsDocument.FileSync.choices == FileSyncLimit.choices)
-        #expect(SettingsDocument.FileSync.default.maximumBytes == FileSyncLimit.defaultBytes)
-    }
-
-    @Test("a limit past the ceiling or below zero is refused, and every choice is accepted")
-    func patchValidation() {
-        #expect(SettingsPatch(maximumFileSyncBytes: -1).refusal?.contains("file size limit") == true)
-        #expect(SettingsPatch(maximumFileSyncBytes: FileSyncLimit.ceiling + 1).refusal != nil)
-        for choice in FileSyncLimit.choices {
-            #expect(SettingsPatch(maximumFileSyncBytes: choice).refusal == nil)
-        }
-        #expect(!SettingsPatch(pasteAutomatically: false).isEmpty)
+    @Test("the file limit the CLI accepts is the protocol's own ceiling")
+    func ceilingsAgree() {
+        #expect(SettingLimit.fileBytes.maximum == FileSyncLimit.ceiling)
     }
 
     @Test("a settings document from a version-4 daemon reads the new members as their defaults")

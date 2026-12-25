@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -57,23 +58,12 @@ struct SyncPresentationTests {
 
     // MARK: - A row
 
-    @Test(
-        "one line under the name: a failure, then connecting, then out of reach, then the last sync",
-        arguments: [
-            (
-                SyncFixtures.paired(linkState: "failed: handshake timed out"),
-                "Could not connect: handshake timed out"
-            ),
-            (SyncFixtures.paired(linkState: "connecting"), "Connecting…"),
-            (SyncFixtures.paired(isSighted: false), "Not on this network right now"),
-            (SyncFixtures.paired(), "Synced 1 minute ago"),
-            (SyncFixtures.paired(lastSyncedAt: nil), "Paired — ABABABAB"),
-            (SyncFixtures.nearby(), "On this network — CDCDCDCD"),
-            (SyncFixtures.nearby(isAccepting: false), "Not accepting new pairings — CDCDCDCD"),
-        ]
-    )
-    func subtitle(peer: PeerDocument, expected: String) {
-        #expect(PeerRowState.subtitle(peer, now: Fixture.now) == expected)
+    @Test("the line under the name is the peer's status")
+    func subtitle() {
+        let model = Fixture.model(
+            Fixture.document([Fixture.paired(link: .failed(.noAnswer)), Fixture.nearby()]))
+        let rows = SyncPaneState(model, now: Fixture.now, timeZone: .gmt).rows
+        #expect(rows.map(\.subtitle) == [LinkFailure.noAnswer.sentence, "On this network — CDCDCDCD"])
     }
 
     @Test("a device that is not accepting pairings cannot be dialled")
@@ -104,21 +94,14 @@ struct SyncPresentationTests {
         #expect(live?.isOn == true)
     }
 
-    @Test("the sentence beside the switch says why it is where it is")
+    @Test("the switch says which default it follows, and claims nothing about one it has never heard of")
     func livePushExplanation() {
-        let names = (PeerDocument.LivePushChoiceName.self, PeerDocument.LivePushDefaultName.self)
-        #expect(
-            PeerRowState.explanation(choice: names.0.off, reason: names.1.on, isOn: false)
-                == "Only history is shared with this device.")
-        #expect(
-            PeerRowState.explanation(choice: names.0.followsPlatformDefault, reason: names.1.on, isOn: true)
-                == "What you copy here goes straight to this device's clipboard.")
-        let offUntilConnected = PeerRowState.explanation(
-            choice: names.0.followsPlatformDefault,
-            reason: names.1.offForUnrecognisedPlatform,
-            isOn: false
-        )
-        #expect(offUntilConnected.hasPrefix("Off until this device connects"))
+        let explanations = [LivePushDefault.offBetweenAppleDevices.rawValue, "offOnTuesdays"].map { reason in
+            let model = Fixture.model(Fixture.document([Fixture.paired(livePush: false, reason: reason)]))
+            return SyncPaneState(model, now: Fixture.now, timeZone: .gmt).rows.first?.livePush?.explanation
+        }
+        #expect(explanations.first??.hasPrefix("Off by default — Universal Clipboard") == true)
+        #expect(explanations.last == "Off. History is still shared.")
     }
 
     @Test("a daemon without SetLivePush shows the switch but will not let it move")

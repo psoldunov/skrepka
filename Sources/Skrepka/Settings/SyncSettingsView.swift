@@ -1,4 +1,5 @@
 import SkrepkaCore
+import SkrepkaRules
 import SkrepkaSync
 import SwiftUI
 
@@ -119,8 +120,8 @@ struct SyncSettingsView: View {
                     set: { sync.setFileSyncLimit($0) }
                 )
             ) {
-                ForEach(FileSyncLimitLabel.choices(including: current), id: \.self) { choice in
-                    Text(FileSyncLimitLabel.text(for: choice)).tag(choice)
+                ForEach(SettingLimit.fileBytes.choices(including: current), id: \.self) { choice in
+                    Text(SettingLimit.fileBytes.label(for: choice)).tag(choice)
                 }
             }
             .labelsHidden()

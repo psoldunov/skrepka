@@ -32,14 +32,6 @@ public enum FileSyncLimit {
     /// The largest limit there is: ``SyncLimits/maximumPayloadBytes``.
     public static let ceiling = SyncLimits.maximumPayloadBytes
 
-    /// What a device syncs before anyone touches the setting — the ceiling,
-    /// which is what every build did before the setting existed.
-    public static let defaultBytes = ceiling
-
-    /// What a settings pane offers, smallest first. 0 is "don't sync file
-    /// contents".
-    public static let choices = [0, 1, 5, 10, 20, 32].map { $0 * megabyte }
-
     /// `bytes` brought into range: below zero is zero, past the ceiling is the
     /// ceiling. A value read from a file or a defaults domain goes through this
     /// before anything trusts it.

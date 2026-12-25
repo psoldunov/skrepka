@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 
 /// The Sync pane, as the widgets draw it: every string and every enabled flag,
 /// decided here so the GTK side only copies them onto widgets.
