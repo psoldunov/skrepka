@@ -99,6 +99,36 @@ struct CopyOrderTests {
         #expect(await session.written == ["older"])
     }
 
+    /// A file submission releases its caller while the store is still busy.
+    @Test("a file submission answers before storage finishes", .timeLimit(.minutes(1)))
+    func fileSubmissionDoesNotWaitForStorage() async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let release = DispatchSemaphore(value: 0)
+        let (held, holding) = AsyncStream<Void>.makeStream()
+        let hold = Task(executorPreference: OwnThread()) {
+            await daemon.store.block(announcing: holding, until: release)
+        }
+        for await _ in held {}
+        let (answers, answered) = AsyncStream<Bool>.makeStream()
+        let submission = Task {
+            let answer = await daemon.submit(
+                SubmitRequest(representations: [
+                    "text/uri-list": Data("file:///nonexistent/slow.txt".utf8).base64EncodedString()
+                ]))
+            answered.yield(answer.ok)
+        }
+        let deadline = Task {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            answered.yield(false)
+        }
+        let answeredBeforeStorage = await answers.first { _ in true }
+        release.signal()
+        deadline.cancel()
+        await hold.value
+        await submission.value
+        #expect(answeredBeforeStorage == true)
+    }
+
     @Test("picks made one after another are all written")
     func picksInTurn() async throws {
         var options = DaemonOptions()

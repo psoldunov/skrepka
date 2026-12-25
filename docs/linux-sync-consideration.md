@@ -532,6 +532,10 @@ remove, without fetching their bytes. Newer offers displace older local rows;
 pinned offers always cross. Raising a limit lets older rows arrive on the next
 exchange. No retention decision writes a tombstone or removes a peer's copy.
 
+An unpin lasts only as long as its row, so if retention removes the row before
+an absent peer sees the unpin, that peer's older pin can bring it back pinned.
+This is accepted; preventing it would need an unpin record that outlives the row.
+
 ### Concealed items do not sync
 
 `isConcealed` content never crosses the wire. Replicating password-manager

@@ -199,7 +199,6 @@ actor PeerLink {
             retryRequested = false
             do {
                 try await connectAndSync()
-                consecutiveFailures = 0
             } catch is CancellationError {
                 return
             } catch {
@@ -221,14 +220,13 @@ actor PeerLink {
     }
 
     /// Dials, handshakes, and then exchanges indexes until the connection ends.
+    ///
+    /// The connection pins this peer alone, so discovery cannot redirect a dial
+    /// to another paired device. The initiator independently checks that identity.
+    /// - Throws: Connection, handshake, exchange or cancellation failures.
     private func connectAndSync() async throws {
         await report(.connecting)
         let resolved = try await resolve()
-        // Pinned to this one peer rather than to the whole paired set: the set
-        // would let an attacker who can spoof Bonjour redirect a connection
-        // meant for the desktop to the laptop, and every layer below would be
-        // satisfied. `SyncInitiator.init(expecting:)` refuses the same thing one
-        // layer up; both, because either alone leaves a window.
         let connection = try await SyncClient.connect(
             host: resolved.host,
             port: Int(resolved.port),
@@ -253,6 +251,7 @@ actor PeerLink {
         while !Task.isCancelled {
             isResyncRequested = false
             let learned = try await exchange(over: initiator).run()
+            consecutiveFailures = 0
             await report(.synced(learned: learned))
             try await waitForNextExchange()
         }

@@ -10,7 +10,8 @@
         ///   - now: The retention clock.
         /// - Returns: Writes that retain only rows worth keeping locally.
         func retentionPlan(_ actions: [MergeAction], now: Date) throws -> [MergeAction] {
-            HistoryRules.retaining(
+            guard retention.maximumItems != nil || retention.maximumAge != nil else { return actions }
+            return HistoryRules.retaining(
                 actions,
                 clips: try retentionClips(),
                 tombstones: Dictionary(

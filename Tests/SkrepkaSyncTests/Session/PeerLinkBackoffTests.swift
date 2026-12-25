@@ -44,6 +44,59 @@ struct PeerLinkBackoffTests {
         #expect(failure.1)
         #expect(failure.0.duration(to: retry) >= .milliseconds(1800))
     }
+
+    @Test("A successful exchange resets the backoff")
+    /// Verifies that a sync after two failed attempts puts the delay back to the first step.
+    func successfulExchangeResetsBackoff() async throws {
+        let (alpha, beta) = try await twoDevices()
+        try await alpha.pair(with: beta)
+        try await alpha.whenSynced(with: beta)
+        let runtime = try #require(await alpha.session.stack?.runtime)
+        let sighting = try #require(await alpha.session.state.peer(beta.deviceID)?.sighting)
+        let (attempts, attempted) = AsyncStream<Void>.makeStream()
+        let (failures, failed) = AsyncStream<Void>.makeStream()
+        let (syncs, synced) = AsyncStream<Void>.makeStream()
+        let resolutions = ResolutionCounter()
+        let link = PeerLink(
+            peerDeviceID: beta.deviceID,
+            runtime: runtime,
+            resolve: {
+                if await resolutions.next() <= 2 {
+                    throw DiscoveryError.resolutionTimedOut(peer: "beta")
+                }
+                return try await alpha.discovery.resolve(sighting.peer, timeout: .seconds(2))
+            },
+            onEvent: { event in
+                if case .connecting = event { attempted.yield() }
+                if case .failed = event { failed.yield() }
+                if case .synced = event { synced.yield() }
+            },
+            onPushFetched: { _, _ in }
+        )
+        await link.start()
+        _ = try await attempts.next()
+        for _ in 0..<2 {
+            _ = try await failures.next()
+            await link.retryNow()
+            _ = try await attempts.next()
+        }
+        _ = try await syncs.next()
+        let delay = await link.retryDelay()
+        await link.stop()
+        #expect(delay == PeerLink.retryDelays[0])
+    }
+}
+
+/// Counts address resolutions so the first few can be made to fail.
+private actor ResolutionCounter {
+    private var count = 0
+
+    /// Records one more resolution.
+    /// - Returns: How many have been asked for, this one included.
+    func next() -> Int {
+        count += 1
+        return count
+    }
 }
 
 /// A history whose disk operations fail, even though its transport is healthy.
