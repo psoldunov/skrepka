@@ -21,7 +21,7 @@ struct ConcealedPreviewLayerTests {
             isConcealed: true,
             fileURLs: files
         )
-        try #require(await daemon.historyStore.capture(item))
+        try #require(await daemon.store.capture(item))
 
         let layer = await daemon.previewLayer(.hash(item.contentHash), index: 1, maxBytes: 0)
         #expect(layer.bytes == nil)

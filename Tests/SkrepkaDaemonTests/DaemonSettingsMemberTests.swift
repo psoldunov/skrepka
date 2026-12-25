@@ -45,15 +45,15 @@ struct DaemonSettingsMemberTests {
         let options = Self.options()
         let daemon = try Daemon(options: options, environment: [:])
         for index in 0..<4 {
-            _ = await daemon.historyStore.capture(Self.item("entry \(index)", age: Double(10 - index)))
+            _ = await daemon.store.capture(Self.item("entry \(index)", age: Double(10 - index)))
         }
         let changes = await daemon.historyChanges()
 
         let answer = await daemon.applySettings(SettingsPatch(maximumItems: 1))
 
         #expect(answer.ok)
-        #expect(try await daemon.historyStore.summaries().map(\.text) == ["entry 3"])
-        #expect(try await daemon.historyStore.tombstones(since: nil).isEmpty)
+        #expect(try await daemon.store.summaries().map(\.text) == ["entry 3"])
+        #expect(try await daemon.store.tombstones(since: nil).isEmpty)
         var iterator = changes.makeAsyncIterator()
         #expect(await iterator.next() != nil)
         let saved = DaemonSettingsFile(url: options.settingsURL(environment: [:])).read()
@@ -71,7 +71,7 @@ struct DaemonSettingsMemberTests {
         let second = try Daemon(options: options, environment: [:])
         let retention = await second.settingsDocument().retention
         #expect(retention == SettingsDocument.Retention(maximumItems: 0, maximumAgeDays: 7))
-        let policy = await second.historyStore.retentionPolicy
+        let policy = await second.store.retentionPolicy
         #expect(policy == RetentionPolicy(maximumItems: nil, maximumAge: 7 * 86_400))
     }
 
@@ -96,11 +96,11 @@ struct DaemonSettingsMemberTests {
     @Test("the sweep ages out what is past the age limit")
     func sweepAgesOut() async throws {
         let daemon = try Daemon(options: Self.options(), environment: [:])
-        _ = await daemon.historyStore.capture(Self.item("fresh", age: 60))
+        _ = await daemon.store.capture(Self.item("fresh", age: 60))
         #expect(await daemon.applySettings(SettingsPatch(maximumAgeDays: 1)).ok)
         // A minute old passes a one-day limit today; two days from now it
         // does not, with nothing captured in between.
-        let evicted = try await daemon.historyStore.sweepRetention(now: Date().addingTimeInterval(2 * 86_400))
+        let evicted = try await daemon.store.sweepRetention(now: Date().addingTimeInterval(2 * 86_400))
         #expect(evicted == 1)
         #expect(await daemon.settingsDocument().history.entries == 0)
     }

@@ -1,9 +1,9 @@
 import Foundation
 import SkrepkaIPC
-import SkrepkaSync
 import Testing
 
 @testable import SkrepkaDaemon
+@testable import SkrepkaSync
 
 /// A copy made on GNOME ends a pending push whether or not it is recorded.
 ///
@@ -24,23 +24,23 @@ struct SubmitEndsPushTests {
     func submissionEndsPendingPush(request: SubmitRequest) async throws {
         let daemon = try SubmitLimitTests.daemon()
         let pushed = String(repeating: "a", count: 64)
-        await daemon.awaitBytes(pushed)
+        await daemon.session.awaitBytes(pushed)
 
         _ = await daemon.submit(request)
 
-        #expect(await daemon.claim(pushed) == false)
+        #expect(await daemon.session.claim(pushed) == false)
     }
 
     @Test("a copy too large to decode ends it too")
     func oversizedSubmissionEndsPendingPush() async throws {
         let daemon = try SubmitLimitTests.daemon()
         let pushed = String(repeating: "a", count: 64)
-        await daemon.awaitBytes(pushed)
+        await daemon.session.awaitBytes(pushed)
 
         let payload = String(repeating: "A", count: SubmitRequest.encodedSizeLimit + 4)
         _ = await daemon.submit(SubmitRequest(representations: [SubmitLimitTests.plainText: payload]))
 
-        #expect(await daemon.claim(pushed) == false)
+        #expect(await daemon.session.claim(pushed) == false)
     }
 
     @Test("a concealed copy is refused as concealed, though its content never came")
@@ -53,9 +53,14 @@ struct SubmitEndsPushTests {
     }
 }
 
-extension Daemon {
+extension SyncSession {
+    /// Puts a push in the state it waits for the clipboard in.
+    fileprivate func awaitBytes(_ contentHash: String) {
+        gate.noteAwaitingBytes(contentHash)
+    }
+
     /// Whether the gate would still let a waiting push onto the clipboard.
     fileprivate func claim(_ contentHash: String) -> Bool {
-        livePushGate.claimFetched(contentHash, at: Date())
+        gate.claimFetched(contentHash, at: Date())
     }
 }

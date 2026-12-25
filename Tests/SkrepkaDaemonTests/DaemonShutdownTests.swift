@@ -23,7 +23,7 @@ struct DaemonShutdownTests {
     @Test("stop() returns promptly after sync started without a bus")
     func stopReturnsPromptlyWithNoBus() async throws {
         var options = DaemonOptions()
-        // Sync on, so `stop()` has to tear down the sync group, the listener,
+        // Sync on, so `stop()` has to tear down the listener,
         // discovery and the system-bus session — the steps a hang would be in.
         options.syncEnabled = true
         // Ephemeral, so parallel runs of this test do not collide on a port.

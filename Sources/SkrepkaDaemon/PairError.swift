@@ -1,45 +1,65 @@
-import Foundation
 import SkrepkaSync
 
-/// Why a dial-to-pair could not be started.
-///
-/// Its own file rather than the foot of `Daemon+Actions.swift`: one primary
-/// type per file, and that extension reached the 300-line limit once the dial
-/// gained a deadline.
+/// Why a pairing could not be started, in words for whoever asked. Each device
+/// is named the way the caller named it.
 public enum PairError: Error, Sendable, CustomStringConvertible {
+    case syncIsOff
+    /// A blank selector, which would otherwise match every device in sight.
+    case noDeviceNamed
     case notOnTheNetwork(String)
     case notAcceptingPairing(String)
-    /// The dial or the exchange did not finish within ``Daemon/pairDialTimeout``.
+    case alreadyWaiting(String)
+    /// This device's user turned it down before the other one had answered.
+    case withdrawn(String)
     case tookTooLong(String)
-    /// The TCP connect to the peer's pairing port failed, before anything was
-    /// exchanged — so, unlike ``tookTooLong(_:)``, nothing one-sided can have
-    /// been recorded on the far side.
-    case couldNotReach(String, DialFailure, port: UInt16)
-    /// The caller passed an empty or whitespace-only fingerprint, which would
-    /// otherwise prefix-match every device on the network.
-    case noDeviceNamed
+    /// Nothing was exchanged, so nothing one-sided can have been recorded.
+    case couldNotReach(String, DialFailure, port: Int)
+
+    /// What ``SkrepkaSync/SyncSession/pair(_:)`` threw, or nil for an error it
+    /// does not throw.
+    init?(_ error: SyncSessionError, peer: String) {
+        switch error {
+        case .off: self = .syncIsOff
+        case .notVisible: self = .notOnTheNetwork(peer)
+        case .notAcceptingPairing: self = .notAcceptingPairing(peer)
+        case .busy: self = .alreadyWaiting(peer)
+        case .proposalGone: self = .withdrawn(peer)
+        case .timedOut: self = .tookTooLong(peer)
+        case .unreachable(let failure, let port, _): self = .couldNotReach(peer, failure, port: port)
+        case .peerHasNotAnswered, .notRecorded: return nil
+        }
+    }
 
     public var description: String {
         switch self {
+        case .syncIsOff:
+            """
+            sync is turned off on this device, so it cannot pair. Turn it on with \
+            `skrepka config set sync.enabled on`, or restart skrepkad without --no-sync.
+            """
         case .noDeviceNamed:
             Daemon.blankSelectorDetail
-        case .couldNotReach(let fingerprint, let failure, let port):
-            failure.pairingSentence(peer: fingerprint, port: port)
-        case .tookTooLong(let fingerprint):
+        case .couldNotReach(let peer, let failure, let port):
+            failure.pairingSentence(peer: peer, port: port)
+        case .alreadyWaiting(let peer):
+            "A pairing with \"\(peer)\" is already waiting for an answer. Answer it first."
+        case .withdrawn(let peer):
+            "The pairing with \"\(peer)\" was called off before it finished."
+        case .tookTooLong(let peer):
             """
-            "\(fingerprint)" did not finish pairing in time. \
+            "\(peer)" did not finish pairing in time. \
             \(PairError.oneSidedWarning) \
             Then check that both are on the same network and that a pairing \
             window is still open on that one.
             """
-        case .notOnTheNetwork(let fingerprint):
+        case .notOnTheNetwork(let peer):
             """
-            No single device on this network matches "\(fingerprint)". \
+            No single device on this network matches "\(peer)". \
             Run `skrepka peers` to see what is visible.
             """
-        case .notAcceptingPairing(let fingerprint):
+        case .notAcceptingPairing(let peer):
             """
-            "\(fingerprint)" is not accepting new pairings. \
+            "\(peer)" is not accepting new pairings. \
             Open a pairing window on that device first — `skrepka pair` on Linux, or \
             the Sync pane in Settings on a Mac.
             """
@@ -47,18 +67,7 @@ public enum PairError: Error, Sendable, CustomStringConvertible {
     }
 
     /// Said whenever a pairing ends after the *far* side may already have
-    /// recorded this device.
-    ///
-    /// The responder saves the peer the moment its own human accepts — see
-    /// `SyncResponder.answerPairRequest` — while this side saves only once the
-    /// short authentication string has been confirmed here. So a dial that runs
-    /// out of time, and an outgoing proposal refused at the string, both leave
-    /// the other machine trusting this one while this one trusts nothing.
-    ///
-    /// Nothing unauthorised is created on this side by that, and it is not
-    /// repaired on the wire: telling the far side to roll back would be a new
-    /// message type. It is *reported* instead, here and in the journal, because
-    /// a stale entry the user never hears about is the part that costs them.
+    /// recorded this device, which it does the moment its own user accepts.
     static let oneSidedWarning = """
         That device may now list this one as paired even though this one does not — \
         forget it there (`skrepka unpair` on Linux, or the Sync pane in Settings on a \
