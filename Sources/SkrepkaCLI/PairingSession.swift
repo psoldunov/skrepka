@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 
 /// `skrepka pair`, in both directions.
 ///

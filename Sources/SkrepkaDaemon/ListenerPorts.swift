@@ -1,4 +1,4 @@
-import SkrepkaIPC
+import SkrepkaRules
 import SkrepkaSync
 
 /// What `--port` means for the two listeners.

@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
 
@@ -25,7 +26,7 @@ extension Daemon {
     /// calls ``answerPairing(deviceID:accept:)``, which is what completes the
     /// pairing.
     ///
-    /// - Throws: ``PairError``, or the peer's own refusal.
+    /// - Throws: ``PairError`` or ``SkrepkaCore/PairingFailure``.
     public func pair(withFingerprint selector: String) async throws -> PairingProposalDocument {
         guard Self.selector(selector) != nil else { throw PairError.noDeviceNamed }
         let state = await session.state
@@ -35,8 +36,10 @@ extension Daemon {
         }
         do {
             return Self.document(try await session.pair(peer.id))
-        } catch let error as SyncSessionError {
-            throw PairError(error, peer: selector) ?? error as any Error
+        } catch SyncSessionError.off {
+            throw PairError.syncIsOff
+        } catch {
+            throw PairingFailure(error, pairingWith: PeerLabels.name(of: peer), on: peer.platform)
         }
     }
 
@@ -66,14 +69,20 @@ extension Daemon {
     static func refusal(of proposal: SyncProposal) -> String {
         switch proposal.direction {
         case .incoming: ActionDocument.refusedDetail
-        case .outgoing: "\(ActionDocument.refusedDetail). \(PairError.oneSidedWarning)"
+        case .outgoing: "\(ActionDocument.refusedDetail). \(oneSidedWarning(proposal))"
         }
+    }
+
+    /// The other side records this device the moment its own user accepts.
+    private static func oneSidedWarning(_ proposal: SyncProposal) -> String {
+        let name = SafeText.oneLine(proposal.name, limit: SafeText.nameLimit)
+        return DiagnosticsProblem.oneSidedPairing(name: name).detail
     }
 
     static func failure(_ error: any Error, of proposal: SyncProposal) -> String {
         switch error {
         case SyncSessionError.notRecorded where proposal.direction == .outgoing:
-            "this device could not be recorded as paired. \(PairError.oneSidedWarning)"
+            "this device could not be recorded as paired. \(oneSidedWarning(proposal))"
         case SyncSessionError.notRecorded(let reason):
             "this device could not be recorded as paired: \(reason)"
         case SyncSessionError.peerHasNotAnswered:

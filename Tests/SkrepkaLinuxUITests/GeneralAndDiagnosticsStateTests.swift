@@ -111,14 +111,21 @@ struct GeneralAndDiagnosticsStateTests {
         #expect(state.placeholder == nil)
     }
 
-    @Test("problems come first, and a blocked session is red")
+    @Test("problems come first, and one that stops recording is red")
     func diagnosticsProblems() {
-        let document = PreferencesFixtures.diagnostics(problems: ["a", "b"], isBlocking: true)
-        let state = DiagnosticsPaneState(.ready(document), timeZone: .gmt)
-        #expect(state.headline == "2 things need attention.")
-        #expect(state.tone == .bad)
-        #expect(state.problems == ["a", "b"])
-        #expect(state.cards.first?.notes == ["No data-control protocol."])
+        let absent = DiagnosticsDocument.Finding(headline: "Away", detail: "Wake it.", isBlocking: false)
+        let blind = DiagnosticsDocument.Finding(headline: "Blind", detail: "No protocol.", isBlocking: true)
+        let one = DiagnosticsPaneState(
+            .ready(PreferencesFixtures.diagnostics(findings: [absent])), timeZone: .gmt)
+        #expect(one.headline == "One thing needs attention.")
+        #expect(one.tone == .warning)
+        #expect(one.problems == [.init(title: "Away", detail: "Wake it.")])
+
+        let document = PreferencesFixtures.diagnostics(findings: [blind, absent], isBlocking: true)
+        let two = DiagnosticsPaneState(.ready(document), timeZone: .gmt)
+        #expect(two.headline == "2 things need attention.")
+        #expect(two.tone == .bad)
+        #expect(two.cards.first?.notes == ["No data-control protocol."])
     }
 
     @Test("an extension submission accounts for native Wayland capture")

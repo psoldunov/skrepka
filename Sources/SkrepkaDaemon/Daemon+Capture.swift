@@ -27,7 +27,7 @@ extension Daemon {
     static func remedy(for report: SessionProbe.Report?) -> String {
         guard let report else { return "run `skrepka doctor` for what this session offers" }
         guard report.waylandDisplay == nil, report.x11Display == nil else {
-            return report.problem?.asDiagnosticsProblem?.problem.summary
+            return report.problem?.asDiagnosticsProblem?.summary
                 ?? "run `skrepka doctor` for what this session offers"
         }
         return """

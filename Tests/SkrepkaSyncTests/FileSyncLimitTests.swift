@@ -32,15 +32,6 @@ struct FileSyncLimitTests {
         #expect(FileSyncLimit.admits(path, under: 0))
     }
 
-    @Test("The choices run from off to the ceiling, smallest first, and the default is the ceiling")
-    func choices() {
-        #expect(FileSyncLimit.choices.first == 0)
-        #expect(FileSyncLimit.choices.last == FileSyncLimit.ceiling)
-        #expect(FileSyncLimit.choices == FileSyncLimit.choices.sorted())
-        #expect(FileSyncLimit.defaultBytes == FileSyncLimit.ceiling)
-        #expect(FileSyncLimit.ceiling == SyncLimits.maximumPayloadBytes)
-    }
-
     @Test("A policy clamps what it is given")
     func policyClamps() async {
         let policy = FileSyncPolicy(maximumBytes: -5)

@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaRules
 
 /// A change to some of the daemon's settings: what
 /// ``SkrepkaInterface/Member/setSettings`` takes. Since interface version 4.
@@ -9,14 +10,9 @@ import Foundation
 /// later needs a field here rather than a new member.
 ///
 /// Limits use 0 for "no limit", as ``SettingsDocument`` does. The daemon
-/// refuses a negative limit, and a limit past ``maximumItemsLimit`` or
-/// ``maximumAgeDaysLimit``, with an `ok: false` ``ActionDocument`` saying so.
+/// answers one it will not take with an `ok: false` ``ActionDocument`` carrying
+/// ``refusal``.
 public struct SettingsPatch: SkrepkaDocument, Hashable {
-    /// The largest item limit the daemon accepts.
-    public static let maximumItemsLimit = 1_000_000
-    /// The largest age limit the daemon accepts, in days — a hundred years.
-    public static let maximumAgeDaysLimit = 36_500
-
     public let version: UInt32
     public var maximumItems: Int?
     public var maximumAgeDays: Int?
@@ -49,5 +45,13 @@ public struct SettingsPatch: SkrepkaDocument, Hashable {
     public var isEmpty: Bool {
         maximumItems == nil && maximumAgeDays == nil && syncEnabled == nil
             && maximumFileSyncBytes == nil && pasteAutomatically == nil
+    }
+
+    /// Why the daemon would refuse this patch, or nil when every limit it names
+    /// is in range. The CLI asks before it sends; the daemon is the authority.
+    public var refusal: String? {
+        maximumItems.flatMap(SettingLimit.items.refusal(of:))
+            ?? maximumAgeDays.flatMap(SettingLimit.ageDays.refusal(of:))
+            ?? maximumFileSyncBytes.flatMap(SettingLimit.fileBytes.refusal(of:))
     }
 }

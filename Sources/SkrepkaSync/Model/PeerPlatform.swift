@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaRules
 
 /// The operating system on the far end of a pairing.
 ///

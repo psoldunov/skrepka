@@ -52,7 +52,7 @@ public enum PasteBackStatus: Sendable, Hashable, CaseIterable {
     /// Whether there is nothing left to ask the user for.
     ///
     /// Granted and switched-off are the same answer to every surface that only
-    /// exists to nag: ``DiagnosticsProblem/ranked(storage:clipboardStatus:pasteBack:)``
+    /// exists to nag: ``DiagnosticsProblem/primary(storage:clipboardStatus:pasteBack:)``
     /// raises ``DiagnosticsProblem/accessibilityMissing`` exactly when this is
     /// false, and the settings notices and the welcome card hide themselves on
     /// it. Turning paste-back off has to count as settled, or declining the

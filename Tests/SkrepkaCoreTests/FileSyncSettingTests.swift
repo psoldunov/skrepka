@@ -8,24 +8,6 @@ import Testing
 struct FileSyncSettingTests {
     private static let megabyte = FileSyncLimit.megabyte
 
-    @Test("Limits are named the way a pane lists them")
-    func labels() {
-        #expect(FileSyncLimitLabel.text(for: 0) == "Off")
-        #expect(FileSyncLimitLabel.text(for: 5 * Self.megabyte) == "5 MB")
-        #expect(FileSyncLimitLabel.text(for: FileSyncLimit.ceiling) == "32 MB")
-        #expect(FileSyncLimitLabel.text(for: Self.megabyte * 25 / 2) == "12.5 MB")
-    }
-
-    @Test("A limit that is not a choice is slotted in among them, in order")
-    func choicesIncludeTheCurrentValue() {
-        #expect(FileSyncLimitLabel.choices(including: 5 * Self.megabyte) == FileSyncLimit.choices)
-        let odd = 3 * Self.megabyte
-        let choices = FileSyncLimitLabel.choices(including: odd)
-        #expect(choices.contains(odd))
-        #expect(choices == choices.sorted())
-        #expect(choices.count == FileSyncLimit.choices.count + 1)
-    }
-
     @MainActor
     @Test("The preference defaults to the ceiling, persists, and clamps what it is given")
     func preference() throws {

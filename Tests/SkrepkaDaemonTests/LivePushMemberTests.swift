@@ -65,13 +65,6 @@ struct LivePushMemberTests {
             PeerDocument.LivePushChoiceName.off,
         ]
         #expect(choices == Set(LivePushChoice.allCases.map(\.rawValue)))
-
-        let defaults: Set = [
-            PeerDocument.LivePushDefaultName.on,
-            PeerDocument.LivePushDefaultName.offBetweenAppleDevices,
-            PeerDocument.LivePushDefaultName.offForUnrecognisedPlatform,
-        ]
-        #expect(defaults == Set(LivePushDefault.allCases.map(Daemon.wireName)))
     }
 
     @Test("a peer from a version-1 daemon still decodes, with no live-push detail")

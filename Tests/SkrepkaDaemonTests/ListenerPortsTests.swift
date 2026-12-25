@@ -1,4 +1,4 @@
-import SkrepkaIPC
+import SkrepkaRules
 import SkrepkaSync
 import Testing
 
