@@ -9,7 +9,7 @@ import Testing
 
 /// File copies on the way in — read whole at capture — and file rows from
 /// another device as the history and the picker see them.
-@Suite("File sync in the daemon's capture path and documents", .temporaryFolders)
+@Suite("File sync in the daemon's capture path and documents", .temporaryFolders, .timeLimit(.minutes(1)))
 struct FileSyncDocumentTests {
     static let peer = String(repeating: "c", count: SyncDeviceID.hexLength)
 
@@ -37,6 +37,7 @@ struct FileSyncDocumentTests {
             Data("file:///Users/philipp/shot.png".utf8)
     ]
 
+    /// Verifies that a submitted selection stores each file's name and bytes.
     @Test("a submitted copy of several files is stored with every file's contents")
     func captureBundlesEveryFile() async throws {
         let (daemon, directory) = try ForeignFileWriteTests.daemon()
@@ -48,7 +49,7 @@ struct FileSyncDocumentTests {
         try Data("two".utf8).write(to: second)
         let list = [first, second].map(\.absoluteString).joined(separator: "\r\n")
 
-        let answer = await daemon.submit(
+        let answer = await daemon.submitAndWaitForHistory(
             SubmitRequest(representations: ["text/uri-list": Data(list.utf8).base64EncodedString()]))
         #expect(answer.ok)
 
@@ -101,6 +102,7 @@ struct FileSyncDocumentTests {
         #expect(pending?.filesStatus == ClipDocument.FilesStatusName.pending)
     }
 
+    /// Verifies that a submitted file over the sync limit still gets a row without a bundle.
     @Test("a copy of files over the limit is recorded without its contents")
     func captureHonoursTheLimit() async throws {
         let (daemon, directory) = try ForeignFileWriteTests.daemon()
@@ -108,7 +110,7 @@ struct FileSyncDocumentTests {
         let file = directory.appending(path: "big.txt")
         try Data("contents".utf8).write(to: file)
 
-        let answer = await daemon.submit(
+        let answer = await daemon.submitAndWaitForHistory(
             SubmitRequest(representations: [
                 "text/uri-list": Data(file.absoluteString.utf8).base64EncodedString()
             ]))
