@@ -13,6 +13,7 @@ extension Daemon {
         await copy(selector, style: .rich)
     }
 
+    /// Prepares `selector` in `style` and returns whether it reached the clipboard.
     func copy(_ selector: ClipSelector, style: PasteStyle) async -> ActionDocument {
         guard clipboard != nil else {
             return .refused(
@@ -41,14 +42,6 @@ extension Daemon {
                 subject: entry.contentHash
             )
         }
-        // `.copy`, unlike a live push's `.handoff`: a copy the user asked for
-        // is a copy, and hoisting it back to the top of the history is what
-        // every clipboard manager does. Not for a file row from another
-        // device, though: what is written is files in this machine's cache,
-        // or their names, and captured back it would be a second row pointing
-        // into a cache that is swept when the first one goes. Nor for a link
-        // or formatted text written as text alone, which would capture back
-        // as a text row.
         return await write(targets, as: plan.replacesRow ? .handoff : .copy, for: entry, pick: pick)
     }
 
@@ -60,11 +53,6 @@ extension Daemon {
         for entry: SQLiteHistoryStore.ClipListing,
         pick: Int
     ) async -> ActionDocument {
-        // Re-bound here rather than relied on from the guard at the top: the
-        // reads above are suspension points, and `performStop()` clears
-        // `clipboard` between them. The optional chain this replaces wrote
-        // nothing in that case and still answered `.succeeded`, so `skrepka
-        // copy` printed "Copied." over an unchanged clipboard.
         guard let clipboard else {
             return .refused(
                 """
@@ -76,7 +64,7 @@ extension Daemon {
         }
         guard pick == latestPick else {
             return .refused(
-                "another entry was picked while that one was being prepared, so it was not copied",
+                "another copy or pick was made while that entry was being prepared, so it was not copied",
                 subject: entry.contentHash
             )
         }

@@ -23,6 +23,11 @@ struct CLIRunnerTests {
         #expect(await CLIRunner.run(["copy"]) == 2)
     }
 
+    @Test("version exits without a daemon", arguments: ["version", "--version"])
+    func versionExitsZero(_ spelling: String) async {
+        #expect(await CLIRunner.run([spelling]) == 0)
+    }
+
     @Test("help exits 0")
     func helpExitsZero() async {
         for spelling in ["help", "--help", "-h"] {

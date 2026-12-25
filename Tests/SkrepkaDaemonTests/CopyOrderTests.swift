@@ -41,6 +41,64 @@ struct CopyOrderTests {
         #expect(await session.written == ["newer"])
     }
 
+    @Test("a real copy outdates a pick still being prepared", .timeLimit(.minutes(1)))
+    func realCopyWins() async throws {
+        var options = DaemonOptions()
+        options.syncEnabled = false
+        options.dataDirectory = TemporaryFolders.path("copy-order")
+        let daemon = try Daemon(options: options, environment: [:])
+        let session = RecordingSession()
+        await daemon.use(session)
+        for text in ["older", "newer"] {
+            let payload = ClipPayload(representations: [PasteboardType.string: Data(text.utf8)])
+            await daemon.store.capture(ClipItem(kind: .text, text: text, payload: payload))
+        }
+
+        let release = DispatchSemaphore(value: 0)
+        let (held, holding) = AsyncStream<Void>.makeStream()
+        let hold = Task(executorPreference: OwnThread()) {
+            await daemon.store.block(announcing: holding, until: release)
+        }
+        for await _ in held {}
+        let older = Task { await daemon.copy(.position(2)) }
+        while await daemon.latestPick < 1 { await Task.yield() }
+        _ = await daemon.noteCopy("copied-in-another-app")
+        release.signal()
+        await hold.value
+
+        #expect(await !older.value.ok)
+        #expect(await session.written.isEmpty)
+    }
+
+    @Test("an own write does not outdate a pick still being prepared", .timeLimit(.minutes(1)))
+    func ownWriteDoesNotOutdatePick() async throws {
+        var options = DaemonOptions()
+        options.syncEnabled = false
+        options.dataDirectory = TemporaryFolders.path("copy-order")
+        let daemon = try Daemon(options: options, environment: [:])
+        let session = RecordingSession()
+        await daemon.use(session)
+        for text in ["older", "newer"] {
+            let payload = ClipPayload(representations: [PasteboardType.string: Data(text.utf8)])
+            await daemon.store.capture(ClipItem(kind: .text, text: text, payload: payload))
+        }
+
+        let release = DispatchSemaphore(value: 0)
+        let (held, holding) = AsyncStream<Void>.makeStream()
+        let hold = Task(executorPreference: OwnThread()) {
+            await daemon.store.block(announcing: holding, until: release)
+        }
+        for await _ in held {}
+        let older = Task { await daemon.copy(.position(2)) }
+        while await daemon.latestPick < 1 { await Task.yield() }
+        _ = await daemon.noteOwnCopy("copied-in-another-app")
+        release.signal()
+        await hold.value
+
+        #expect(await older.value.ok)
+        #expect(await session.written == ["older"])
+    }
+
     @Test("picks made one after another are all written")
     func picksInTurn() async throws {
         var options = DaemonOptions()

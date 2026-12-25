@@ -26,6 +26,7 @@ extension Daemon {
     /// One place, and the one that can tell GNOME apart from Weston.
     static func remedy(for report: SessionProbe.Report?) -> String {
         guard let report else { return "run `skrepka doctor` for what this session offers" }
+        if let message = report.displayWaitMessage { return message }
         guard report.waylandDisplay == nil, report.x11Display == nil else {
             return report.problem?.asDiagnosticsProblem?.summary
                 ?? "run `skrepka doctor` for what this session offers"
@@ -46,27 +47,28 @@ extension Daemon {
     /// is the Shell extension submitting clips over the bus rather than the
     /// daemon refusing to run. `skrepka doctor` is what says so.
     ///
-    /// A session with no display at all is the one exception that is waited
-    /// out rather than stepped over — see ``waitForDisplay(attempt:)``.
+    /// Missing and unreachable displays are retried until the daemon stops.
     func startClipboard() async throws {
-        let probe = SessionProbe().run(environment: sessionEnvironment)
-        sessionReport = probe
         do {
             let running = try await ClipboardBackend.start(environment: sessionEnvironment)
             sessionReport = running.report
             clipboard = running
-            hasEverCaptured = true
             startCaptureLoop(over: running)
         } catch ClipboardBackend.StartError.unsupportedSession(let report) {
             sessionReport = report
             logger.warning(
                 "nothing to watch in this session",
                 metadata: [
-                    "reason": .string(report.problem?.reportLine ?? "no backend"),
+                    "reason": .string(
+                        report.displayWaitMessage ?? report.problem?.reportLine ?? "no backend"),
                     "remedy": .string(Self.remedy(for: report)),
                 ]
             )
-            if isWaitingForDisplay { waitForDisplay(attempt: 0) }
+            if isWaitingForDisplay {
+                waitForDisplay(attempt: 0)
+            } else if report.waylandDisplay != nil || report.x11Display != nil {
+                scheduleSessionRestart(attempt: 0)
+            }
         } catch ClipboardBackend.StartError.backendFailed(let report, let error) {
             sessionReport = report
             logger.error(
@@ -76,15 +78,8 @@ extension Daemon {
                     "error": .string(String(describing: error)),
                 ]
             )
-            scheduleSessionRestart(attempt: 0, isTransient: Self.isTransient(error))
+            scheduleSessionRestart(attempt: 0)
         }
-    }
-
-    /// Whether a backend start ran out of time rather than failed — see
-    /// ``scheduleSessionRestart(attempt:isTransient:)``.
-    static func isTransient(_ error: any Error) -> Bool {
-        if case ClipboardBackend.StartError.backendFailed(_, let inner) = error { return isTransient(inner) }
-        return (error as? LinuxSessionStartError) == .timedOut
     }
 
     /// Reads decisions until the backend stops, then rebuilds the session.
@@ -121,59 +116,26 @@ extension Daemon {
         scheduleSessionRestart(attempt: 0)
     }
 
-    /// Waits, re-probes, and starts whichever backend the session now implies.
-    ///
-    /// **Whether this ever gives up depends on whether a session has worked
-    /// here before, and the difference is the point.**
-    ///
-    /// A daemon that once had a backend and lost it is watching a compositor
-    /// restart — the phase's ninth "done when" is exactly that, and it names
-    /// logging out and back in, which comfortably outlasts the whole delay
-    /// list. Giving up on it would make the daemon survive a `kwin --replace`
-    /// and not a log-out, which is the wrong half. So it keeps retrying at the
-    /// last delay, indefinitely: one `SessionProbe` every thirty seconds is an
-    /// environment read and at most one connect attempt, which is not spinning.
-    ///
-    /// A daemon that has *never* had one, on a session that names a display,
-    /// has a backend that will not start there, and re-probing the same
-    /// display will not change that. So this gives up, says so once, and
-    /// leaves the daemon running for the sync and the history it can still
-    /// serve. A session naming no display at all never reaches here: that one
-    /// is waited out by ``waitForDisplay(attempt:)``.
-    ///
-    /// A backend that *timed out* is retried like a lost session: it did not
-    /// refuse, it only had no first read within
-    /// `LinuxSessionTiming.startupTimeout` — likeliest at login, just after the
-    /// display appeared — and that says nothing about the next attempt. Only
-    /// the latest failure counts, so a later refusal still gives up.
-    func scheduleSessionRestart(attempt: Int, isTransient: Bool = false) {
+    /// Rebuilds a failed session indefinitely, with the delay capped at thirty seconds.
+    /// `attempt` selects the delay; a missing desktop may return hours later.
+    func scheduleSessionRestart(attempt: Int) {
         guard !isStopping else { return }
         let last = Self.sessionRetryDelays.count - 1
-        guard attempt <= last || hasEverCaptured || isTransient else {
-            logger.error(
-                """
-                Gave up rebuilding the clipboard session. Nothing is being captured on this \
-                machine; sync and `skrepka list` still work. \(Self.remedy(for: sessionReport))
-                """
-            )
-            return
-        }
         let delay = Self.sessionRetryDelays[min(attempt, last)]
         captureTask = Task { [weak self] in
             do {
                 try await Task.sleep(for: delay)
             } catch {
-                // Cancelled: the daemon is stopping and there is nothing to
-                // rebuild for.
                 return
             }
-            // Queued, for the reason ``waitForDisplay(attempt:)`` is.
             await self?.enqueue { await $0.restartSession(attempt: attempt) }.value
         }
     }
 
+    /// Re-probes and starts capture for `attempt`, scheduling another try on failure.
     private func restartSession(attempt: Int) async {
         guard !isStopping else { return }
+        logger.debug("retrying the clipboard session", metadata: ["attempt": .stringConvertible(attempt)])
         let probe = SessionProbe().run(environment: sessionEnvironment)
         sessionReport = probe
         guard probe.backend != nil else {
@@ -184,7 +146,6 @@ extension Daemon {
             let running = try await ClipboardBackend.start(environment: sessionEnvironment)
             sessionReport = running.report
             clipboard = running
-            hasEverCaptured = true
             sessionRestarts += 1
             logger.notice(
                 "rebuilt the clipboard session",
@@ -195,7 +156,7 @@ extension Daemon {
             )
             startCaptureLoop(over: running)
         } catch {
-            scheduleSessionRestart(attempt: attempt + 1, isTransient: Self.isTransient(error))
+            scheduleSessionRestart(attempt: attempt + 1)
         }
     }
 
@@ -243,11 +204,22 @@ extension Daemon {
 extension Daemon: CaptureSink {
     package var fileLimit: Int { settings.fileSync.maximumBytes }
 
+    /// Outdates a pending pick for `contentHash` and returns its sync ticket.
     package func noteCopy(_ contentHash: String) async -> CopyTicket {
-        await session.copied(contentHash)
+        latestPick += 1
+        return await session.copied(contentHash)
     }
 
-    package func noteRefusedCopy() async { await session.copied(nil) }
+    /// Ends a pick being prepared when another application copies content.
+    package func noteRefusedCopy() async {
+        latestPick += 1
+        await session.copied(nil)
+    }
+
+    /// Offers a picked entry without outdating the next pick being prepared.
+    package func noteOwnCopy(_ contentHash: String) async -> CopyTicket {
+        await session.copied(contentHash)
+    }
 
     /// Stores a copy, calling a copied picture file one first: this store
     /// decodes no pictures, so the row's kind and size come from the header.
