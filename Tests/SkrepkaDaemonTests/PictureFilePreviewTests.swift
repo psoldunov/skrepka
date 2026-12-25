@@ -10,7 +10,7 @@ import Testing
 /// A picture copied in a file manager, as the picker sees it: an Image row with
 /// a preview, drawn from the copy's bundle, or from the file itself when there
 /// is no bundle — and never from a path another device named.
-@Suite("Previews of copied picture files", .temporaryFolders)
+@Suite("Previews of copied picture files", .temporaryFolders, .timeLimit(.minutes(1)))
 struct PictureFilePreviewTests {
     /// A 3 × 2 PNG written by ImageMagick; `SkrepkaCoreTests` has the rest of
     /// the formats.
@@ -25,15 +25,23 @@ struct PictureFilePreviewTests {
     static let gif =
         Data(base64Encoded: "R0lGODlhAwACAPAAAP8AAAAAACH5BAAAAAAALAAAAAADAAIAAAIChF8AOw==") ?? Data()
 
-    /// Submits one file to the given daemon and reports whether it was accepted.
+    /// Submits a file and waits until its row is stored.
+    /// - Parameters:
+    ///   - file: The copied file's URL.
+    ///   - daemon: The daemon that stores the copy.
+    /// - Returns: Whether the submission was accepted.
     static func submitCopy(of file: URL, to daemon: Daemon) async -> Bool {
         await submitCopy(of: [file], to: daemon)
     }
 
-    /// Submits ordered file URLs as one copy and reports whether the daemon accepted it.
+    /// Submits ordered files as one copy and waits until its row is stored.
+    /// - Parameters:
+    ///   - files: The copied file URLs, in clipboard order.
+    ///   - daemon: The daemon that stores the copy.
+    /// - Returns: Whether the submission was accepted.
     static func submitCopy(of files: [URL], to daemon: Daemon) async -> Bool {
         let uriList = files.map(\.absoluteString).joined(separator: "\r\n")
-        return await daemon.submit(
+        return await daemon.submitAndWaitForHistory(
             SubmitRequest(representations: [
                 "text/uri-list": Data(uriList.utf8).base64EncodedString()
             ])
