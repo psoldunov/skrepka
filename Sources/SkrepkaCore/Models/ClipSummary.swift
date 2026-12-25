@@ -80,26 +80,6 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         self.hasStackIcons = hasStackIcons
     }
 
-    /// The content's size as the row subtitle shows it, or nil when there is
-    /// nothing to show.
-    ///
-    /// Decimal units, matching what Finder reports for the same file: the
-    /// `.file` style counts a kilobyte as 1000 bytes, so a row and Get Info do
-    /// not disagree about the same file.
-    ///
-    /// Withheld from a concealed entry along with everything else about it. A
-    /// password manager's payload is text and gets no size anyway, but the rule
-    /// belongs with the other one rather than resting on that.
-    ///
-    /// - Parameter locale: defaults to the user's, which is what the picker
-    ///   wants — a French Mac says `1,5 Mo` where an American one says
-    ///   `1.5 MB`. Named so tests can pin one; asserting against the machine's
-    ///   locale is a test that passes in Cupertino and fails in Zurich.
-    public func sizeText(locale: Locale = .autoupdatingCurrent) -> String? {
-        guard !isConcealed, let byteCount else { return nil }
-        return byteCount.formatted(.byteCount(style: .file, spellsOutZero: false).locale(locale))
-    }
-
     /// Single-line preview, masked when the entry came from a password manager.
     ///
     /// An image has no text to collapse, so it is labelled by its dimensions.
@@ -115,40 +95,11 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         return kind.displayName
     }
 
-    /// What the row calls this entry: "Image", or "3 Images" when it holds
-    /// several files.
-    ///
-    /// Counted from ``fileCount`` rather than from the lines of ``text``, so a
-    /// row only ever claims files it can actually paste back.
-    public var typeLabel: String {
-        guard kind.isFileSystemEntry, fileCount > 1 else { return kind.displayName }
-        return "\(fileCount) \(kind.pluralDisplayName)"
-    }
-
-    /// Line count of the original text, shown as "3 lines" on multi-line rows.
+    /// Line count of the original text. For a file entry that counts names, so a
+    /// row never shows it there.
     public var lineCount: Int {
         guard !isConcealed else { return 1 }
         return max(1, text.split(whereSeparator: \.isNewline).count)
-    }
-
-    /// The "3 lines" a row shows, or nil when there is nothing worth saying.
-    ///
-    /// A file entry never has one. Its text is a list of file names, so counting
-    /// lines counts files — and it counted them from names the pasteboard
-    /// supplied rather than from files Skrepka kept, which is how a copy of
-    /// three pictures came to read "1402 × 578 · 3 lines" while holding one.
-    /// ``typeLabel`` says it properly.
-    public var lineCountText: String? {
-        guard !kind.isFileSystemEntry, lineCount > 1 else { return nil }
-        return "\(lineCount) lines"
-    }
-
-    /// The `1402 × 578` a row shows, or nil when no single picture is being
-    /// described — a selection of several files is previewed by its first, and
-    /// labelling the row with that one's dimensions describes the other two.
-    public var imageSizeText: String? {
-        guard !isConcealed, fileCount <= 1, let imageSize else { return nil }
-        return imageSize.description
     }
 
     /// Whether this entry is a picture, for counting and for anything that

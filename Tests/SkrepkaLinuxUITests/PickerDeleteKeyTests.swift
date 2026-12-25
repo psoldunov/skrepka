@@ -6,7 +6,7 @@ import Testing
 /// Alt belong to the search field.
 struct PickerDeleteKeyTests {
     private func command(_ keysym: UInt32, _ modifiers: PickerModifiers) -> PickerCommand {
-        PickerKeyMap.command(keysym: keysym, keycode: 0, modifiers: modifiers, pageJump: 5)
+        PickerKeyMap.command(keysym: keysym, keycode: 0, modifiers: modifiers)
     }
 
     @Test func altBackspaceDeletes() {

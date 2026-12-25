@@ -1,5 +1,6 @@
 import CGtk4
 import Foundation
+import SkrepkaCore
 import SkrepkaIPC
 
 /// The scrolling list of rows.
@@ -17,16 +18,10 @@ final class PickerListView {
     private let listWidget: UnsafeMutablePointer<GtkWidget>
     private let list: OpaquePointer
     private let menu: PickerContextMenu
-    /// Row index → content hash, so the selected row's menu can be opened by
-    /// key without threading the hash back out of the widget.
-    private var rowHashes: [String] = []
-    private var pinnedByHash: [String: Bool] = [:]
-    /// The documents the rows were built from, and the tiles they lead with,
-    /// for a longer list to extend while neither has changed.
-    private var built: [ClipDocument] = []
-    private var builtTiles: [PickerTile] = []
+    /// The rows on screen, in order.
+    private var built: [PickerRowView.Content] = []
     /// Each row's subtitle line, by hash, for a transfer to switch in place.
-    /// Replaced whole by ``setRows(_:text:visual:)``, which is what removes
+    /// Replaced whole by ``setRows(_:)``, which is what removes
     /// the rows these point into.
     private var transferSlots: [String: PickerTransferSlot] = [:]
     /// The fractions last shown, so rows built afterwards start in step.
@@ -36,10 +31,10 @@ final class PickerListView {
 
     /// A single click chooses the row.
     var onActivate: ((String) -> Void)?
-    /// The pointer entering a row selects it — once the pointer has moved.
+    /// The pointer entered a row.
     var onHover: ((String) -> Void)?
-    /// The pointer actually moved over the list, so hover may select now.
-    var onPointerMoved: (() -> Void)?
+    /// The list scrolled, or its rows or its height changed what is in view.
+    var onViewChanged: (() -> Void)?
     /// Context-menu items, given the row's hash.
     var onPin: ((String) -> Void)?
     var onCopyPlain: ((String) -> Void)?
@@ -66,7 +61,13 @@ final class PickerListView {
         self.list = list
         self.menu = menu
         wireMenu()
-        wireMotion()
+        if let adjustment = gtk_scrolled_window_get_vadjustment(scrollBox) {
+            for signal in ["value-changed", "changed"] {
+                GtkSignal.connect(UnsafeMutableRawPointer(adjustment), signal) { [weak self] in
+                    self?.onViewChanged?()
+                }
+            }
+        }
         PickerRowSignals.onBottomEdge(scrollBox) { [weak self] in self?.onEndReached?() }
     }
 
@@ -78,58 +79,66 @@ final class PickerListView {
         menu.onClosed = { [weak self] in self?.onMenuClosed?() }
     }
 
-    /// A list-wide motion controller arms hover: a pointer already inside when
-    /// the surface maps emits a crossing but no motion, so the row under it is
-    /// not selected until the pointer truly moves.
-    private func wireMotion() {
-        guard let motion = gtk_event_controller_motion_new() else { return }
-        PickerRowSignals.onMotion(motion) { [weak self] in self?.onPointerMoved?() }
-        gtk_widget_add_controller(listWidget, motion)
+    /// The heights of the rows, in order.
+    var rowHeights: [Int32] { built.map { metrics.rowHeight(for: $0.row) } }
+
+    /// The places of the rows in view.
+    var rowsInView: Range<Int> {
+        guard let adjustment = gtk_scrolled_window_get_vadjustment(scrollBox) else { return 0..<0 }
+        return metrics.rowsInView(
+            rowHeights,
+            offset: gtk_adjustment_get_value(adjustment),
+            height: gtk_adjustment_get_page_size(adjustment))
     }
 
-    /// Shows `documents`: appends the new rows when they only extend the list,
-    /// and rebuilds every row otherwise.
+    /// Shows `rows`: appends the new ones when they only extend the list, and
+    /// rebuilds every one otherwise.
     ///
-    /// - Parameters:
-    ///   - documents: The rows to show, in order.
-    ///   - text: The words of a row.
-    ///   - visual: What a row leads with, and its cached pictures, front first.
-    /// - Returns: Whether the rows already built were kept.
-    func setRows(
-        _ documents: [ClipDocument],
-        text: (ClipDocument) -> PickerRowText,
-        visual: (ClipDocument) -> PickerRowView.Visual
-    ) -> Bool {
-        let visuals = documents.map(visual)
-        let tiles = visuals.map { $0.tile }
-        let start = PickerPaging.appendStart(built: built, next: documents).flatMap {
-            tiles.starts(with: builtTiles) ? $0 : nil
-        }
-        if start == nil {
+    /// - Parameter rows: What to show, in order.
+    func setRows(_ rows: [PickerRowView.Content]) {
+        let start = PickerPaging.appendStart(built: built.map(\.document), next: rows.map(\.document))
+        let kept = zip(built, rows).allSatisfy { $0.row == $1.row } ? start ?? 0 : 0
+        if kept == 0 {
             gtk_list_box_remove_all(list)
             transferSlots = [:]
         }
-        built = documents
-        builtTiles = tiles
-        rowHashes = documents.map(\.contentHash)
-        pinnedByHash = Dictionary(documents.map { ($0.contentHash, $0.isPinned) }) { first, _ in first }
-        for (index, document) in documents.enumerated().dropFirst(start ?? 0) {
-            guard
-                let row = PickerRowView.make(
-                    document,
-                    text: text(document),
-                    index: index,
-                    visual: visuals[index],
-                    metrics: metrics
-                )
-            else { continue }
-            let hash = document.contentHash
-            attach(row.row, hash: hash)
-            gtk_list_box_append(list, row.row)
-            transferSlots[hash] = row.transfer
-            row.transfer.show(transferFractions[hash])
+        built = rows
+        for (index, content) in rows.enumerated().dropFirst(kept) {
+            guard let row = gtk_list_box_row_new() else { continue }
+            attach(row, hash: content.document.contentHash)
+            gtk_list_box_append(list, row)
+            fill(index)
         }
-        return start != nil
+    }
+
+    /// Redraws one row in place, leaving the others and the scroll position
+    /// alone. Nothing happens when the entry is not in the list.
+    ///
+    /// - Parameter content: The row's new content.
+    func update(_ content: PickerRowView.Content) {
+        let hash = content.document.contentHash
+        guard let index = built.firstIndex(where: { $0.document.contentHash == hash }) else { return }
+        built[index] = content
+        fill(index)
+    }
+
+    /// Puts what a row says and leads with into its widget.
+    ///
+    /// - Parameter index: The row's place.
+    private func fill(_ index: Int) {
+        let content = built[index]
+        guard let row = gtk_list_box_get_row_at_index(list, Int32(index)),
+            let body = PickerRowView.make(content, index: index, metrics: metrics)
+        else { return }
+        gtk_list_box_row_set_child(row, body.widget)
+        let hash = content.document.contentHash
+        transferSlots[hash] = body.transfer
+        body.transfer.show(transferFractions[hash])
+    }
+
+    /// Whether the entry `hash` is pinned.
+    private func isPinned(_ hash: String) -> Bool {
+        built.first { $0.document.contentHash == hash }?.document.isPinned ?? false
     }
 
     /// Switches each row between its subtitle and a progress bar, in place.
@@ -167,7 +176,7 @@ final class PickerListView {
                 guard let self else { return }
                 self.menu.open(
                     hash: hash,
-                    pinned: self.pinnedByHash[hash] ?? false,
+                    pinned: self.isPinned(hash),
                     over: row,
                     x: xCoordinate,
                     y: yCoordinate)
@@ -186,19 +195,18 @@ final class PickerListView {
         guard let row = gtk_list_box_get_selected_row(list), let rowWidget = skrepka_row_as_widget(row)
         else { return }
         let index = Int(gtk_list_box_row_get_index(row))
-        guard rowHashes.indices.contains(index) else { return }
-        let hash = rowHashes[index]
-        menu.open(hash: hash, pinned: pinnedByHash[hash] ?? false, over: rowWidget, x: 24, y: 24)
+        let document = built[index].document
+        menu.open(hash: document.contentHash, pinned: document.isPinned, over: rowWidget, x: 24, y: 24)
     }
 
     /// Selects the row at `index`, or none, scrolling to it when `revealing`.
-    func select(index: Int?, reveal revealing: Bool = true) {
+    func select(index: Int?, reveal revealing: Bool) {
         guard let index, let row = gtk_list_box_get_row_at_index(list, Int32(index)) else {
             gtk_list_box_unselect_all(list)
             return
         }
         gtk_list_box_select_row(list, row)
-        if revealing { reveal(row) }
+        if revealing { reveal(row, at: index) }
     }
 
     func scrollToTop() {
@@ -206,15 +214,10 @@ final class PickerListView {
         gtk_adjustment_set_value(adjustment, gtk_adjustment_get_lower(adjustment))
     }
 
-    /// Scrolls the least amount that brings `row` fully into view.
-    private func reveal(_ row: UnsafeMutablePointer<GtkListBoxRow>) {
-        guard let rowWidget = skrepka_row_as_widget(row),
-            let adjustment = gtk_scrolled_window_get_vadjustment(scrollBox)
-        else { return }
-        var bounds = graphene_rect_t()
-        guard gtk_widget_compute_bounds(rowWidget, listWidget, &bounds) != 0 else { return }
-        let top = Double(bounds.origin.y)
-        let height = Double(bounds.size.height)
+    /// Scrolls the least amount that brings the row at `index` fully into view.
+    private func reveal(_ row: UnsafeMutablePointer<GtkListBoxRow>, at index: Int) {
+        guard let adjustment = gtk_scrolled_window_get_vadjustment(scrollBox) else { return }
+        let (top, height) = span(of: row, at: index)
         let value = gtk_adjustment_get_value(adjustment)
         let page = gtk_adjustment_get_page_size(adjustment)
         if top < value {
@@ -222,5 +225,20 @@ final class PickerListView {
         } else if top + height > value + page {
             gtk_adjustment_set_value(adjustment, top + height - page)
         }
+    }
+
+    /// Where the row at `index` is in the list. One added this frame has no
+    /// bounds yet, so its place is worked out.
+    private func span(
+        of row: UnsafeMutablePointer<GtkListBoxRow>, at index: Int
+    ) -> (top: Double, height: Double) {
+        var bounds = graphene_rect_t()
+        guard let widget = skrepka_row_as_widget(row), gtk_widget_get_height(widget) > 0,
+            gtk_widget_compute_bounds(widget, listWidget, &bounds) != 0
+        else {
+            let heights = rowHeights
+            return (Double(metrics.rowTops(heights)[index]), Double(heights[index]))
+        }
+        return (Double(bounds.origin.y), Double(bounds.size.height))
     }
 }

@@ -16,14 +16,6 @@ struct FileIconStackView: View {
     /// Icons front first, as ``ClipSummary/stackIcons`` stores them.
     let images: [NSImage]
 
-    /// Nil when there is nothing to stack, so the row can fall through to its
-    /// preview or its kind symbol with one `if let` instead of two checks that
-    /// could disagree.
-    init?(images: [NSImage]) {
-        guard !images.isEmpty else { return nil }
-        self.images = images
-    }
-
     /// Side of the front icon. The tile is larger than this so the layers behind
     /// have somewhere to lean.
     ///

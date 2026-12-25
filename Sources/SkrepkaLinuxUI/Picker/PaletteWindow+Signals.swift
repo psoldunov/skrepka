@@ -29,8 +29,7 @@ extension PaletteWindow {
         let command = PickerKeyMap.command(
             keysym: keysym,
             keycode: keycode,
-            modifiers: PickerModifiers(rawValue: state),
-            pageJump: PaletteWindow.pageJump)
+            modifiers: PickerModifiers(rawValue: state))
         guard command != .type else { return 0 }
         palette.onCommand?(command)
         return 1

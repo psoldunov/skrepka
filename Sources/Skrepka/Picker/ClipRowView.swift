@@ -8,16 +8,12 @@ import SwiftUI
 /// object rather than a stack of pills.
 struct ClipRowView: View {
     let item: ClipSummary
+    let row: PickerRow
     let index: Int
     let isSelected: Bool
-    /// Resolved by the list, so the row draws its picture in the same pass it
-    /// draws everything else. See ``ClipThumbnailView/image``.
-    let thumbnail: NSImage?
-    /// Resolved by the list for the same reason, and empty for every row that
-    /// does not hold several files. See ``ClipThumbnailView/stackImages``.
-    let stackImages: [NSImage]
-    /// Whether a synced file row's files came — see `PickerModel.filesNote(for:)`.
-    let filesNote: String?
+    /// Resolved by the list, so the row draws its pictures in the same pass it
+    /// draws everything else. See ``ClipThumbnailView/pictures``.
+    let pictures: [NSImage]
     /// How far the row's bytes have got on their way from a peer, or nil —
     /// see `PickerModel.transferFraction(for:)`. While it is set the subtitle
     /// gives way to a progress bar, in the same line.
@@ -25,7 +21,7 @@ struct ClipRowView: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            ClipThumbnailView(item: item, image: thumbnail, stackImages: stackImages)
+            ClipThumbnailView(row: row, pictures: pictures)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.previewText)
@@ -37,7 +33,7 @@ struct ClipRowView: View {
                 if let transferFraction {
                     TransferBarView(fraction: transferFraction, isSelected: isSelected)
                 } else {
-                    subtitle
+                    Text(subtitle)
                         .font(.system(size: 11))
                         .lineLimit(1)
                         .foregroundStyle(
@@ -64,7 +60,7 @@ struct ClipRowView: View {
             }
         }
         .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: PickerMetrics.rowHeight(for: item), alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: PickerMetrics.rowHeight(for: row), alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 8)
                 .fill(isSelected ? Color.accentColor : .clear)
@@ -72,25 +68,12 @@ struct ClipRowView: View {
         .contentShape(.rect(cornerRadius: 8))
     }
 
-    private var subtitle: Text {
-        var parts: [String] = [item.typeLabel]
-        if let filesNote {
-            parts.append(filesNote)
+    /// Sizes and ages read as the rest of the Mac does: Finder's decimal units,
+    /// in the user's language.
+    private var subtitle: String {
+        row.subtitle(age: item.createdAt.formatted(.relative(presentation: .numeric))) { bytes in
+            bytes.formatted(.byteCount(style: .file, spellsOutZero: false))
         }
-        if let imageSizeText = item.imageSizeText {
-            parts.append(imageSizeText)
-        }
-        if let sizeText = item.sizeText() {
-            parts.append(sizeText)
-        }
-        if let lineCountText = item.lineCountText {
-            parts.append(lineCountText)
-        }
-        if let name = item.sourceBundleID.flatMap(AppNameCache.shared.displayName(forBundleID:)) {
-            parts.append(name)
-        }
-        parts.append(item.createdAt.formatted(.relative(presentation: .numeric)))
-        return Text(parts.joined(separator: " · "))
     }
 }
 

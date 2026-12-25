@@ -21,19 +21,20 @@ enum PickerMetrics {
         searchFieldHeight + footerHeight + separatorHeight * 2
     }
 
-    /// A row is tall when it draws something worth looking at: a picture, or the
-    /// stack of icons a copy of several files gets. Both need the height; a kind
-    /// symbol does not, and text rows stay compact because most rows are text.
-    static func rowHeight(for item: ClipSummary) -> CGFloat {
-        guard !item.isConcealed else { return standardRowHeight }
-        return item.hasThumbnail || item.hasStackIcons ? imageRowHeight : standardRowHeight
+    static func rowHeight(for row: PickerRow) -> CGFloat {
+        row.isTall ? imageRowHeight : standardRowHeight
     }
+
+    /// Rows enough to fill the tallest panel. Those past them cannot change its
+    /// height, and there can be thousands.
+    private static let fillingRowCount = Int(PickerPlacement.maximumHeight / standardRowHeight) + 1
 
     /// Height the panel wants for these results, before the screen clamps it.
     static func panelHeight(for items: [ClipSummary]) -> CGFloat {
         guard !items.isEmpty else { return chromeHeight + emptyStateHeight }
-        let rows = items.reduce(0) { $0 + rowHeight(for: $1) }
-        let spacing = rowSpacing * CGFloat(max(0, items.count - 1))
+        let filling = items.prefix(fillingRowCount)
+        let rows = filling.reduce(0) { $0 + rowHeight(for: PickerRow($1)) }
+        let spacing = rowSpacing * CGFloat(filling.count - 1)
         return chromeHeight + listVerticalPadding * 2 + rows + spacing
     }
 }

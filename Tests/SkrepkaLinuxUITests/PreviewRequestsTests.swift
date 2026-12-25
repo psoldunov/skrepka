@@ -7,44 +7,104 @@ import Testing
 /// When the picker asks the daemon for a row's picture again, and when it does
 /// not.
 struct PreviewRequestsTests {
-    @Test("a picture is asked for once while its answer is outstanding, however often the list redraws")
-    func askedOnce() {
-        let asked = PreviewRequests().asking("a")
-        #expect(!asked.needsAsking("a"))
-        #expect(asked.needsAsking("b"))
+    /// A list of single pictures, hashed by their place in it.
+    ///
+    /// - Parameter count: How many.
+    /// - Returns: The rows.
+    private func pictures(_ count: Int) -> [ClipDocument] {
+        (0..<count).map { index in
+            ClipDocument(
+                contentHash: "\(index)",
+                preview: "",
+                kind: "image",
+                isPinned: false,
+                createdAt: Date(timeIntervalSince1970: 0),
+                byteCount: nil,
+                representations: [],
+                hasPreview: true)
+        }
     }
 
-    @Test("an outstanding request is not sent a second time because the picker reopened")
-    func pendingSurvivesReopening() {
-        #expect(!PreviewRequests().asking("slow").reopened().needsAsking("slow"))
+    /// Whether `requests` would ask for the one picture of a one-row list.
+    private func asks(_ requests: PreviewRequests, isCached: Bool = false) -> Bool {
+        !requests.next(for: pictures(1), inView: 0..<1, isCached: { _ in isCached }).isEmpty
+    }
+
+    @Test("the pictures asked for are those in view first, wherever the list is scrolled to")
+    func followsTheView() {
+        let next = PreviewRequests().next(for: pictures(200), inView: 25..<34, isCached: { _ in false })
+        #expect(next.map(\.hash) == ["25", "26", "27", "28", "29", "30"])
+    }
+
+    @Test("as answers come in it goes on to a few rows either side of the view, and stops there")
+    func leadsTheView() {
+        var requests = PreviewRequests()
+        var asked: [String] = []
+        while true {
+            let next = requests.next(for: pictures(200), inView: 25..<34, isCached: asked.contains)
+            guard !next.isEmpty else { break }
+            asked += next.map(\.key)
+            requests = next.reduce(requests) { $0.asking($1.key).answered($1.key, .decoded) }
+        }
+        #expect(asked == (Array(25..<40) + (19..<25).reversed()).map(String.init))
+    }
+
+    @Test("a fling down the list never leaves more than six requests waiting")
+    func boundsWhatIsWaiting() {
+        let first = PreviewRequests().next(for: pictures(200), inView: 0..<9, isCached: { _ in false })
+        let asked = first.reduce(PreviewRequests()) { $0.asking($1.key) }
+        #expect(asked.next(for: pictures(200), inView: 150..<159, isCached: { _ in false }).isEmpty)
+        let answered = asked.answered(first[0].key, .decoded)
+        let next = answered.next(for: pictures(200), inView: 150..<159, isCached: { _ in false })
+        #expect(next.map(\.hash) == ["150"])
+    }
+
+    @Test("a picture is asked for once while its answer is outstanding, even across a reopening")
+    func askedOnce() {
+        #expect(asks(PreviewRequests()))
+        #expect(!asks(PreviewRequests().asking("0")))
+        #expect(!asks(PreviewRequests().asking("0").reopened()))
     }
 
     @Test("an answer with no picture is asked for again when the picker next opens, and not before")
     func noPictureIsRetriedOnReopen() {
-        let answered = PreviewRequests().asking("gone").answered("gone", .noPicture)
-        #expect(!answered.needsAsking("gone"))
-
-        let reopened = answered.reopened()
-        #expect(reopened.needsAsking("gone"))
-
-        // Answered without one again: the next opening retries it once more,
-        // rather than the first retry being the last.
-        let again = reopened.asking("gone").answered("gone", .noPicture).reopened()
-        #expect(again.needsAsking("gone"))
+        let answered = PreviewRequests().asking("0").answered("0", .noPicture)
+        #expect(!asks(answered))
+        #expect(asks(answered.reopened()))
+        #expect(asks(answered.reopened().asking("0").answered("0", .noPicture).reopened()))
     }
 
     @Test("bytes that would not decode are never asked for again")
     func undecodableIsSettled() {
-        let settled = PreviewRequests().asking("webp").answered("webp", .undecodable)
-        #expect(!settled.needsAsking("webp"))
-        #expect(!settled.reopened().needsAsking("webp"))
+        #expect(!asks(PreviewRequests().asking("0").answered("0", .undecodable).reopened()))
     }
 
     @Test("a decoded picture is left to the thumbnail cache, so an evicted one is asked for again")
     func decodedIsForgotten() {
-        let decoded = PreviewRequests().asking("shot").answered("shot", .decoded)
-        #expect(decoded.needsAsking("shot"))
-        #expect(decoded == PreviewRequests())
+        let decoded = PreviewRequests().asking("0").answered("0", .decoded)
+        #expect(!asks(decoded, isCached: true))
+        #expect(asks(decoded))
+    }
+
+    @Test(
+        "a stack waits at the first pending layer and closes the gap left by a failed one",
+        arguments: [
+            ([], [], []),
+            ([1, 2], [], []),
+            ([1, 2], [0], [1, 2]),
+            ([0, 2], [], [0]),
+            ([0, 2], [1], [0, 2]),
+            ([2], [0], []),
+            ([0, 1, 2], [], [0, 1, 2]),
+            ([], [0, 1, 2], []),
+        ] as [([UInt32], [UInt32], [UInt32])])
+    func drawable(loaded: [UInt32], failed: [UInt32], drawn: [UInt32]) {
+        let targets = (0..<3).map { PreviewTarget(hash: "s", layer: $0) }
+        let cache = Dictionary(uniqueKeysWithValues: loaded.map { (targets[Int($0)].key, $0) })
+        let requests = failed.reduce(PreviewRequests()) {
+            $0.answered(targets[Int($1)].key, .noPicture)
+        }
+        #expect(requests.drawable(targets, cached: { cache[$0] }) == drawn)
     }
 
     @Test("an answer is read from the document and whether its bytes decoded")

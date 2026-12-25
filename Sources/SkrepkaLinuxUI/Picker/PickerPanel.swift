@@ -18,6 +18,9 @@ final class PickerPanel {
     /// Whether the middle says the daemon could not be reached, which the next
     /// reply has to replace even when its rows are the ones already held.
     private(set) var isShowingFailure = false
+    /// The pointer moved over the panel, in its coordinates, which do not
+    /// scroll with the list.
+    var onPointerMoved: ((Double, Double) -> Void)?
 
     init?() {
         guard let searchBar = PickerSearchBar(),
@@ -47,6 +50,10 @@ final class PickerPanel {
         self.root = root
         apply(.standard)
         showList()
+        if let motion = gtk_event_controller_motion_new() {
+            PickerRowSignals.onMotion(motion) { [weak self] in self?.onPointerMoved?($0, $1) }
+            gtk_widget_add_controller(root, motion)
+        }
     }
 
     /// Sizes the search row, the footer, the rows and the empty state for an

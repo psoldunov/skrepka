@@ -36,7 +36,7 @@ final class ThumbnailCache {
     /// decoded for another: one decoded smaller would be stretched, one
     /// decoded larger would hold memory for nothing. Nothing is lost —
     /// ``PreviewRequests`` asks again for a picture this cache no longer holds
-    /// the next time its row is drawn.
+    /// the next time its row is in view.
     func resize(for metrics: PaletteMetrics) {
         let preview = metrics.previewSize
         let next = PixelSize(width: Int(preview.width), height: Int(preview.height))
@@ -50,20 +50,6 @@ final class ThumbnailCache {
     /// The cached texture for `hash`, marked most-recently-used, or nil.
     func texture(for hash: String) -> OpaquePointer? {
         store.take(hash)
-    }
-
-    /// The pictures `document`'s tile can draw now, front first.
-    ///
-    /// - Parameters:
-    ///   - document: The row's entry.
-    ///   - requests: What has been answered without a picture.
-    /// - Returns: The cached textures ``PickerTile/frontRun(_:)`` lets through.
-    func textures(for document: ClipDocument, requests: PreviewRequests) -> [OpaquePointer] {
-        PickerTile.frontRun(
-            PickerTile(document).targets(hash: document.contentHash).map { target in
-                if let texture = texture(for: target.key) { return .loaded(texture) }
-                return requests.hasFailed(target.key) ? .failed : .pending
-            })
     }
 
     func contains(_ hash: String) -> Bool {

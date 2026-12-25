@@ -44,7 +44,7 @@
 
             let summary = try #require(store.items.first)
             #expect(summary.fileCount == 2)
-            #expect(summary.typeLabel == "2 Images")
+            #expect(PickerRow(summary).typeLabel == "2 Images")
             // Both files come back for the paste, not just the one in the payload.
             let contents = try #require(store.contents(for: summary.id))
             #expect(contents.fileURLs == [first, second])
@@ -65,11 +65,10 @@
             await store.capture(selectionItem([picture, document]))
 
             let summary = try #require(store.items.first)
-            #expect(summary.typeLabel == "2 Files")
-            // Previewed by its first file all the same — the picture is still worth
-            // showing, it just does not describe the document beside it.
+            #expect(PickerRow(summary).typeLabel == "2 Files")
+            // Previewed by its first file all the same: the picture is still worth
+            // showing.
             #expect(summary.hasThumbnail)
-            #expect(summary.imageSizeText == nil)
         }
 
         @Test("A row holding one file lists that one file for the paste")
@@ -87,7 +86,7 @@
 
             let summary = try #require(store.items.first)
             #expect(summary.fileCount == 1)
-            #expect(summary.typeLabel == "File")
+            #expect(PickerRow(summary).typeLabel == "File")
             let contents = try #require(store.contents(for: summary.id))
             #expect(contents.fileURLs == [url])
         }
@@ -221,7 +220,7 @@
 
             let summary = try #require(store.items.first)
             #expect(summary.fileCount == urls.count)
-            #expect(summary.typeLabel == "\(urls.count) Files")
+            #expect(PickerRow(summary).typeLabel == "\(urls.count) Files")
             let contents = try #require(store.contents(for: summary.id))
             #expect(contents.fileURLs == urls)
         }

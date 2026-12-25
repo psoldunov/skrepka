@@ -51,7 +51,7 @@ extension HistoryStoringTests {
 
         let summary = try #require(try await store.summaries().first)
         #expect(summary.fileCount == 2)
-        #expect(summary.typeLabel == "2 Files")
+        #expect(PickerRow(summary).typeLabel == "2 Files")
 
         let contents = try #require(await store.contents(for: summary.id))
         #expect(contents.fileURLs == files)
@@ -120,7 +120,7 @@ extension HistoryStoringTests {
 
         let summary = try #require(try await store.summaries().first)
         #expect(summary.fileCount == 0)
-        #expect(summary.typeLabel == "Text")
+        #expect(PickerRow(summary).typeLabel == "Text")
         #expect(try #require(await store.contents(for: summary.id)).fileURLs.isEmpty)
     }
 

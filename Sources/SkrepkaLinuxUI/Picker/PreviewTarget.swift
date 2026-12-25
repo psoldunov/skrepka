@@ -1,3 +1,4 @@
+import SkrepkaCore
 import SkrepkaIPC
 
 /// One picture the picker asks the daemon for: an entry's own, or one layer of
@@ -17,6 +18,22 @@ public struct PreviewTarget: Hashable, Sendable {
     public init(hash: String, layer: UInt32? = nil) {
         self.hash = hash
         self.layer = layer
+    }
+
+    /// The pictures a row of `document` can draw, front first: one for each file
+    /// of the stack a copy of several image files leads with, or the entry's own.
+    ///
+    /// - Parameter document: The entry.
+    /// - Returns: What to ask the daemon for; empty when it has no picture.
+    static func pictures(of document: ClipDocument) -> [PreviewTarget] {
+        guard document.hasPreview, !document.isConcealed else { return [] }
+        let count = document.fileCount ?? 0
+        guard document.kind == ClipKind.imageFile.rawValue, count > 1 else {
+            return [PreviewTarget(hash: document.contentHash)]
+        }
+        return (0..<min(count, FileSelection.maximumStackedIcons)).map {
+            PreviewTarget(hash: document.contentHash, layer: UInt32($0))
+        }
     }
 
     /// What ``ThumbnailCache`` and ``PreviewRequests`` file this picture under.

@@ -74,39 +74,6 @@ struct PickerPageTests {
         await link.shutdown()
     }
 
-    @Test("a hidden picker draws no reply")
-    func hiddenDrawsNothing() {
-        #expect(!PickerModel().draws(replyTo: "", isVisible: false))
-        #expect(!PickerModel(query: "abc").draws(replyTo: "", isVisible: false))
-        #expect(!PickerModel(query: "abc").draws(replyTo: "abc", isVisible: false))
-    }
-
-    @Test("a visible picker draws only the reply to what the field holds")
-    func visibleDrawsItsOwnQuery() {
-        #expect(PickerModel().draws(replyTo: "", isVisible: true))
-        #expect(PickerModel(query: "abc").draws(replyTo: "abc", isVisible: true))
-        #expect(!PickerModel(query: "abc").draws(replyTo: "ab", isVisible: true))
-        #expect(!PickerModel(query: "abc").draws(replyTo: "", isVisible: true))
-    }
-
-    @Test("the model keeps the daemon's total, less each row deleted")
-    func totalFollowsTheRows() {
-        let rows = [PagedDaemon.clip("a"), PagedDaemon.clip("b")]
-        let model = PickerModel().withRows(rows, total: 9812).withQuery("x").movingSelection(by: 1)
-
-        #expect(model.total == 9812)
-        #expect(model.removing(hash: "a").total == 9811)
-    }
-
-    @Test("a total that changed is drawn even when the page did not")
-    func aNewTotalIsDrawn() {
-        let rows = [PagedDaemon.clip("a")]
-        let model = PickerModel().withRows(rows, total: 300)
-
-        #expect(model.needsDrawing(rows, total: 299, overFailure: false))
-        #expect(!model.needsDrawing(rows, total: 300, overFailure: false))
-    }
-
     @Test("the count says how much of the total is on screen")
     func countLabel() {
         let english = Locale(identifier: "en_US")
