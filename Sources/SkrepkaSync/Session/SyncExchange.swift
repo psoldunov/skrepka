@@ -19,7 +19,18 @@ struct SyncExchange: Sendable {
     /// Bytes this exchange may fetch — ``PeerLink/payloadBudgetPerSync``
     /// outside a test.
     let budget: Int
+    /// The committed merge counts and any failure that followed during payload fetching.
+    struct Outcome: Sendable {
+        let learned: Int
+        let changes: Int
+        let payloadFailure: (any Error)?
+    }
 
+    /// Creates an exchange with the normal payload budget.
+    /// - Parameter runtime: The receiving device's sync services.
+    /// - Parameter initiator: The established peer connection.
+    /// - Parameter priority: A pushed hash to fetch first, if present.
+    /// - Parameter onFetched: Receives completed payloads.
     init(
         runtime: SyncRuntime,
         initiator: SyncInitiator,
@@ -35,6 +46,12 @@ struct SyncExchange: Sendable {
         )
     }
 
+    /// Creates an exchange with an explicit payload budget.
+    /// - Parameter runtime: The receiving device's sync services.
+    /// - Parameter initiator: The established peer connection.
+    /// - Parameter priority: A pushed hash to fetch first, if present.
+    /// - Parameter budget: Maximum payload bytes to fetch.
+    /// - Parameter onFetched: Receives completed payloads.
     init(
         runtime: SyncRuntime,
         initiator: SyncInitiator,
@@ -49,31 +66,40 @@ struct SyncExchange: Sendable {
         self.onFetched = onFetched
     }
 
-    /// Runs the exchange and answers how many items this device did not have
-    /// before.
+    /// Runs an index exchange and fetches missing payloads.
+    /// - Returns: Committed history counts and any subsequent payload failure.
+    /// - Throws: Index retrieval or merge failures, before a completed merge can be reported.
     ///
     /// **The whole index, every time, rather than a cursor.** A cursor would
     /// save the peer describing items this device already has, and it would buy
     /// that with a rule about which of `createdAt` and `deletedAt` it advances
     /// against and what happens to the items an interrupted round never reached.
-    /// The local half of the merge reads the full local index regardless —
-    /// `MergeEngine` needs all of it — so the saving is one direction of a few
-    /// hundred bytes per item, once every ``PeerLink/resyncInterval``. Re-asking
-    /// is also what makes the payload fetch self-healing: an item the budget
+    /// Re-asking also makes payload fetching self-healing: an item the budget
     /// skipped is offered again next round and picked up then.
-    func run() async throws -> Int {
+    ///
+    /// The local index is read after the offer arrives: the exchange takes real
+    /// time, and anything copied during it belongs in the merge.
+    func run() async throws -> Outcome {
         let offer = try await initiator.requestIndex(since: nil)
-        // Read after the offer arrives rather than before it: the exchange takes
-        // real time, and anything captured locally during it belongs in the
-        // merge's picture of what this device holds.
         let (localItems, plan) = try await runtime.store.mergeRemote(
             items: offer.items, tombstones: offer.tombstones, receivedAt: Date()
         )
-        try await fetchPayloads(offered: offer.items, holding: localItems, after: plan)
-        return plan.count { action in
-            if case .insert = action { return true }
+        let learned = plan.count {
+            if case .insert = $0 { return true }
             return false
         }
+        let changes = plan.count {
+            switch $0 {
+            case .insert, .bumpCreatedAt, .applyPin, .deleteLocally, .evictLocally: true
+            case .recordTombstone, .dropTombstone: false
+            }
+        }
+        do {
+            try await fetchPayloads(offered: offer.items, holding: localItems, after: plan)
+        } catch {
+            return Outcome(learned: learned, changes: changes, payloadFailure: error)
+        }
+        return Outcome(learned: learned, changes: changes, payloadFailure: nil)
     }
 
     // MARK: - Payloads

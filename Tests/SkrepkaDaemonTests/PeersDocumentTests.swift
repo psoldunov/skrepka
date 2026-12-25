@@ -17,11 +17,17 @@ struct PeersDocumentTests {
             (LinkEvent?.none, "idle"),
             (.connecting, "connecting"),
             (.synced(learned: 0), "synced"),
+            (.synced(learned: 0, changes: 3), "synced"),
+            (.synced(learned: 1, changes: 3), "synced, learned 1"),
             (.synced(learned: 3), "synced, learned 3"),
             (.pushed, "pushed"),
             (.failed(SyncTLSError.handshakeTimedOut), "failed: \(LinkFailure.insecure.sentence)"),
             (.failed(ServiceRefusal(text: "a\nb")), "failed: a b"),
         ] as [(LinkEvent?, String)])
+    /// Checks the legacy status spelling without counting metadata changes as learned items.
+    /// - Parameters:
+    ///   - event: The peer link report to display.
+    ///   - spelled: The expected client-facing text.
     func linkStates(event: LinkEvent?, spelled: String) {
         #expect(Daemon.linkState(event) == spelled)
     }
