@@ -54,7 +54,16 @@ extension Daemon {
             sessionReport = running.report
             clipboard = running
             startCaptureLoop(over: running)
-        } catch ClipboardBackend.StartError.unsupportedSession(let report) {
+        } catch let error as ClipboardBackend.StartError {
+            clipboardStartupFailed(error)
+        }
+    }
+
+    /// Records a backend startup failure and schedules recovery when it can help.
+    /// - Parameter error: The unsupported session or backend failure reported at startup.
+    func clipboardStartupFailed(_ error: ClipboardBackend.StartError) {
+        switch error {
+        case .unsupportedSession(let report):
             sessionReport = report
             logger.warning(
                 "nothing to watch in this session",
@@ -65,7 +74,7 @@ extension Daemon {
                 ]
             )
             clipboardUnavailable(report, attempt: 0)
-        } catch ClipboardBackend.StartError.backendFailed(let report, let error) {
+        case .backendFailed(let report, let error):
             sessionReport = report
             logger.error(
                 "the clipboard backend would not start",
@@ -213,19 +222,23 @@ extension Daemon: CaptureSink {
 
     /// Outdates a pending pick for `contentHash` and returns its sync ticket.
     package func noteCopy(_ contentHash: String) async -> CopyTicket {
+        lastOwnCopyHash = nil
         latestPick += 1
         return await session.copied(contentHash)
     }
 
     /// Ends a pick being prepared when another application copies content.
     package func noteRefusedCopy() async {
+        lastOwnCopyHash = nil
         latestPick += 1
         await session.copied(nil)
     }
 
-    /// Offers a picked entry without outdating the next pick being prepared.
+    /// Remembers `contentHash` as the last own copy without outdating a pick
+    /// being prepared, and returns its sync ticket.
     package func noteOwnCopy(_ contentHash: String) async -> CopyTicket {
-        await session.copied(contentHash)
+        lastOwnCopyHash = contentHash
+        return await session.copied(contentHash)
     }
 
     /// Stores a copy, calling a copied picture file one first: this store

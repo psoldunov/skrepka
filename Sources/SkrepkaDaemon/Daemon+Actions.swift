@@ -18,15 +18,15 @@ extension Daemon {
     /// untrusted-ish source on the same bus, and the exclusion list, the size
     /// ceiling and the privacy markers are exactly as relevant to it as to one
     /// the daemon read itself.
+    ///
+    /// - Parameter request: The client-observed clipboard representations and privacy hints.
+    /// - Returns: Whether the clip was recorded, or why it was refused.
+    ///
+    /// The encoded size is checked before decoding allocates the full payload.
     public func submit(_ request: SubmitRequest) async -> ActionDocument {
-        // Before the decode, not after it. `decodedRepresentations()` allocates
-        // the whole payload, so checking the size afterwards let any client on
-        // the session bus make this process allocate as much as it liked by
-        // sending one oversized submission. The encoded length bounds the
-        // decoded one from above, so this refuses early and the capture rules
-        // still decide on what it lets through.
         guard request.isWithinEncodedLimit else {
-            await intake.take(.rejectedTooLarge(byteCount: SubmitRequest.encodedSizeLimit), into: self)
+            let decision = CaptureDecision.rejectedTooLarge(byteCount: SubmitRequest.encodedSizeLimit)
+            await intake.take(decision, into: self)
             return .refused("that clip is over the \(SubmitRequest.sizeLimit)-byte limit")
         }
         guard let payloads = request.decodedRepresentations() else {
@@ -35,7 +35,8 @@ extension Daemon {
         refreshShellExtensionRegistration()
 
         let decision = Self.decision(on: request, payloads: payloads)
-        switch await intake.take(decision, into: self).value {
+        let isOwnWrite = decision.item?.contentHash == lastOwnCopyHash
+        switch await intake.take(decision, isOwnWrite: isOwnWrite, into: self).value {
         case .recorded(let contentHash):
             return .succeeded("recorded", subject: contentHash)
         case .storeFailed:

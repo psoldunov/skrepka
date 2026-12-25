@@ -40,7 +40,11 @@ public enum CLIConsole {
         } catch {
             let failure = error as NSError
             let cause = failure.userInfo[NSUnderlyingErrorKey] as? NSError ?? failure
-            exit(cause.domain == NSPOSIXErrorDomain && cause.code == Int(EPIPE) ? 0 : 1)
+            if cause.domain == NSPOSIXErrorDomain && cause.code == Int(EPIPE) {
+                if handle == .standardOutput { exit(0) }
+                return
+            }
+            exit(1)
         }
     }
 

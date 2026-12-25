@@ -213,6 +213,7 @@ extension AvahiDiscovery {
     private func restartBrowse() {
         for task in browseTasks { task.cancel() }
         browseTasks = []
+        finishBrowserSignals()
         browserPath = nil
         isBrowseReady = false
         // Gone with the daemon, like the service browser: nothing to free.

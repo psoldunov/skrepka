@@ -13,7 +13,7 @@ import SkrepkaSync
 /// ``PeerRecordWatch`` for why this exists and what counts as a change.
 ///
 /// **Subscribed before any browser exists**, for the reason the service browse
-/// is: the signal library filters on interface and member, not path, so one
+/// is: the ordered signal stream filters on interface, not path, so one
 /// subscription taken at browse start hears every record browser this process
 /// will ever create. The one gap left is a signal arriving before the
 /// `RecordBrowserNew` reply has been read — avahi 0.8 starts the browser as it
@@ -34,26 +34,11 @@ extension AvahiDiscovery {
     /// without bound.
     static let unclaimedSignalLimit = 64
 
-    /// Subscribes to the three record-browser signals. Called by the browse
-    /// before `ServiceBrowserNew`.
+    /// Subscribes to every record-browser member before any browser is created.
+    /// Returns the single consumer task, preserving additions and removals in bus order.
     func subscribeToRecordSignals() async throws -> [Task<Void, Never>] {
-        let members = [
-            AvahiNames.RecordBrowser.itemNew,
-            AvahiNames.RecordBrowser.itemRemove,
-            AvahiNames.RecordBrowser.failure,
-        ]
-        var tasks: [Task<Void, Never>] = []
-        for member in members {
-            let stream = try await signals(interface: AvahiNames.RecordBrowser.interface, member: member)
-            tasks.append(
-                Task { [weak self] in
-                    for await message in stream {
-                        guard !Task.isCancelled else { return }
-                        await self?.receiveRecordSignal(message)
-                    }
-                })
-        }
-        return tasks
+        let stream = try await browserSignals(interface: AvahiNames.RecordBrowser.interface)
+        return [consumeBrowserSignals(stream)]
     }
 
     // MARK: - Following the service browser

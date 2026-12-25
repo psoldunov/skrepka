@@ -80,6 +80,9 @@ package actor CaptureIntake {
     /// Takes one decision.
     ///
     /// - Parameters:
+    ///   - decision: The capture rules' result for the observed clipboard content.
+    ///   - isOwnWrite: Whether a submitted decision came from the current own write.
+    ///   - sink: The destination that stores and offers accepted copies.
     ///   - watcher: the watcher that made the decision, asked whether the copy
     ///     is still on the clipboard. Nil for a copy a client submitted.
     /// - Returns: a task that finishes with the outcome. Only a file copy's is
@@ -88,6 +91,7 @@ package actor CaptureIntake {
     package func take<Sink: CaptureSink>(
         _ decision: CaptureDecision,
         from watcher: ClipboardWatcher? = nil,
+        isOwnWrite: Bool = false,
         into sink: Sink
     ) async -> Task<Outcome, Never> {
         guard let item = decision.item else {
@@ -98,10 +102,11 @@ package actor CaptureIntake {
         newest = item.id
         let fileLimit = await sink.fileLimit
         let isNewest = await watcher?.isNewest(item.id) ?? true
-        let isOwnWrite = await watcher?.takeOwnWrite(item.id) ?? false
+        let watchedOwnWrite = await watcher?.takeOwnWrite(item.id) ?? false
         let ticket =
             isNewest
-            ? (isOwnWrite ? await sink.noteOwnCopy(item.contentHash) : await sink.noteCopy(item.contentHash))
+            ? ((isOwnWrite || watchedOwnWrite)
+                ? await sink.noteOwnCopy(item.contentHash) : await sink.noteCopy(item.contentHash))
             : nil
         let copy = Copy(
             item: item,

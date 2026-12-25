@@ -50,21 +50,32 @@ struct SessionRestartTests {
         await daemon.stop()
     }
 
-    @Test("a backend that timed out is retried past the delay list, even before any capture")
-    func timeoutKeepsRetrying() async throws {
+    /// Routes each distinct backend startup error through the daemon retry decision.
+    /// - Parameter failure: The backend failure reported during startup.
+    @Test(
+        "startup timeout and connection refusal both schedule a fresh clipboard session",
+        arguments: [LinuxSessionStartError.timedOut, .sessionFailed("connection refused")])
+    func startupFailureIsRetried(_ failure: LinuxSessionStartError) async throws {
         let daemon = try await Self.idleDaemon()
+        let report = SessionProbe.decide(
+            waylandGlobals: ["wl_compositor", "wl_seat", "ext_data_control_manager_v1"],
+            waylandDisplay: "wayland-0",
+            x11Display: nil,
+            desktop: "sway"
+        )
         #expect(await daemon.captureTask == nil)
-        await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count)
+        await daemon.clipboardStartupFailed(.backendFailed(report, failure))
         #expect(await daemon.captureTask != nil)
+        #expect(await daemon.sessionSection().waylandDisplay == "wayland-0")
         await daemon.stop()
     }
 
-    @Test("a failed backend keeps retrying past the delay list")
-    func refusalKeepsRetrying() async throws {
+    /// Verifies a late desktop can recover after every configured delay was used.
+    @Test("retries continue past the delay list")
+    func retriesHaveNoAttemptLimit() async throws {
         let daemon = try await Self.idleDaemon()
         await daemon.scheduleSessionRestart(attempt: Daemon.sessionRetryDelays.count)
         #expect(await daemon.captureTask != nil)
         await daemon.stop()
     }
-
 }

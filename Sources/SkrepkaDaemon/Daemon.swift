@@ -68,6 +68,8 @@ public actor Daemon {
     var watcher: ClipboardWatcher?
     /// Picks and real copies outdate a pick still being prepared; own writes do not.
     var latestPick = 0
+    /// The last own copy, cleared when another application copies content.
+    var lastOwnCopyHash: String?
     var captureTask: Task<Void, Never>?
     var sessionRestarts = 0
     var lastCapturedAt: Date?
