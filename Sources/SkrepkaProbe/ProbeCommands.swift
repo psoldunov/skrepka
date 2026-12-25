@@ -111,7 +111,7 @@ public struct ProbeCommands: Sendable {
             kind: "text",
             preview: text,
             createdAt: now,
-            isPinned: LWWRegister(value: false, timestamp: now, deviceID: deviceID),
+            isPinned: .neverPinned(on: deviceID),
             originDeviceID: deviceID,
             representations: [RepresentationDescriptor(key: key, byteCount: bytes.count)]
         )

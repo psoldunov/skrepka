@@ -20,19 +20,15 @@ extension ClipItem {
             payloads[key] = bytes
         }
         guard !payloads.isEmpty else { return nil }
-        let meta = SyncClipMeta(
+        var clip = ClipState(self, imageSize: imageSize, originDeviceID: origin)
+        clip.createdAt = stored.createdAt
+        clip.kind = stored.kind.rawValue
+        clip.fileURLStrings = nil
+        clip.fileCount = stored.fileCount > 0 ? stored.fileCount : nil
+        let meta = clip.meta(
             contentHash: contentHash,
-            kind: stored.kind.rawValue,
-            preview: text,
-            createdAt: stored.createdAt,
-            isPinned: LWWRegister(value: isPinned, timestamp: stored.createdAt, deviceID: origin),
-            isConcealed: isConcealed,
-            imageWidth: imageSize?.width,
-            imageHeight: imageSize?.height,
-            sourceBundleID: sourceBundleID,
-            originDeviceID: origin,
             representations: payloads.map { RepresentationDescriptor(key: $0, byteCount: $1.count) },
-            fileCount: stored.fileCount > 0 ? stored.fileCount : nil
+            localDeviceID: origin
         )
         return (meta, payloads)
     }

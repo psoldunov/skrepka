@@ -26,14 +26,10 @@ extension AvahiDiscovery {
                 try await updateRecord(descriptor)
             }
         case .republish:
-            // ``dropAdvertisement()`` rather than ``stopAdvertising()``: this
-            // advertisement is being replaced, not ended, and finishing the
-            // streams ``advertisementFailures()`` handed out would tell every
-            // listener the record is gone for good. A descriptor change is not
-            // that. The same teardown `republish(_:)` uses, for the same
-            // reason. Awaited: `publish` below runs `EntryGroupNew`, and
-            // starting that while avahi is still destroying the old group
-            // leaves this device advertising the service twice.
+            // ``dropAdvertisement()`` rather than ``stopAdvertising()``, because
+            // it is awaited: `publish` below runs `EntryGroupNew`, and starting
+            // that while avahi is still destroying the old group leaves this
+            // device advertising the service twice.
             await dropAdvertisement()
             try await publish(descriptor)
         }
@@ -120,12 +116,6 @@ extension AvahiDiscovery {
     /// **`Free` is sent**, because avahi reclaims an abandoned group when the
     /// client disconnects and not before — a bound that means nothing to a
     /// daemon retrying a publish every thirty seconds through a long outage.
-    ///
-    /// Narrower than the macOS shape at
-    /// `BonjourDiscovery+Advertising.swift:161`, which calls its whole
-    /// `stopAdvertising()`. Here that would finish the streams
-    /// ``advertisementFailures()`` handed out, and a publish that failed is not
-    /// grounds to tell every listener the advertisement is over for good.
     func discardEntryGroup(at path: String) async {
         // Only if it is still this publish's group. ``reportLoss(_:)`` runs
         // ``stopAdvertising()``, which clears the path and frees it, and a
@@ -257,8 +247,6 @@ extension AvahiDiscovery {
 
     func reportLoss(_ error: DiscoveryError) {
         for sink in failureSinks.values { sink.yield(error) }
-        // The protocol says a stream finishes one element after the loss it
-        // reported, and that `stopAdvertising()` is what finishes it.
         stopAdvertising()
     }
 }

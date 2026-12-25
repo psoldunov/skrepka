@@ -1,8 +1,8 @@
 import Foundation
-import SkrepkaSync
 import Testing
 
 @testable import SkrepkaCore
+@testable import SkrepkaSync
 
 /// The paired-peer surface of ``HistoryStoringTests``.
 ///
@@ -98,6 +98,45 @@ extension HistoryStoringTests {
         try await store.savePairedPeer(first)
 
         #expect(try await store.pairedPeers().map(\.deviceName) == ["First", "Second"])
+    }
+
+    @Test(
+        "A proven identity moves the name and the platform and nothing else",
+        arguments: HistoryStoreEngine.all)
+    func identityIsRefreshed(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let peer = EngineFixtures.peer(named: "Peer")
+        try await store.savePairedPeer(peer)
+
+        try await store.refreshPeerIdentity(Self.identity(of: peer))
+
+        let refreshed = PairedPeer(
+            certificateDER: peer.certificateDER,
+            deviceName: "Renamed",
+            platform: .linux,
+            pairedAt: peer.pairedAt
+        )
+        #expect(try await store.pairedPeers() == [refreshed])
+    }
+
+    /// Whichever of the two comes first, the device ends up unpaired.
+    @Test("A device unpaired during a handshake stays unpaired", arguments: HistoryStoreEngine.all)
+    func refreshingNeverPairs(engine: HistoryStoreEngine) async throws {
+        let store = try await Self.makeStore(engine)
+        let peer = EngineFixtures.peer(named: "Peer")
+        for _ in 1...200 {
+            try await store.savePairedPeer(peer)
+            async let refreshed: Void = store.refreshPeerIdentity(Self.identity(of: peer))
+            async let forgotten: Void = store.forgetPairedPeer(peer.deviceID)
+            _ = try await (refreshed, forgotten)
+            try #require(try await store.pairedPeers().isEmpty)
+        }
+    }
+
+    /// What `peer` says in its hello after being renamed and moved to Linux.
+    private static func identity(of peer: PairedPeer) -> PeerIdentity {
+        PeerIdentity(
+            deviceID: peer.deviceID, deviceName: "Renamed", platform: .linux, protocolVersion: .current)
     }
 
     /// Design §11 puts the live-push toggle on the paired-device record rather

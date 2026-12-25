@@ -95,17 +95,18 @@ struct FetchOnPushTests {
         _ = try? await served
     }
 
-    @Test("A pushed item held in part is handed on whole")
-    func handsOnHeldAndFetched() async throws {
+    @Test("A pushed item held in part is handed on with whatever is left to fetch", arguments: [true, false])
+    func handsOnHeldAndFetched(isRestServed: Bool) async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
         let (meta, png, jpeg) = Self.twoPictures(harness: harness)
-        await harness.serverStore.capture(meta, payloads: [Self.key: png, Self.jpegKey: jpeg])
+        let rest = isRestServed ? [Self.jpegKey: jpeg] : [:]
+        await harness.serverStore.capture(meta, payloads: rest)
         let store = try ProbeStore(url: TemporaryFolders.path("held").appending(path: "history.json"))
         _ = try await store.capture(meta, payloads: [Self.key: png])
 
         let fetched = try await Self.exchange(in: harness, into: store, priority: meta.contentHash)
-        #expect(await fetched.items.first?.payloads == [Self.key: png, Self.jpegKey: jpeg])
+        #expect(await fetched.items.first?.payloads == rest.merging([Self.key: png]) { held, _ in held })
     }
 
     @Test("A link handed a push fetches it now and hands the bytes on")

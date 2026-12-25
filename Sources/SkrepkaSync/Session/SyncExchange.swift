@@ -151,7 +151,7 @@ struct SyncExchange: Sendable {
         budget: inout Int
     ) async throws {
         let fetched = try await fetch(missing, of: meta, fileLimit: fileLimit, budget: &budget)
-        guard !fetched.isEmpty else { return }
+        guard !fetched.isEmpty else { return try await handOn(meta) }
         // The bytes are the first point at which a relay can be told from a
         // file: an index entry names its files by display name alone.
         if UniversalClipboardRelay.isRelay(meta, payloads: fetched) {

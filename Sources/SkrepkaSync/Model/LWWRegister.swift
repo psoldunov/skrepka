@@ -58,3 +58,15 @@ public struct LWWRegister<Value: LWWValue>: Sendable, Hashable, Codable {
         return Value.lwwPrecedes(value, other.value) ? other : self
     }
 }
+
+extension LWWRegister<Bool> {
+    /// The pin of a copy nobody has pinned or unpinned.
+    ///
+    /// Dated at the wire's zero, so it loses to every pin somebody chose,
+    /// however often the content is copied again.
+    ///
+    /// - Parameter deviceID: the device that holds the copy.
+    public static func neverPinned(on deviceID: SyncDeviceID) -> Self {
+        Self(value: false, timestamp: Date(timeIntervalSince1970: 0), deviceID: deviceID)
+    }
+}

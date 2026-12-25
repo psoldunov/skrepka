@@ -167,12 +167,11 @@ struct HistoryStoringTests {
         #expect(!summary.hasThumbnail)
 
         // A row that names no device is described as this one's, and a pin that
-        // was never written falls back to createdAt rather than to the clock.
+        // was never written loses to any that was.
         await store.setLocalDeviceID(EngineFixtures.localDevice)
         let meta = try #require(try await store.syncIndex(since: nil).first)
         #expect(meta.originDeviceID == EngineFixtures.localDevice)
-        #expect(meta.isPinned.deviceID == EngineFixtures.localDevice)
-        #expect(meta.isPinned.timestamp == EngineFixtures.at(1))
+        #expect(meta.isPinned == .neverPinned(on: EngineFixtures.localDevice))
     }
 
     // MARK: - Deletion, and the difference from eviction

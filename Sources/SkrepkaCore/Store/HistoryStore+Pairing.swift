@@ -48,6 +48,15 @@
             try context.save()
         }
 
+        /// Moves a paired peer's name and platform to what it proved inside the
+        /// tunnel. Does nothing for a device that is not paired.
+        public func refreshPeerIdentity(_ identity: PeerIdentity) throws {
+            guard let record = try pairedDeviceRecord(identity.deviceID) else { return }
+            record.deviceName = identity.deviceName
+            record.platformRaw = identity.platform.rawValue
+            try context.save()
+        }
+
         /// Forgets a peer and its high-water mark — a forgotten device is a
         /// stranger again, which is what makes re-pairing mean anything.
         ///

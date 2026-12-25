@@ -224,7 +224,9 @@ extension SyncSession {
             runtime: stack.runtime,
             resolve: { [presence = stack.presence] in try await presence.resolve(deviceID) },
             onEvent: { [weak self, id = stack.id] in await self?.note($0, from: deviceID, stack: id) },
-            onPushFetched: { [weak self, id = stack.id] in await self?.handOver($0, $1, stack: id) }
+            onPushFetched: { [weak self, id = stack.id] in
+                await self?.handOver($0, $1, from: deviceID, stack: id)
+            }
         )
     }
 

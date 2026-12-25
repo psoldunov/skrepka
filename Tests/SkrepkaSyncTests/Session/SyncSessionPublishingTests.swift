@@ -29,10 +29,24 @@ struct SyncSessionPublishingTests {
         let device = try SessionDevice("alone", on: FakeNetwork())
         try await device.session.setEnabled(true)
         try await device.when { $0.isPublished }
-        await device.discovery.loseAdvertisement()
-        try await device.when { !$0.isPublished }
+        for _ in 1...2 {
+            await device.discovery.loseAdvertisement()
+            try await device.when { !$0.isPublished }
+            try await device.when { $0.isPublished }
+            #expect(await device.discovery.published?.deviceID == device.deviceID)
+        }
+    }
+
+    @Test("A record lost as soon as it was confirmed is put back")
+    func republishesARecordLostAtOnce() async throws {
+        let device = try SessionDevice("alone", on: FakeNetwork())
+        await device.discovery.loseNextConfirmed()
+        try await device.session.setEnabled(true)
         try await device.when { $0.isPublished }
-        #expect(await device.discovery.published?.deviceID == device.deviceID)
+        try await Deadline.run(.seconds(20), expiry: HarnessTimeout()) {
+            while await device.discovery.published == nil { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        #expect(await device.discovery.publishAttempts == 2)
     }
 
     @Test("A refused permission is waited out rather than asked again")

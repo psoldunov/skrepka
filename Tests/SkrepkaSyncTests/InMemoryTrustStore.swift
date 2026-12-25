@@ -38,6 +38,16 @@ actor InMemoryTrustStore: TrustStore {
         peers[peer.deviceID] = peer
     }
 
+    func refreshPeerIdentity(_ identity: PeerIdentity) {
+        guard let held = peers[identity.deviceID] else { return }
+        peers[identity.deviceID] = PairedPeer(
+            certificateDER: held.certificateDER,
+            deviceName: identity.deviceName,
+            platform: identity.platform,
+            pairedAt: held.pairedAt
+        )
+    }
+
     func forgetPairedPeer(_ deviceID: SyncDeviceID) {
         peers[deviceID] = nil
         protocolMarks[deviceID] = nil

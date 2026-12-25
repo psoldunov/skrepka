@@ -106,15 +106,13 @@ public struct ClipState: Sendable, Hashable {
     /// The pin as a register, credited to `fallback` when the row names no
     /// author.
     ///
-    /// A pin with no timestamp takes ``createdAt``, so it loses to any explicit
-    /// write a peer made. Reading the clock instead would make the register
-    /// depend on when it was built.
+    /// A pinned row with no timestamp dates from before pins had one. Somebody
+    /// chose that pin, so it takes ``createdAt`` and beats
+    /// ``LWWRegister/neverPinned(on:)``.
     func pin(writtenBy fallback: SyncDeviceID) -> LWWRegister<Bool> {
-        LWWRegister(
-            value: isPinned,
-            timestamp: pinnedAt ?? createdAt,
-            deviceID: pinnedBy.flatMap(SyncDeviceID.init(hex:)) ?? fallback
-        )
+        let author = pinnedBy.flatMap(SyncDeviceID.init(hex:)) ?? fallback
+        guard isPinned || pinnedAt != nil else { return .neverPinned(on: author) }
+        return LWWRegister(value: isPinned, timestamp: pinnedAt ?? createdAt, deviceID: author)
     }
 
     /// Whether another device recorded the row, so its file references name
