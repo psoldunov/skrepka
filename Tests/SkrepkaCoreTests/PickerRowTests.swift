@@ -135,7 +135,8 @@ struct PickerRowTests {
     @Test(
         "a line is one with something on it, whatever ends it",
         arguments: [
-            ("", 1), ("\n\n", 1), ("one", 1), ("one\n", 1), ("a\r\nb\r\n", 2), ("\na\n\n\nb", 2), ("a\rb\u{0B}c\u{0C}d", 4),
+            ("", 1), ("\n\n", 1), ("one", 1), ("one\n", 1), ("a\r\nb\r\n", 2), ("\na\n\n\nb", 2),
+            ("a\rb\u{0B}c\u{0C}d", 4),
             ("a\u{85}b\u{2028}c\u{2029}d", 4), ("é\n🇺🇦\n ", 3),
         ])
     func lineCount(text: String, count: Int) {
