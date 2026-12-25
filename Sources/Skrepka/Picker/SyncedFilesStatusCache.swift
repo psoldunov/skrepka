@@ -1,8 +1,7 @@
 import Foundation
 import SkrepkaCore
 
-/// What each synced file row says about whether its files came — "contents
-/// not synced" — keyed by entry id.
+/// Whether each synced file row's files came, keyed by entry id.
 ///
 /// Only rows that could need it ask the store: a file row with no measured
 /// size, which is every row learned from a peer, since a size describes the
@@ -14,7 +13,7 @@ import SkrepkaCore
 /// for its bytes, or over the file-size limit, is asked again on the next draw
 /// — which is how its note goes away once they land, or once the limit is
 /// raised.
-final class SyncedFilesNoteCache {
+final class SyncedFilesStatusCache {
     private let store: HistoryStore
     private let fileLimit: () -> Int
     private var settled: [UUID: SyncedFilesStatus?] = [:]
@@ -24,11 +23,11 @@ final class SyncedFilesNoteCache {
         self.fileLimit = fileLimit
     }
 
-    func note(for item: ClipSummary) -> String? {
+    func status(for item: ClipSummary) -> SyncedFilesStatus? {
         guard item.kind.isFileSystemEntry, item.byteCount == nil, !item.isConcealed else { return nil }
-        if let known = settled[item.id] { return known?.rowNote }
+        if let known = settled[item.id] { return known }
         let status = store.syncedFilesStatus(for: item.id, fileLimit: fileLimit())
         if status?.canChange != true { settled[item.id] = status }
-        return status?.rowNote
+        return status
     }
 }

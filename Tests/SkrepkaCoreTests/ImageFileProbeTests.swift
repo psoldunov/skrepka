@@ -99,7 +99,7 @@ struct ImageFileProbeTests {
             let refined = await ImageFileProbe.refining(oldCopy)
             try #require(await store.capture(refined))
             let rows = try await store.summaries()
-            #expect(rows.map(\.typeLabel) == ["2 Folders"])
+            #expect(rows.map { PickerRow($0).typeLabel } == ["2 Folders"])
         }
 
         /// Checks that Linux uses the bytes of a file to identify its kind.

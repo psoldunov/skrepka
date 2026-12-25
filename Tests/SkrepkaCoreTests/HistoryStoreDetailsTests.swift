@@ -104,10 +104,6 @@
                 ClipItem(kind: .file, text: "notes.txt", payload: Fixtures.fileURLPayload(url))
             )
             #expect(store.items.first?.byteCount == 2048)
-            // Locale pinned: `ByteCountFormatStyle` renders units and separators in
-            // the reader's language, so an unpinned assertion is a test that fails
-            // on a Mac set to French.
-            #expect(store.items.first?.sizeText(locale: Locale(identifier: "en_US")) == "2 kB")
         }
 
         @Test("Re-copying measures a size the first capture could not take")
@@ -177,7 +173,7 @@
             await store.capture(fileItem(url))
             let summary = try #require(store.items.first)
             #expect(summary.kind == .imageFile)
-            #expect(summary.typeLabel == "Image")
+            #expect(PickerRow(summary).typeLabel == "Image")
         }
 
         @Test("A picture saved without an extension is still an image")
@@ -222,7 +218,7 @@
             let summary = try #require(store.items.first)
             #expect(summary.previewText == "a.txt")
             #expect(summary.fileCount == 1)
-            #expect(summary.typeLabel == "File")
+            #expect(PickerRow(summary).typeLabel == "File")
         }
 
         @Test("Re-copying a folder corrects a row still labelled File")

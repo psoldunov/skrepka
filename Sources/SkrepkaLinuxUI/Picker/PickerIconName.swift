@@ -8,13 +8,12 @@ import SkrepkaCore
 /// never a missing-image glyph on either. Pure and free of GTK so the chains
 /// can be tested; ``PickerRowView`` turns the chosen chain into a `GIcon`.
 enum PickerIconName {
-    /// The fallback chain for a document of `kind`, or for a concealed entry
-    /// regardless of kind.
-    static func names(kind: String, isConcealed: Bool) -> [String] {
-        if isConcealed {
-            return ["system-lock-screen-symbolic", "changes-prevent-symbolic", "dialog-password-symbolic"]
-        }
-        switch ClipKind(rawValue: kind) {
+    /// The lock of a concealed entry.
+    static let lock = ["system-lock-screen-symbolic", "changes-prevent-symbolic", "dialog-password-symbolic"]
+
+    /// The fallback chain for an entry of `kind`, or of one unknown to this build.
+    static func names(for kind: ClipKind?) -> [String] {
+        switch kind {
         case .link:
             return ["insert-link-symbolic", "emblem-web-symbolic", "text-x-generic-symbolic"]
         case .folder:

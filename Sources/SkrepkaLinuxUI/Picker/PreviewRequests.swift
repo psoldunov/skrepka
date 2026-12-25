@@ -9,7 +9,7 @@ import SkrepkaIPC
 ///
 /// - **Decoded.** Forgotten here: ``ThumbnailCache`` holds it, and the picker
 ///   checks the cache first. When the cache evicts it to make room, the row is
-///   asked for again the next time it is drawn, rather than showing its
+///   asked for again the next time it is in view, rather than showing its
 ///   placeholder for good.
 /// - **No picture.** A picture file read off disk can be missing for a while —
 ///   on a drive not mounted yet, or moved and moved back — and a daemon that
@@ -48,9 +48,52 @@ struct PreviewRequests: Equatable {
     /// Answered with bytes no loader here can decode.
     private(set) var undecodable: Set<String> = []
 
-    /// Whether `hash` should be asked for now. The caller checks the thumbnail
-    /// cache first; this says nothing about a picture that is on screen.
-    func needsAsking(_ hash: String) -> Bool {
+    /// Rows past either edge of the view whose pictures are fetched before they
+    /// scroll into it.
+    private static let lead = 6
+    /// The most pictures asked for at once. `PickerLink` answers one call at a
+    /// time, so a search typed after a fling down the list waits behind no more
+    /// than these, and rows that flew past are never asked for.
+    private static let maximumPending = 6
+
+    /// The pictures to ask the daemon for next: those of the rows in view, then
+    /// of the few after them and before them.
+    ///
+    /// - Parameters:
+    ///   - documents: The rows of the list, in order.
+    ///   - view: Which of them are in view.
+    ///   - isCached: Whether the picture with a key is already decoded.
+    /// - Returns: Pictures not asked for yet, the most wanted first.
+    func next(
+        for documents: [ClipDocument], inView view: Range<Int>, isCached: (String) -> Bool
+    ) -> [PreviewTarget] {
+        let after = view.upperBound..<(view.upperBound + Self.lead)
+        let before = ((view.lowerBound - Self.lead)..<view.lowerBound).reversed()
+        let wanted = (Array(view) + Array(after) + before)
+            .filter(documents.indices.contains)
+            .flatMap { PreviewTarget.pictures(of: documents[$0]) }
+            .filter { needsAsking($0.key) && !isCached($0.key) }
+        return Array(wanted.prefix(max(0, Self.maximumPending - pending.count)))
+    }
+
+    /// The pictures a row draws out of its `targets`.
+    ///
+    /// Those behind one still on its way are held back: drawing them would
+    /// reshuffle a stack when it arrives, as the answers come in any order. One
+    /// that failed is never coming, so those behind it close the gap.
+    ///
+    /// - Parameters:
+    ///   - targets: The row's pictures, front first.
+    ///   - cached: The decoded picture with a key.
+    /// - Returns: The decoded pictures to draw, front first.
+    func drawable<Picture>(_ targets: [PreviewTarget], cached: (String) -> Picture?) -> [Picture] {
+        let answers = targets.map { (picture: cached($0.key), hasFailed: hasFailed($0.key)) }
+        return answers.prefix { $0.picture != nil || $0.hasFailed }.compactMap(\.picture)
+    }
+
+    /// Whether `hash` should be asked for now. This says nothing about a picture
+    /// that is already decoded.
+    private func needsAsking(_ hash: String) -> Bool {
         !pending.contains(hash) && !unanswered.contains(hash) && !undecodable.contains(hash)
     }
 

@@ -7,7 +7,7 @@ import Foundation
 /// Built into the row once and switched in place, so a transfer moving on
 /// changes one bar and one label rather than rebuilding the list: the layer
 /// surface re-configures on every rebuild, and a keystroke landing then can be
-/// dropped (see `PickerController.apply(rows:)`).
+/// dropped (see `PickerController.apply(_:)`).
 ///
 /// Holds borrowed pointers: the widgets belong to the row, and the list forgets
 /// every slot the moment it removes the rows they live in.

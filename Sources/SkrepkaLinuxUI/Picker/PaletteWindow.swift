@@ -41,9 +41,6 @@ public final class PaletteWindow {
         }
     }
 
-    /// Rows Page Up and Page Down move, matching the macOS picker.
-    public static let pageJump = 5
-
     /// Sends a decoded key press — or a click away — out; the window decides
     /// nothing.
     public var onCommand: ((PickerCommand) -> Void)?
@@ -63,9 +60,6 @@ public final class PaletteWindow {
     /// How tall the panel wants to be for the rows on screen, before the
     /// output's ceiling — what both kinds of window size the panel by.
     var wantedHeight = PaletteMetrics.standard.minimumHeight
-    /// The tiles of the rows ``wantedHeight`` was last worked out for, so a
-    /// new interface size can work it out again.
-    private var sizedTiles: [PickerTile] = []
     /// The plain window's last size, so an unchanged resize is skipped.
     var lastPlainSize: (Int32, Int32)?
     /// Whether the window has been the active window since it was last shown.
@@ -109,7 +103,7 @@ public final class PaletteWindow {
             self?.activeChanged()
         }
         panel.list.onMenuClosed = { [weak self] in self?.recheckFocusSoon() }
-        resize(for: [])
+        resize()
     }
 
     // MARK: - Presenting
@@ -133,15 +127,9 @@ public final class PaletteWindow {
         gtk_widget_get_visible(windowWidget) != 0
     }
 
-    /// Sizes the panel to fit rows leading with `tiles`, clamped to the output.
-    /// The arithmetic is `PaletteMetrics`', over each row's tile rather than a
-    /// `ClipSummary`'s.
-    ///
-    /// - Parameter tiles: The tiles of the rows on screen, in order.
-    func resize(for tiles: [PickerTile]) {
-        sizedTiles = tiles
-        let metrics = metrics
-        wantedHeight = metrics.wantedHeight(rowHeights: tiles.map { metrics.rowHeight(for: $0) })
+    /// Sizes the panel to fit the rows of its list, clamped to the output.
+    func resize() {
+        wantedHeight = metrics.wantedHeight(rowHeights: panel.list.rowHeights)
         if let overlay {
             // The overlay covers the output whatever the panel's size, so only
             // the panel's place in it is laid out again — the layer surface
@@ -157,7 +145,7 @@ public final class PaletteWindow {
         guard metrics != self.metrics else { return }
         self.metrics = metrics
         panel.apply(metrics)
-        resize(for: sizedTiles)
+        resize()
     }
 
     /// Dismisses the picker as Escape would, unless its row menu is open — the
