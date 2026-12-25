@@ -50,7 +50,7 @@ five times while this was written and was green each time.
 **A live push over 256 KB reaches history and never reaches the clipboard.**
 `LivePushPayload.inline` sends no bytes at all when a push's representations
 total more than `SyncLimits.livePushInlineLimit`, and
-`SyncCoordinator.receiveLivePush` declines an empty set. Design §11 says to
+`SyncSession` declines an empty set. Design §11 says to
 "push metadata and let the peer fetch lazily"; this phase implements the first
 half. Most images are over the limit, so for images live push currently means
 "the row appears in the picker" rather than "the clipboard is handed over".

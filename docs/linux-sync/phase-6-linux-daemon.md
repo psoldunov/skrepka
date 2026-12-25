@@ -236,6 +236,9 @@ ClipboardBackend (Phase 5)
    → AvahiDiscovery        this phase
 ```
 
+`SyncCoordinator` in this diagram is now `SyncSession`, in
+`Sources/SkrepkaSync/Session/`.
+
 The middle two are the ported code. Only the ends are new, and that is the
 payoff for Phase 4.
 

@@ -235,10 +235,16 @@ the real permission path.
 
 ## Layout
 
+`GLOSSARY.md` has the domain terms the code uses.
+
 - `Sources/SkrepkaCore/` — models, storage, pasteboard, search. Testable, no UI.
   Compiles on both platforms.
-- `Sources/SkrepkaSync/` — sync protocol, wire codec, merge engine, TLS. Both
-  platforms.
+- `Sources/SkrepkaSync/` — sync protocol, wire codec, merge engine and the
+  history rules every store applies, TLS, and `SyncSession`, the one actor the
+  Mac app, `skrepkad` and the probe run sync on. Both platforms.
+- `Sources/SkrepkaRules/` — peer status, firewall advice and setting limits,
+  decided once for both platforms. Foundation only, so the CLI can use it
+  without linking SQLite or the TLS stack.
 - `Sources/Skrepka/` — the Mac app: shell, panel, SwiftUI views, platform glue.
 - `Sources/SkrepkaLinuxPlatform/`, `SkrepkaDaemon/`, `SkrepkaIPC/`,
   `SkrepkaCLI/`, `SkrepkaLinuxUI/` — the Linux clipboard backends, `skrepkad`,
@@ -255,7 +261,7 @@ the real permission path.
   changes to `skrepkad`.
 - `Tests/` — Swift Testing, one suite directory per library that has tests;
   `SkrepkaDaemonTests` covers the daemon, its D-Bus interface and the CLI
-  together.
+  together. `Tests/SkrepkaTestSupport/` is what the suites share.
 
 ## Rules
 

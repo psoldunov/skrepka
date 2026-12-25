@@ -13,6 +13,41 @@ download — is the whole update path on a Mac. On Linux it is re-running
 `install.sh`, installing the next release's package, `dnf upgrade` from COPR on
 Fedora, `pacstall -Up` with Pacstall, or `nix flake update`.
 
+## Unreleased
+
+Copying, searching, pasting and pairing behave correctly in a number of cases
+where they did not, and both platforms now describe a paired device in the same
+words.
+
+### Fixed
+
+- **Searching on Linux selects the top result.** The picker kept the row that
+  was selected before the search, so Return pasted that one.
+- **Pictures past the twentieth row of the Linux picker load as you scroll.**
+- **The selection in the Mac picker stays on its entry** when the list changes
+  underneath it.
+- **A Mac that nobody copies on still removes old entries.** The age limit was
+  applied only after a copy or a change in Settings. Both platforms now apply it
+  at launch, hourly and after every copy.
+- **A synced link that arrived without its data pastes on the Mac**, and a row
+  with nothing to paste no longer empties the clipboard.
+- **Something you copy while the Mac app is pasting is kept.**
+- **Paste as plain text works on Linux for entries stored with formatted text
+  only.**
+- **On GNOME, copying a password is no longer overwritten** by an older copy
+  that a paired device had pushed and that was still waiting to be written.
+- **Copy and paste on X11 no longer stall until the next clipboard event.**
+- **Reading a slow file on Linux no longer holds up capturing other copies.**
+- **Synced pictures and files keep their kind.** A GIF file from a paired
+  device is no longer a plain file on the Mac, and a paired device's picture can
+  no longer relabel a folder as an image.
+- **Closing the pairing window ends the pairings still waiting in it**, and a
+  pairing on the Mac now times out.
+- **Skrepka says when only the other device may have recorded a pairing**, so
+  you can pair again or remove it.
+- **A paired device's status and its problems read the same on both
+  platforms.**
+
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
 A copy of several files now reads the same on both platforms and on both ends

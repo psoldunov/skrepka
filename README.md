@@ -620,6 +620,7 @@ into and click inside them.
 ```
 Sources/SkrepkaCore/            models, storage, clipboard reading, search — both platforms, no UI
 Sources/SkrepkaSync/            sync protocol, wire codec, merge engine, TLS transport — both platforms
+Sources/SkrepkaRules/           peer status, firewall advice and setting limits — both platforms
 Sources/Skrepka/                the Mac app: menu bar, picker panel, SwiftUI views, platform glue
 Sources/SkrepkaLinuxPlatform/   Linux clipboard backends, discovery and paste
 Sources/SkrepkaDaemon/          skrepkad and the D-Bus service it offers
