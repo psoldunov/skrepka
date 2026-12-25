@@ -97,13 +97,13 @@ extension Daemon {
     /// the same globals — a Wayland session replaced by an X11 one is an
     /// ordinary thing for a user to do. So the probe runs again from scratch.
     private func startCaptureLoop(over running: ClipboardBackend.Running) {
-        let watcher = ClipboardWatcher(source: running.source, rules: CaptureRules())
+        let watcher = ClipboardWatcher(source: running.session, rules: CaptureRules())
         self.watcher = watcher
         captureTask = Task { [weak self] in
             let decisions = await watcher.start()
             for await decision in decisions {
                 guard !Task.isCancelled else { return }
-                await self?.record(decision)
+                await self?.take(decision, from: watcher)
             }
             guard !Task.isCancelled else { return }
             await self?.sessionEnded()
@@ -115,7 +115,7 @@ extension Daemon {
     func sessionEnded() async {
         guard !isStopping else { return }
         logger.notice("the clipboard session ended; rebuilding")
-        await clipboard?.stop()
+        await clipboard?.session.stop()
         clipboard = nil
         watcher = nil
         scheduleSessionRestart(attempt: 0)
@@ -201,42 +201,11 @@ extension Daemon {
 
     // MARK: - One capture
 
-    /// Stores what survived the privacy rules, and offers it to every peer.
-    ///
-    /// Store first, push after — the same order `AppCoordinator` uses. A push
-    /// of something that failed to store would be a peer holding a clip this
-    /// device does not. Neither kind of copy that goes unrecorded is offered,
-    /// but the gate still hears of both, so a hand-over ends on them.
-    ///
-    /// A file copy's contents are read here, once, and the same item goes to
-    /// the store and to the push — see ``prepared(_:)``.
-    func record(_ decision: CaptureDecision) async {
-        guard let accepted = decision.item else {
-            if decision.isRefusedCopy { livePushGate.noteUnrecordedCopy() }
-            if decision.isNoteworthyRejection {
-                logger.notice("\(decision.rejectionLogMessage ?? "nothing was captured")")
-            }
-            return
+    private func take(_ decision: CaptureDecision, from watcher: ClipboardWatcher) async {
+        if decision.isNoteworthyRejection {
+            logger.notice("\(decision.rejectionLogMessage ?? "nothing was captured")")
         }
-        let deferredCopy = livePushGate.noteDeferredCopy(accepted.contentHash)
-        let item = await prepared(accepted)
-        guard await store.capture(item) else { return }
-        lastCapturedAt = Date()
-        notifyHistoryChanged()
-        await offerLivePush(item, deferredCopy: deferredCopy)
-    }
-
-    /// What an accepted copy becomes before it is stored and offered: its
-    /// files' contents attached as a bundle, and a copied picture called one.
-    ///
-    /// Both read the disk off this actor. A lone bundled picture gets its size
-    /// from the bytes captured in the bundle. This is shared
-    /// by the copies the daemon watches and the ones the GNOME Shell extension
-    /// submits, which name files on this machine just the same.
-    func prepared(_ accepted: ClipItem) async -> ClipItem {
-        let bundled = await FileBundleReader.attachingBundle(
-            to: accepted, limit: settings.fileSync.maximumBytes)
-        return await ImageFileProbe.refining(bundled)
+        await intake.take(decision, from: watcher, into: self)
     }
 
     func notifyHistoryChanged() {
@@ -268,5 +237,27 @@ extension Daemon {
 
     func removeHistoryObserver(_ id: UUID) {
         historyObservers[id] = nil
+    }
+}
+
+extension Daemon: CaptureSink {
+    package var fileLimit: Int { settings.fileSync.maximumBytes }
+
+    package func noteCopy(_ contentHash: String) -> UUID { livePushGate.noteDeferredCopy(contentHash) }
+
+    package func noteRefusedCopy() { livePushGate.noteUnrecordedCopy() }
+
+    /// Stores a copy, calling a copied picture file one first: this store
+    /// decodes no pictures, so the row's kind and size come from the header.
+    package func record(_ item: ClipItem) async -> ClipItem? {
+        let refined = await ImageFileProbe.refining(item)
+        guard await store.capture(refined) else { return nil }
+        lastCapturedAt = Date()
+        notifyHistoryChanged()
+        return refined
+    }
+
+    package func offer(_ item: ClipItem, ticket: UUID) async {
+        await offerLivePush(item, deferredCopy: ticket)
     }
 }

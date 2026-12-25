@@ -7,41 +7,50 @@ import Testing
 @testable import SkrepkaDaemon
 @testable import SkrepkaLinuxPlatform
 
-/// Turning wire-keyed bytes into a Linux selection, and back.
+/// Spelling a paste plan as a Linux selection.
 @Suite("Linux clipboard writer")
 struct ClipboardWriterTests {
-    @Test("a wire key becomes the Linux target, not the sender's own name")
-    func keysOffCanonicalNotOrigin() {
-        // `origin` is the *sender's* name for the representation, which is a
-        // macOS uniform type identifier when the sender was a Mac. Offering
-        // `public.utf8-plain-text` as an X11 target would advertise something
-        // no Linux application asks for, and the paste would come back empty.
-        let key = RepresentationKey(canonical: "text/plain;charset=utf-8", origin: "public.utf8-plain-text")
-        let targets = LinuxClipboardWriter.targets(for: [key: Data("hello".utf8)])
-        #expect(targets["text/plain;charset=utf-8"] == Data("hello".utf8))
-        #expect(targets["public.utf8-plain-text"] == nil)
+    private func targets(
+        kind: ClipKind = .text, _ held: [String: Data], files: [URL] = [], style: PasteStyle = .rich
+    ) throws -> [String: Data] {
+        let row = PastePlan.Row(
+            kind: kind,
+            contents: ClipContents(payload: ClipPayload(representations: held), fileURLs: files),
+            text: "",
+            contentHash: "",
+            isForeign: false
+        )
+        return LinuxClipboardWriter.targets(for: try #require(PastePlan(row, style: style) { _ in [] }))
     }
 
-    @Test("a key with no Linux target is dropped rather than invented")
-    func dropsUnmappableKeys() {
-        let key = RepresentationKey(canonical: "application/x-nothing-here")
-        #expect(LinuxClipboardWriter.targets(for: [key: Data([1, 2, 3])]).isEmpty)
+    @Test("a stored type becomes its Linux target, and one with no target is dropped")
+    func namesLinuxTargets() throws {
+        let held = [
+            PasteboardType.string: Data("hello".utf8), PasteboardType.html: Data("<b>hello</b>".utf8),
+            PasteboardType.rtfd: Data([1, 2, 3]),
+        ]
+
+        #expect(
+            try targets(held) == [
+                "text/plain;charset=utf-8": Data("hello".utf8), "text/html": Data("<b>hello</b>".utf8),
+            ])
+        #expect(try targets(held, style: .plainText) == ["text/plain;charset=utf-8": Data("hello".utf8)])
+        #expect(try targets([PasteboardType.rtfd: Data([1])]).isEmpty)
     }
 
-    @Test("an empty representation is dropped")
-    func dropsEmptyBytes() {
-        let key = RepresentationKey(canonical: "text/plain;charset=utf-8")
-        #expect(LinuxClipboardWriter.targets(for: [key: Data()]).isEmpty)
-    }
+    @Test("a local multi-file row offers every file in both list formats, and no text it did not have")
+    func offersEveryLocalFile() throws {
+        let files = [URL(filePath: "/home/deck/a.txt"), URL(filePath: "/home/deck/b.txt")]
 
-    /// Empty is a real answer and the caller must check it.
-    ///
-    /// Setting a selection with no targets claims the clipboard and serves
-    /// nothing, which loses whatever was on it — so both call sites guard on
-    /// this rather than passing an empty dictionary through.
-    @Test("nothing mappable produces an empty dictionary, not a nil-ish one")
-    func emptyIsAnAnswer() {
-        #expect(LinuxClipboardWriter.targets(for: [:]).isEmpty)
+        let targets = try targets(
+            kind: .file, [PasteboardType.fileURL: Data(files[0].absoluteString.utf8)], files: files)
+
+        #expect(
+            targets == [
+                "text/uri-list": Data("file:///home/deck/a.txt\r\nfile:///home/deck/b.txt".utf8),
+                "x-special/gnome-copied-files":
+                    Data("copy\nfile:///home/deck/a.txt\nfile:///home/deck/b.txt".utf8),
+            ])
     }
 }
 

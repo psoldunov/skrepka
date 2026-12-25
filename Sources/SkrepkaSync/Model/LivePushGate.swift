@@ -9,9 +9,9 @@ import Foundation
 ///   enforced again in every `HistoryStoring` conformance — this is the sending
 ///   half, and it is the one a caller could omit without anything failing.
 /// - **Content a peer handed to this clipboard is not pushed back.** The write
-///   itself is kept out of capture where it is made — the Mac pauses its
-///   watcher around a synchronous write, the Linux sessions drop their own
-///   echo — and this is what stops the failure *escalating* when that misses:
+///   itself is kept out of capture where it is made — the Mac's watcher is
+///   told which change was its own, the Linux sessions drop their own echo —
+///   and this is what stops the failure *escalating* when that misses:
 ///   ``ClipboardHandoff`` refuses the hash for as long as nothing else has been
 ///   copied, and ``RecentHashes`` for thirty seconds, which still covers the
 ///   older pushes of a burst. Missing both is not a duplicate row but a loop

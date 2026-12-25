@@ -48,9 +48,4 @@ public struct ClipPayload: Sendable, Hashable {
     var sortedRepresentations: [(type: String, data: Data)] {
         representations.sorted { $0.key < $1.key }.map { (type: $0.key, data: $0.value) }
     }
-
-    /// Drops every representation except plain text, for "paste as plain text".
-    public func plainTextOnly(_ text: String) -> ClipPayload {
-        ClipPayload(representations: [PasteboardType.string: Data(text.utf8)])
-    }
 }

@@ -9,8 +9,8 @@ import SkrepkaSync
 // A file row from another machine names paths that exist only there. Written
 // here as it arrived, Dolphin pasted "/Users/…/CleanShot … .png does not
 // exist". So every write of a row — a live push, `skrepka copy`, the picker's
-// `CopyAs` — goes through ``clipboardWrite(for:)``, which asks
-// `ForeignFileGuard` and never hands a foreign path to the clipboard.
+// `CopyAs` — goes through ``pastePlan(for:style:)``, which never hands a foreign
+// path to the clipboard.
 extension Daemon {
     /// Where files received from peers are written. See `DaemonOptions.fileCacheRoot`.
     ///
@@ -81,64 +81,12 @@ extension Daemon {
             || (listing.originDeviceID != nil && listing.mayBeLearned)
     }
 
-    /// What one row puts on the clipboard. Materialises a foreign row's files
-    /// first, off this actor, and drops a file reference another device put on
-    /// any other kind of row.
-    ///
-    /// No Linux target carries a `public.url`, so a link goes on the clipboard
-    /// as its text alone and is written as a handoff: captured back it would be
-    /// a `.text` row beside the link.
-    ///
-    /// - Parameter source: the row to write.
-    /// - Returns: what the clipboard should be given.
-    func clipboardWrite(for source: WritableRow) async -> ClipboardWrite {
-        let decision = ForeignFileGuard.decide(
-            kind: source.kind,
-            representations: source.representations,
-            preview: source.preview,
-            isForeign: source.isForeign
-        )
-        switch decision {
-        case .passThrough:
-            let files = source.kind.isFileSystemEntry && !source.isForeign ? source.fileURLs : []
-            let held =
-                source.isForeign
-                ? ForeignFileGuard.pasteable(source.representations, preview: source.preview)
-                : source.representations
-            let representations = LinkPlainText.completing(
-                held,
-                kind: source.kind,
-                preview: source.preview,
-                contentHash: source.contentHash
-            )
-            return ClipboardWrite(
-                representations: representations,
-                fileURLs: files,
-                replacesRow: source.kind == .link
-            )
-        case .files(let bundle):
-            do {
-                let urls = try await Self.materialize(bundle, contentHash: source.contentHash, in: fileCache)
-                return ClipboardWrite(ForeignFileGuard.clipboard(forFilesAt: urls, from: bundle))
-            } catch {
-                logger.error(
-                    "could not write received files; pasting their names instead",
-                    metadata: ["error": .string(String(describing: error))])
-                let names = bundle.files.map { SafeFileName.sanitized($0.name) }
-                return ClipboardWrite(ForeignFileGuard.clipboard(forNames: names.joined(separator: "\n")))
-            }
-        case .names(let text):
-            return ClipboardWrite(ForeignFileGuard.clipboard(forNames: text))
-        }
-    }
-
-    /// Up to 32 MB of writes on a first paste, so never on the actor.
+    /// What a row puts on the clipboard, any files a peer sent with it written
+    /// to the cache first. Off this actor: that is up to 32 MB of writes.
     @concurrent
-    nonisolated static func materialize(
-        _ bundle: FileBundle,
-        contentHash: String,
-        in cache: FileCache
-    ) async throws -> [URL] {
-        try FileMaterializer.materialize(bundle, contentHash: contentHash, in: cache)
+    nonisolated func pastePlan(for row: PastePlan.Row, style: PasteStyle) async -> PastePlan? {
+        PastePlan(row, style: style) { bundle in
+            try FileMaterializer.materialize(bundle, contentHash: row.contentHash, in: fileCache)
+        }
     }
 }

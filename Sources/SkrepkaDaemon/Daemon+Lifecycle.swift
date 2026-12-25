@@ -61,7 +61,8 @@ extension Daemon {
         captureTask = nil
         await watcher?.stop()
         watcher = nil
-        await clipboard?.stop()
+        await intake.stop()
+        await clipboard?.session.stop()
         clipboard = nil
         await userManager?.close()
 
