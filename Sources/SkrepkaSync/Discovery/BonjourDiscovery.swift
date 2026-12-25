@@ -89,6 +89,11 @@
         var browseFanout = EventFanout<DiscoveryEvent>()
 
         public init() {}
+
+        public func stopEverything() {
+            stopAdvertising()
+            stopBrowsing()
+        }
     }
 
 #endif

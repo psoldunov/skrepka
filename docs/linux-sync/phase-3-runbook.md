@@ -137,8 +137,10 @@ swift build --product skrepka-sync-probe
 It prints its identity, its two ports and where its store is, then takes commands
 on standard input — `help` lists them. The two ports are different and both
 matter: `pairing` accepts a device that has never paired with this one, `sync`
-accepts one that has. On a network with no mDNS, `connect HOST PAIRING_PORT
-SYNC_PORT` pairs and records where to reach the peer afterwards.
+accepts one that has. `--pair` accepts one new device and then closes. On a
+network with no mDNS, `connect HOST PAIRING_PORT SYNC_PORT DEVICE` pairs and
+records where to reach the peer afterwards; `DEVICE` is the identifier the other
+probe prints on its `device` line.
 
 `sync` forces an index exchange rather than waiting out `PeerLink.resyncInterval`
 — which is what step 7's "force a re-sync" needs. The Mac has the same thing as

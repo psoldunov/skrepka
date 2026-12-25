@@ -73,18 +73,12 @@ public actor PeerLink {
     /// outlives neither sleep nor a network change, and `PeerDiscovery.resolve`
     /// says to call it immediately before connecting.
     private let resolve: @Sendable () async throws -> ResolvedPeer
-    private let report: @Sendable (SyncDeviceID, PeerLinkEvent) async -> Void
-    /// Turns a failure into the sentence a report carries.
-    ///
-    /// Injected because this target builds on Linux and owns no user-facing
-    /// copy, while the thing that displays a report is a settings pane on
-    /// macOS. The default is the same `CustomStringConvertible` description that
-    /// goes to a log, which is the right answer for a headless peer.
-    private let describeFailure: @Sendable (any Error) -> String
+    private let report: @Sendable (LinkEvent) async -> Void
     /// Told about a pushed item once its bytes have been fetched and stored.
     private let onPushFetched: LivePushSink
 
     private var task: Task<Void, Never>?
+    private var isStopped = false
     private var connection: SyncConnection?
     private var initiator: SyncInitiator?
     private var consecutiveFailures = 0
@@ -102,20 +96,18 @@ public actor PeerLink {
     ///   ``fetchPushed(_:)`` once its bytes have been fetched and stored,
     ///   within ``pushFetchWindow``. It receives every representation the
     ///   fetch brought. Whether to put it on the clipboard is the caller's —
-    ///   see ``LivePushGate/claimFetched(_:at:)``. Defaults to doing nothing.
-    public init(
+    ///   see ``LivePushGate/claimFetched(_:at:)``.
+    init(
         peerDeviceID: SyncDeviceID,
         runtime: SyncRuntime,
         resolve: @escaping @Sendable () async throws -> ResolvedPeer,
-        report: @escaping @Sendable (SyncDeviceID, PeerLinkEvent) async -> Void,
-        describeFailure: @escaping @Sendable (any Error) -> String = { String(describing: $0) },
-        onPushFetched: @escaping LivePushSink = { _, _ in }
+        onEvent: @escaping @Sendable (LinkEvent) async -> Void,
+        onPushFetched: @escaping LivePushSink
     ) {
         self.peerDeviceID = peerDeviceID
         self.runtime = runtime
         self.resolve = resolve
-        self.report = report
-        self.describeFailure = describeFailure
+        report = onEvent
         self.onPushFetched = onPushFetched
     }
 
@@ -123,13 +115,15 @@ public actor PeerLink {
 
     /// Starts the connect-sync-retry loop. Calling it again while it is running
     /// does nothing, so a discovery event that re-announces a peer costs
-    /// nothing.
+    /// nothing — and nor does calling it after ``stop()``, which is final: a
+    /// start that loses the race to a tear-down must not dial again.
     public func start() {
-        guard task == nil else { return }
+        guard task == nil, !isStopped else { return }
         task = Task { [weak self] in await self?.run() }
     }
 
     public func stop() async {
+        isStopped = true
         task?.cancel()
         task = nil
         await closeConnection()
@@ -167,13 +161,13 @@ public actor PeerLink {
         guard let initiator else { return }
         do {
             try await initiator.push(meta, payloads: payloads)
-            await report(peerDeviceID, .pushed)
+            await report(.pushed)
         } catch {
             // A write that failed is a connection that has gone, so it is
             // reported as one. The loop reaches the same conclusion on its next
             // exchange; reporting twice costs nothing, because the row it lands
             // in holds a state rather than a history.
-            await report(peerDeviceID, .failed(reason: describeFailure(error)))
+            await report(.failed(error))
         }
     }
 
@@ -206,7 +200,7 @@ public actor PeerLink {
                 return
             } catch {
                 consecutiveFailures += 1
-                await report(peerDeviceID, .failed(reason: describeFailure(error)))
+                await report(.failed(error))
             }
             await closeConnection()
             guard !Task.isCancelled else { return }
@@ -221,7 +215,7 @@ public actor PeerLink {
 
     /// Dials, handshakes, and then exchanges indexes until the connection ends.
     private func connectAndSync() async throws {
-        await report(peerDeviceID, .connecting)
+        await report(.connecting)
         let resolved = try await resolve()
         // Pinned to this one peer rather than to the whole paired set: the set
         // would let an attacker who can spoof Bonjour redirect a connection
@@ -247,12 +241,12 @@ public actor PeerLink {
         self.initiator = initiator
 
         let peer = try await initiator.handshake()
-        await report(peerDeviceID, .connected(name: peer.deviceName, platform: peer.platform))
+        await report(.connected(peer))
 
         while !Task.isCancelled {
             isResyncRequested = false
             let learned = try await exchange(over: initiator).run()
-            await report(peerDeviceID, .synced(learned: learned, at: Date()))
+            await report(.synced(learned: learned))
             try await waitForNextExchange()
         }
     }

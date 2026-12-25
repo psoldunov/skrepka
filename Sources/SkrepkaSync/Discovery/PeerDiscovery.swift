@@ -112,6 +112,10 @@ public protocol PeerDiscovery: Actor {
     /// Idempotent.
     func stopBrowsing()
 
+    /// Withdraws the advertisement and stops browsing, returning once the
+    /// goodbye is on the wire where this process is the one that sends it.
+    func stopEverything() async
+
     /// Turns a browse result into a host and a port.
     ///
     /// Separate from browsing rather than folded into it because a peer's

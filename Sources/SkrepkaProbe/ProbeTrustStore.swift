@@ -143,6 +143,7 @@ public enum ProbeError: Error, CustomStringConvertible {
     case couldNotWriteIdentity(path: String, code: Int32)
     case unknownCommand(String)
     case missingArgument(command: String, expected: String)
+    case noSuchDevice(String)
 
     public var description: String {
         switch self {
@@ -152,6 +153,8 @@ public enum ProbeError: Error, CustomStringConvertible {
             "unknown command '\(name)'"
         case .missingArgument(let command, let expected):
             "'\(command)' needs \(expected)"
+        case .noSuchDevice(let prefix):
+            "no device starts with \(prefix)"
         }
     }
 }

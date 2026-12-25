@@ -72,11 +72,11 @@ public struct ProbeCommands: Sendable {
     /// What the links do: who is out there, where they are, and syncing now.
     private func handlePeerCommand(_ verb: String, arguments: [String]) async throws -> String {
         switch verb {
-        case "peers": try await peers()
+        case "peers": await peers()
         case "connect": try await connect(arguments)
         case "address": try await address(arguments)
-        case "sync": await peer.resyncAll()
-        case "status": try await peer.statusLines().joined(separator: "\n")
+        case "sync": await peer.resync()
+        case "status": await peer.statusLines().joined(separator: "\n")
         default: try await handleTrustCommand(verb, arguments: arguments)
         }
     }
@@ -84,10 +84,10 @@ public struct ProbeCommands: Sendable {
     /// What changes who this peer trusts.
     private func handleTrustCommand(_ verb: String, arguments: [String]) async throws -> String {
         switch verb {
-        case "pair": try await pair(arguments)
-        case "unpair": try await unpair(arguments)
-        case "accept": await peer.answerPairing(true)
-        case "reject": await peer.answerPairing(false)
+        case "pair": try await peer.pair(with: try device(in: arguments, for: verb))
+        case "unpair": try await peer.unpair(try device(in: arguments, for: verb))
+        case "accept": try await peer.answerPairing(true)
+        case "reject": try await peer.answerPairing(false)
         default: throw ProbeError.unknownCommand(verb)
         }
     }
@@ -115,8 +115,7 @@ public struct ProbeCommands: Sendable {
             originDeviceID: deviceID,
             representations: [RepresentationDescriptor(key: key, byteCount: bytes.count)]
         )
-        let isNew = try await store.add(meta, payloads: [key: bytes])
-        await peer.pushToPeers(meta, payloads: [key: bytes])
+        let isNew = try await peer.add(meta, payloads: [key: bytes])
         return "\(isNew ? "added" : "updated")  \(meta.contentHash)"
     }
 
@@ -181,66 +180,38 @@ public struct ProbeCommands: Sendable {
 
     // MARK: - Peers
 
-    private func peers() async throws -> String {
-        var lines: [String] = []
-        for record in await store.pairedPeers() {
-            let state = await peer.state(of: record.deviceID) ?? "idle"
-            let choice = await store.livePushChoice(for: record.deviceID)
-            lines.append(
-                "  paired  \(record.deviceID.fingerprint)  \(record.deviceName) "
-                    + "(\(record.platform.rawValue))  live push: \(choice.rawValue)  — \(state)"
-            )
-        }
-        lines += await peer.sightingLines()
+    private func peers() async -> String {
+        let lines = await peer.peerLines()
         return lines.isEmpty ? "no devices" : lines.joined(separator: "\n")
     }
 
     private func connect(_ arguments: [String]) async throws -> String {
-        guard arguments.count >= 3,
+        guard arguments.count >= 4,
             let pairingPort = UInt16(arguments[1]),
-            let syncPort = UInt16(arguments[2])
+            let syncPort = UInt16(arguments[2]),
+            let deviceID = SyncDeviceID(hex: arguments[3])
         else {
             throw ProbeError.missingArgument(
                 command: "connect",
-                expected: "HOST PAIRING_PORT SYNC_PORT — the two listeners are different ports"
+                expected: "HOST PAIRING_PORT SYNC_PORT DEVICE — DEVICE is the other one's `device` line"
             )
         }
-        return try await peer.connectManually(
-            host: arguments[0],
-            pairingPort: pairingPort,
-            syncPort: syncPort
-        )
+        return try await peer.connect(
+            to: deviceID, at: arguments[0], pairingPort: pairingPort, syncPort: syncPort)
     }
 
     private func address(_ arguments: [String]) async throws -> String {
         guard arguments.count >= 3, let port = UInt16(arguments[2]) else {
             throw ProbeError.missingArgument(command: "address", expected: "FINGERPRINT HOST PORT")
         }
-        return try await peer.setManualAddress(
-            fingerprint: arguments[0],
-            host: arguments[1],
-            port: port
-        )
+        return try await peer.setAddress(of: arguments[0], host: arguments[1], port: port)
     }
 
-    private func pair(_ arguments: [String]) async throws -> String {
-        guard let fingerprint = arguments.first else {
-            throw ProbeError.missingArgument(command: "pair", expected: "a device code")
+    private func device(in arguments: [String], for verb: String) throws -> String {
+        guard let prefix = arguments.first else {
+            throw ProbeError.missingArgument(command: verb, expected: "a device code")
         }
-        return try await peer.pair(with: fingerprint)
-    }
-
-    private func unpair(_ arguments: [String]) async throws -> String {
-        guard let fingerprint = arguments.first else {
-            throw ProbeError.missingArgument(command: "unpair", expected: "a device code")
-        }
-        guard
-            let record = await store.pairedPeers()
-                .first(where: { $0.deviceID.hex.hasPrefix(fingerprint) })
-        else { return "no paired device starts with \(fingerprint)" }
-        try await store.forgetPairedPeer(record.deviceID)
-        await peer.pairedSetMayHaveChanged()
-        return "forgot \(record.deviceID.fingerprint)"
+        return prefix
     }
 }
 
