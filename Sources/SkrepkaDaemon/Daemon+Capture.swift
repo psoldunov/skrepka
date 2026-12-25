@@ -222,19 +222,23 @@ extension Daemon: CaptureSink {
 
     /// Outdates a pending pick for `contentHash` and returns its sync ticket.
     package func noteCopy(_ contentHash: String) async -> CopyTicket {
+        lastOwnCopyHash = nil
         latestPick += 1
         return await session.copied(contentHash)
     }
 
     /// Ends a pick being prepared when another application copies content.
     package func noteRefusedCopy() async {
+        lastOwnCopyHash = nil
         latestPick += 1
         await session.copied(nil)
     }
 
-    /// Offers a picked entry without outdating the next pick being prepared.
+    /// Remembers `contentHash` as the last own copy without outdating a pick
+    /// being prepared, and returns its sync ticket.
     package func noteOwnCopy(_ contentHash: String) async -> CopyTicket {
-        await session.copied(contentHash)
+        lastOwnCopyHash = contentHash
+        return await session.copied(contentHash)
     }
 
     /// Stores a copy, calling a copied picture file one first: this store

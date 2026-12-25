@@ -26,7 +26,6 @@ extension Daemon {
     public func submit(_ request: SubmitRequest) async -> ActionDocument {
         guard request.isWithinEncodedLimit else {
             let decision = CaptureDecision.rejectedTooLarge(byteCount: SubmitRequest.encodedSizeLimit)
-            _ = await submissionIsOwnWrite(decision)
             await intake.take(decision, into: self)
             return .refused("that clip is over the \(SubmitRequest.sizeLimit)-byte limit")
         }
@@ -36,7 +35,7 @@ extension Daemon {
         refreshShellExtensionRegistration()
 
         let decision = Self.decision(on: request, payloads: payloads)
-        let isOwnWrite = await submissionIsOwnWrite(decision)
+        let isOwnWrite = decision.item?.contentHash == lastOwnCopyHash
         switch await intake.take(decision, isOwnWrite: isOwnWrite, into: self).value {
         case .recorded(let contentHash):
             return .succeeded("recorded", subject: contentHash)
@@ -47,25 +46,6 @@ extension Daemon {
         case .dropped:
             return .refused("the daemon stopped before that clip was stored")
         }
-    }
-
-    /// Checks `decision` against the clipboard's current own write and returns its origin.
-    /// A different submission permanently supersedes that generation, even while
-    /// the backend is still reading the external selection and retains the old read.
-    private func submissionIsOwnWrite(_ decision: CaptureDecision) async -> Bool {
-        guard let clipboard else { return false }
-        let generation = await clipboard.session.changeCount()
-        guard case .ownWrite(let snapshot) = await clipboard.session.read(sourceBundleID: nil),
-            await clipboard.session.changeCount() == generation
-        else { return false }
-        guard let submitted = decision.item,
-            CaptureRules().decide(snapshot).item?.contentHash == submitted.contentHash
-        else {
-            supersededSubmissionWrite = (generation, snapshot)
-            return false
-        }
-        return supersededSubmissionWrite?.generation != generation
-            || supersededSubmissionWrite?.snapshot != snapshot
     }
 
     /// Judges a submission. One with no content and no concealment mark is a

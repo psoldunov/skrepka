@@ -9,76 +9,70 @@ import Testing
 
 @Suite("GNOME submissions preserve own-write origin", .temporaryFolders)
 struct SubmitOwnWriteTests {
-    @Test("a late own-write submission leaves a preparing pick current")
-    func ownWritePreservesPick() async throws {
+    /// A watcher's own-copy hash identifies late submissions without reading the clipboard.
+    /// - Parameter payloads: The MIME representations of the daemon's own selection.
+    @Test(
+        "a late own-write submission leaves a preparing pick current",
+        arguments: [
+            ["text/plain;charset=utf-8": Data("picked".utf8)],
+            ["text/html": Data("<b>picked</b>".utf8), "text/plain;charset=utf-8": Data("picked".utf8)],
+            ["text/rtf": Data("{\\rtf1 picked}".utf8), "text/plain;charset=utf-8": Data("picked".utf8)],
+            [
+                "text/uri-list": Data(
+                    "file:///nonexistent/first.txt\r\nfile:///nonexistent/second.txt\r\n".utf8)
+            ],
+        ])
+    func ownWritePreservesPick(_ payloads: [String: Data]) async throws {
         let daemon = try SubmitLimitTests.daemon()
-        let snapshot = LinuxSubmission.snapshot(
-            representations: ["text/plain;charset=utf-8": Data("picked".utf8)],
-            sourceApplication: nil,
+        let watched = LinuxSnapshotBuilder.snapshot(
+            offeredTargets: Array(payloads.keys),
+            payloads: payloads,
+            concealedHintSecret: false)
+        let ownCopy = try #require(CaptureRules().decide(watched).item)
+        #expect(ownCopy.fileURLs.count == (payloads["text/uri-list"] == nil ? 0 : 2))
+        let submitted = LinuxSubmission.snapshot(
+            representations: payloads,
+            sourceApplication: "org.gnome.TextEditor",
             isConcealed: false)
-        await daemon.useSubmissionRead(.ownWrite(snapshot))
+        #expect(CaptureRules().decide(submitted).item?.contentHash == ownCopy.contentHash)
+        _ = await daemon.noteOwnCopy(ownCopy.contentHash)
         let preparingPick = await daemon.latestPick
 
         let answer = await daemon.submit(
-            SubmitRequest(representations: [
-                "text/plain;charset=utf-8": Data("picked".utf8).base64EncodedString()
-            ]))
+            SubmitRequest(representations: payloads.mapValues { $0.base64EncodedString() }))
 
         #expect(answer.ok)
         #expect(await daemon.latestPick == preparingPick)
     }
 
-    @Test("a real same-content copy after intervening content still outdates a pick")
-    func realCopyOutdatesPick() async throws {
+    /// An intervening real copy or refusal clears the last own-write identity.
+    /// - Parameter refused: Whether the intervening clipboard content was refused.
+    @Test(
+        "a real same-content copy after intervening content still outdates a pick",
+        arguments: [false, true])
+    func realCopyOutdatesPick(refused: Bool) async throws {
         let daemon = try SubmitLimitTests.daemon()
+        let payloads = ["text/plain;charset=utf-8": Data("picked".utf8)]
         let snapshot = LinuxSubmission.snapshot(
-            representations: ["text/plain;charset=utf-8": Data("picked".utf8)],
+            representations: payloads,
             sourceApplication: nil,
             isConcealed: false)
-        await daemon.useSubmissionRead(.ownWrite(snapshot))
-        _ = await daemon.submit(
-            SubmitRequest(representations: [
-                "text/plain;charset=utf-8": Data("picked".utf8).base64EncodedString()
-            ]))
-        _ = await daemon.submit(
-            SubmitRequest(representations: [
-                "text/plain;charset=utf-8": Data("intervening".utf8).base64EncodedString()
-            ]))
+        let ownCopy = try #require(CaptureRules().decide(snapshot).item)
+        _ = await daemon.noteOwnCopy(ownCopy.contentHash)
+        if refused {
+            await daemon.noteRefusedCopy()
+        } else {
+            _ = await daemon.submit(
+                SubmitRequest(representations: [
+                    "text/plain;charset=utf-8": Data("intervening".utf8).base64EncodedString()
+                ]))
+        }
         let preparingPick = await daemon.latestPick
 
         let answer = await daemon.submit(
-            SubmitRequest(representations: [
-                "text/plain;charset=utf-8": Data("picked".utf8).base64EncodedString()
-            ]))
+            SubmitRequest(representations: payloads.mapValues { $0.base64EncodedString() }))
 
         #expect(answer.ok)
         #expect(await daemon.latestPick == preparingPick + 1)
     }
-}
-
-extension Daemon {
-    /// Installs a clipboard returning `read` so submissions can check its origin.
-    fileprivate func useSubmissionRead(_ read: PasteboardRead) {
-        clipboard = ClipboardBackend.Running(
-            session: SubmissionClipboard(read: read), report: SessionProbe().run(environment: [:]))
-    }
-}
-
-private actor SubmissionClipboard: ClipboardSession {
-    let read: PasteboardRead
-
-    /// Creates a clipboard with the supplied read result.
-    init(read: PasteboardRead) { self.read = read }
-    /// Starts this in-memory clipboard.
-    func start() {}
-    /// Stops this in-memory clipboard.
-    func stop() {}
-    /// Returns the fixed selection generation.
-    func changeCount() -> Int { 1 }
-    /// Returns nil because this clipboard does not push notifications.
-    func changeNotifications() -> AsyncStream<Void>? { nil }
-    /// Returns the configured result, ignoring the supplied source identity.
-    func read(sourceBundleID _: String?) -> PasteboardRead { read }
-    /// Accepts but does not publish the supplied selection or write style.
-    func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) {}
 }
