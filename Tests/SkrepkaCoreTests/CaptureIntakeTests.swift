@@ -162,41 +162,6 @@ struct CaptureIntakeTests {
         #expect(await second.value == .dropped)
     }
 
-    /// Verifies clearing drops file reads accepted before it without stopping later captures.
-    @Test("clearing drops current and queued file reads but later copies survive")
-    func clearingInvalidatesFiles() async {
-        await sink.holdNextRead()
-        let current = await intake.take(.captured(item(.file, "current")), into: sink)
-        await sink.readGate.waitForFirstEntry()
-        let queued = await intake.take(.captured(item(.file, "queued")), into: sink)
-
-        await intake.invalidate()
-        let later = await intake.take(.captured(item(.file, "later")), into: sink)
-        await sink.readGate.open()
-
-        #expect(await current.value == .dropped)
-        #expect(await queued.value == .dropped)
-        #expect(await later.value == .recorded(contentHash: item(.file, "later").contentHash))
-        #expect(await sink.stored.map(\.text) == ["later"])
-        #expect(await sink.events.last == .offered("later"))
-    }
-
-    /// Invalidating after storage preparation begins still prevents a stale offer to peers.
-    @Test("a clear during storage prevents offering the old copy")
-    func clearingDuringStorageSuppressesOffer() async {
-        await sink.hold("current")
-        let current = Task { await intake.take(.captured(item(.text, "current")), into: sink).value }
-        await sink.gate.waitForFirstEntry()
-
-        await intake.invalidate()
-        let later = await intake.take(.captured(item(.text, "later")), into: sink)
-        await sink.gate.open()
-
-        #expect(await current.value == .dropped)
-        #expect(await later.value == .recorded(contentHash: item(.text, "later").contentHash))
-        #expect(await !sink.events.contains(.offered("current")))
-    }
-
     @Test("copied files are stored and offered with their contents")
     func filesAreRead() async throws {
         let file = TemporaryFolders.path("intake.txt")

@@ -73,7 +73,6 @@ extension Daemon {
     /// - Parameter keepingPinned: Whether pinned entries survive.
     /// - Returns: The result and number of removed entries.
     public func clear(keepingPinned: Bool) async -> ActionDocument {
-        await intake.invalidate()
         let count: Int
         do {
             count = try await store.clearChecked(keepingPinned: keepingPinned)

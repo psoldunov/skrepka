@@ -51,12 +51,15 @@
                 sweepFileCache()
             }
             let condition = keepingPinned ? " WHERE is_pinned = 0" : ""
-            return try writeHistory {
+            let clearedAt = Date()
+            let removed = try writeHistory {
                 let doomed = try clipRows(keepingPinned ? .unpinned : .everything)
                 try database.run("DELETE FROM clip\(condition)")
                 try recordDeletions(of: doomed)
                 return doomed.count
             }
+            lastClearedAt = clearedAt
+            return removed
         }
     }
 

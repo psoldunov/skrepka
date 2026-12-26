@@ -22,6 +22,11 @@
         /// - Returns: Whether persistence succeeded.
         @discardableResult
         public func capture(_ item: ClipItem) -> Bool {
+            guard
+                HistoryRules.admitsLocalCopy(
+                    createdAt: item.createdAt, clearedAt: lastClearedAt, now: Date()
+                )
+            else { return false }
             do {
                 try writeHistory {
                     let held = try clipRow(contentHash: item.contentHash)
