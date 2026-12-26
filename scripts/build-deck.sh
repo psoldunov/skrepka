@@ -385,18 +385,6 @@ DOCS
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "${TARBALL}" -C "${STAGE_ROOT}" "${STAGE_NAME}"
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "${TOOLS_TARBALL}" -C "${TOOLS_ROOT}" "${STAGE_NAME}"
 
-# The checksum install.sh downloads beside the tarball, in `sha256sum` format
-# with the bare asset name, so it can also be checked by hand with
-# `sha256sum -c` from the directory both were downloaded into.
-write_checksum() {
-	local name
-	name="$(basename "$1")"
-	if command -v sha256sum > /dev/null 2>&1; then
-		(cd "${STAGE_ROOT}" && sha256sum "${name}") > "$1.sha256"
-	else
-		(cd "${STAGE_ROOT}" && shasum -a 256 "${name}") > "$1.sha256"
-	fi
-}
 write_checksum "${TARBALL}"
 write_checksum "${TOOLS_TARBALL}"
 

@@ -140,17 +140,6 @@ pack() {
 pack deb "${ASSET}.deb"
 pack rpm "${ASSET}.rpm"
 
-# The same checksum format build-deck.sh writes beside the tarballs: the bare
-# asset name, so `sha256sum -c` works from the directory both were downloaded to.
-write_checksum() {
-	local name
-	name="$(basename "$1")"
-	if command -v sha256sum > /dev/null 2>&1; then
-		(cd "${STAGE_ROOT}" && sha256sum "${name}") > "$1.sha256"
-	else
-		(cd "${STAGE_ROOT}" && shasum -a 256 "${name}") > "$1.sha256"
-	fi
-}
 write_checksum "${ASSET}.deb"
 write_checksum "${ASSET}.rpm"
 

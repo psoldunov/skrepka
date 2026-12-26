@@ -30,3 +30,17 @@ sha256_of() {
 		shasum -a 256 "$1" | awk '{ print $1 }'
 	fi
 }
+
+# write_checksum FILE — writes FILE.sha256 beside it, in `sha256sum` format
+# with the bare file name: what install.sh downloads and verifies, and what
+# `sha256sum -c` takes from the directory both files were downloaded into.
+write_checksum() {
+	local directory name
+	directory="$(dirname "$1")"
+	name="$(basename "$1")"
+	if command -v sha256sum > /dev/null 2>&1; then
+		(cd "${directory}" && sha256sum "${name}") > "$1.sha256"
+	else
+		(cd "${directory}" && shasum -a 256 "${name}") > "$1.sha256"
+	fi
+}
