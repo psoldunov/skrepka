@@ -207,8 +207,9 @@ fi
 close_picker
 EOF
 
-# 5. The picker over a normal app window: context menu, an Escape that closes
-# only the menu, an Escape that closes the picker, then a click
+# 5. The picker over a normal app window: context menu, a copy that arrives
+# while the menu is up, an Escape that closes only the menu, Delete picked from
+# the menu of the entry that arrived, an Escape that closes the picker, then a click
 # beside it on the bare desktop and one low on the window under it.
 session <<'EOF' | tee "${RUN_DIR}/logs/5-picker.txt"
 set -uo pipefail
@@ -246,18 +247,34 @@ open_row_menu() {
         $((BASH_REMATCH[2] + BASH_REMATCH[4] * 18 / 100 + 80)) secondary
     wait_for "${LIMIT}" menu_open
 }
+# Clicks Delete, the last item of the open row menu. Exit 1 without a menu.
+choose_delete() {
+    local geometry
+    geometry=$(skrepka-gnome-windows | grep -E '^[^|]*\|\|' | head -1 | cut -d'|' -f3)
+    [[ ${geometry} =~ ^([0-9]+),([0-9]+),([0-9]+)x([0-9]+)$ ]] || return 1
+    skrepka-gnome-input click $((BASH_REMATCH[1] + BASH_REMATCH[3] / 2)) \
+        $((BASH_REMATCH[2] + BASH_REMATCH[4] - 21))
+}
 # Opens the picker and clicks at $1,$2. Exit 0 once that has closed it, else 1.
 click_away() {
     open_picker && skrepka-gnome-input click "$1" "$2" && wait_for "${LIMIT}" gone picker_open
 }
-mapped=no menu=no kept=no escaped=no beside=no over=no
+mapped=no menu=no stayed=no kept=no deleted=no escaped=no beside=no over=no
 open_picker && mapped=yes
 skrepka-gnome-screenshot "${RUN}/shots/5-picker-over-window.png" >/dev/null
 if open_row_menu; then
     menu=yes
     skrepka-gnome-screenshot "${RUN}/shots/5-picker-context-menu.png" >/dev/null
+    # The pause gives the app the time to read the new entry and redraw.
+    capture 'gnome arrives under the menu' \
+        wayland_copy 'text/plain;charset=utf-8' "$(utf8 'gnome arrives under the menu')" &&
+        sleep 5 && menu_open && stayed=yes
+    skrepka-gnome-screenshot "${RUN}/shots/5-picker-menu-after-copy.png" >/dev/null
     skrepka-gnome-input key Escape
     wait_for "${LIMIT}" gone menu_open && wait_for "${LIMIT}" picker_focused && kept=yes
+    open_row_menu && choose_delete &&
+        wait_for "${LIMIT}" gone history_holds 'gnome arrives under the menu' && deleted=yes
+    wait_for "${LIMIT}" gone menu_open
 fi
 skrepka-gnome-input key Escape
 wait_for "${LIMIT}" gone picker_open && escaped=yes
@@ -268,10 +285,11 @@ click_away 640 630 && over=yes
 skrepka-gnome-screenshot "${RUN}/shots/5-after-click-away.png" >/dev/null
 close_picker
 kill "${backdrop}" 2>/dev/null || true
-if [[ ${backdrop_ready}/${mapped}/${menu}/${kept}/${escaped}/${beside}/${over} == yes/yes/yes/yes/yes/yes/yes ]]; then
-    echo "RESULT 5 picker PASS: focused; Escape closed the menu alone, then Escape, a click on the desktop and one on a window each closed it"
+outcome=${backdrop_ready}/${mapped}/${menu}/${stayed}/${kept}/${deleted}/${escaped}/${beside}/${over}
+if [[ ${outcome} == yes/yes/yes/yes/yes/yes/yes/yes/yes ]]; then
+    echo "RESULT 5 picker PASS: focused; the menu outlived a copy, Escape closed it alone and its Delete worked, then Escape, a click on the desktop and one on a window each closed the picker"
 else
-    echo "RESULT 5 picker FAIL: backdrop focused=${backdrop_ready}, focused=${mapped}, menu opened=${menu}, first Escape kept picker=${kept}, Escape closed=${escaped}, desktop click closed=${beside}, window click closed=${over}"
+    echo "RESULT 5 picker FAIL: backdrop focused=${backdrop_ready}, focused=${mapped}, menu opened=${menu}, menu kept through a copy=${stayed}, menu Delete worked=${deleted}, first Escape kept picker=${kept}, Escape closed=${escaped}, desktop click closed=${beside}, window click closed=${over}"
 fi
 EOF
 

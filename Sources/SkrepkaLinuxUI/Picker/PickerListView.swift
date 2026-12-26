@@ -185,8 +185,10 @@ final class PickerListView {
         }
     }
 
-    /// Whether a row's context menu is on screen.
+    /// Whether a row's context menu still hangs from its row.
     var isMenuOpen: Bool { menu.isOpen }
+    /// Takes the context menu down, before the rows are rebuilt under it.
+    func dismissMenu() { menu.dismiss() }
     /// Called once a row's context menu has closed.
     var onMenuClosed: (() -> Void)?
 

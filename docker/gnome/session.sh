@@ -53,6 +53,7 @@ SHELL_PID=$!
 wait_for "busctl --user status org.gnome.Shell" 90
 wait_for "test -S '${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}'" 90
 wait_for "skrepka-gnome-eval 'global.stage !== null'" 90
+skrepka-gnome-input plug >/dev/null
 
 # Xwayland is lazy. Starting an innocuous X client asks Mutter to create it;
 # its socket then supplies DISPLAY to every later X11 client, including xclip.
