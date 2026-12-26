@@ -8,21 +8,24 @@ import Testing
 /// What ``Daemon/submit(_:)`` does with a submission that is too big, and what
 /// it says about one that is merely malformed.
 ///
-/// The size check used to run *after* `decodedRepresentations()`, so any client
-/// on the session bus could make the daemon allocate the whole payload before
-/// being told no. The check now runs on the encoded length first, and the
-/// decoded check stays as the exact bound.
+/// The encoded length is checked before anything is allocated, and the decoded
+/// check is the exact bound.
 @Suite("Submissions are bounded before they are decoded", .temporaryFolders)
 struct SubmitLimitTests {
     /// A daemon with sync off, its data in the test's folder.
     ///
+    /// - Parameters:
+    ///   - environment: The environment the daemon reads.
+    ///   - userManager: Where it asks for a display, if anywhere.
     /// - Returns: The daemon, not started.
     /// - Throws: What `Daemon.init` throws.
-    static func daemon() throws -> Daemon {
+    static func daemon(
+        environment: [String: String] = [:], userManager: UserManagerSource? = nil
+    ) throws -> Daemon {
         var options = DaemonOptions()
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("submit")
-        let daemon = try Daemon(options: options, environment: [:])
+        let daemon = try Daemon(options: options, environment: environment, userManager: userManager)
         TemporaryFolders.atEnd { await daemon.stop() }
         return daemon
     }

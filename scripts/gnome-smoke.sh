@@ -59,11 +59,6 @@ pkill -x skrepkad 2>/dev/null || true
 wait_for "${LIMIT}" gone bus_up
 nohup ~/.local/bin/skrepkad >"${RUN}/logs/skrepkad.log" 2>&1 &
 wait_for "${LIMIT}" bus_up
-nohup dbus-monitor "type=error" \
-    "interface=org.freedesktop.portal.RemoteDesktop" \
-    "interface=org.freedesktop.portal.Request" \
-    "interface=org.freedesktop.portal.Session" \
-    >"${RUN}/logs/dbus-portal.log" 2>&1 &
 nohup ~/.local/bin/skrepka-gui --background >"${RUN}/logs/skrepka-gui.log" 2>&1 &
 echo $! >/tmp/gnome/gui.pid
 wait_for "${LIMIT}" gui_running

@@ -7,16 +7,12 @@ import SkrepkaSync
 /// Exports ``SkrepkaIPC/SkrepkaInterface`` on the session bus and routes it to
 /// the daemon.
 ///
-/// **This is not optional and it is not deferrable**, whatever it looks like
-/// while the CLI is the only client. It is how the Phase 8 GNOME Shell
-/// extension talks to the daemon, and designing it now is what stops an
-/// interface being retrofitted around a JavaScript client written later — one
-/// that ships through a review queue and cannot be changed in step with the
-/// daemon.
-///
 /// Binds the wire declarations to ``Daemon`` and broadcasts its change streams.
 public actor DaemonService {
-    private let daemon: Daemon
+    /// Not private, for the method table in `DaemonService+Methods.swift`. Its
+    /// handlers capture the daemon and not this actor, so a long call such as
+    /// `OpenPairing`, which waits for a listener to bind, does not hold this one.
+    let daemon: Daemon
     private let session: BusSession
     private let calls: CallGate<DBusMessage>
     private let dispatch = CallDispatch<DBusMessage>()
@@ -25,14 +21,6 @@ public actor DaemonService {
     private var historyTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
     private var transfersTask: Task<Void, Never>?
-
-    /// The daemon, for the method table in `DaemonService+Methods.swift`.
-    ///
-    /// `nonisolated` because it is an immutable `let` to an actor: the handlers
-    /// capture it and hop onto the daemon themselves, which is what keeps a
-    /// long-running call — `OpenPairing`, which waits for a listener to bind —
-    /// from holding this actor while it runs.
-    nonisolated var daemonReference: Daemon { daemon }
 
     /// - Parameter session: the session bus this exports on, **already owning**
     ///   ``SkrepkaIPC/SkrepkaInterface/busName``. ``DaemonRunner`` opens it and

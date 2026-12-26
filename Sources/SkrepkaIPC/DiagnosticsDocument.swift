@@ -1,18 +1,15 @@
 import Foundation
 
-/// What `skrepka doctor` reports, and what the Phase 7 status pane will read.
-///
-/// One document for both, so the CLI and the GUI cannot disagree about whether
-/// this machine is working — which is the whole reason the phase plan asks for
-/// a shared shape rather than a `doctor` that formats its own findings.
+/// What `skrepka doctor` reports and the status pane reads: one document for
+/// the CLI and the window, so they cannot disagree about whether this machine
+/// is working.
 ///
 /// **Everything here is a fact the daemon measured, not a value invented to
 /// fill a field.** A question that does not arise on Linux is absent rather
 /// than answered `false`: there is no accessibility permission and no
 /// login-item approval state, so neither appears. What replaces them is the set
-/// below, which is what the phase plan asks `doctor` to report plainly — which
-/// backend was chosen, whether the GNOME extension is needed and missing, and
-/// whether a responder is running.
+/// below: which backend was chosen, whether the GNOME extension is needed and
+/// missing, and whether a responder is running.
 public struct DiagnosticsDocument: SkrepkaDocument, Hashable {
     /// The clipboard half: what the session probe found.
     public struct Session: Codable, Sendable, Hashable {
@@ -56,9 +53,8 @@ public struct DiagnosticsDocument: SkrepkaDocument, Hashable {
         public let isBlocking: Bool
 
         /// How many times the backend has been rebuilt because the session went
-        /// away — a compositor restart, a log out and back in. Nonzero is not a
-        /// fault; it is what point 9 of the phase's "done when" asks to be
-        /// visible rather than silent.
+        /// away (a compositor restart, a log out and back in). Nonzero is not a
+        /// fault.
         public let restarts: Int
 
         public init(

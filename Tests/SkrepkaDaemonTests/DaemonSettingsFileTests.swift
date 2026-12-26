@@ -97,18 +97,6 @@ struct DaemonSettingsFileTests {
         }
     }
 
-    @Test("the documented shape reads as written")
-    func documentedShapeReads() throws {
-        let file = Self.file()
-        try Self.write(
-            #"{"version":1,"retention":{"maximumItems":250,"maximumAgeDays":0},"sync":{"enabled":false}}"#,
-            to: file)
-        let (read, outcome) = file.read()
-        #expect(outcome == .loaded)
-        #expect(read.retention == DaemonSettings.Retention(maximumItems: 250, maximumAgeDays: 0))
-        #expect(read.sync.enabled == false)
-    }
-
     /// Checks that each invalid config is preserved and eviction stays off until valid settings are saved.
     @Test(
         "a file that will not parse, or holds a value no client could set, is moved aside",

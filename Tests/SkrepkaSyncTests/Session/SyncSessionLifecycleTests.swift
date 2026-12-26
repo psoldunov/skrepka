@@ -140,14 +140,7 @@ struct SyncSessionLifecycleTests {
     @Test("A slow resolve does not undo what a record that arrived whole has said since")
     func ignoresAStaleResolve() async throws {
         let network = FakeNetwork()
-        let beta = try SessionDevice("beta", on: network)
-        try await beta.session.setEnabled(true)
-        try await beta.when { $0.isPublished }
-        let alpha = try SessionDevice("alpha", on: network, carriesRecords: false)
-        let slow = Checkpoint()
-        await alpha.discovery.slowResolving(at: slow)
-        try await alpha.session.setEnabled(true)
-        await slow.reached()
+        let (beta, alpha, slow) = try await heldResolve(on: network)
 
         await alpha.discovery.carryRecords(true)
         try await beta.acceptPairing(from: alpha)

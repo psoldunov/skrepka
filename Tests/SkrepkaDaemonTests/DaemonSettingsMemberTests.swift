@@ -23,15 +23,6 @@ struct DaemonSettingsMemberTests {
         return options
     }
 
-    static func item(_ text: String, age: TimeInterval) -> ClipItem {
-        ClipItem(
-            kind: .text,
-            text: text,
-            payload: ClipPayload(representations: ["public.utf8-plain-text": Data(text.utf8)]),
-            createdAt: Date().addingTimeInterval(-age)
-        )
-    }
-
     @Test("with no file the document is today's defaults, and --no-sync locks sync off")
     func defaultsAndLock() async throws {
         let daemon = try Daemon(options: Self.options(), environment: [:])
@@ -51,7 +42,9 @@ struct DaemonSettingsMemberTests {
         let daemon = try Daemon(options: options, environment: [:])
         TemporaryFolders.atEnd { await daemon.stop() }
         for index in 0..<4 {
-            _ = await daemon.store.capture(Self.item("entry \(index)", age: Double(10 - index)))
+            _ = await daemon.store.capture(
+                DaemonHistoryTests.item(
+                    "entry \(index)", createdAt: Date().addingTimeInterval(-Double(10 - index))))
         }
         let changes = await daemon.historyChanges()
 
@@ -107,7 +100,8 @@ struct DaemonSettingsMemberTests {
     func sweepAgesOut() async throws {
         let daemon = try Daemon(options: Self.options(), environment: [:])
         TemporaryFolders.atEnd { await daemon.stop() }
-        _ = await daemon.store.capture(Self.item("fresh", age: 60))
+        _ = await daemon.store.capture(
+            DaemonHistoryTests.item("fresh", createdAt: Date().addingTimeInterval(-60)))
         #expect(await daemon.applySettings(SettingsPatch(maximumAgeDays: 1)).ok)
         // A minute old passes a one-day limit today; two days from now it
         // does not, with nothing captured in between.

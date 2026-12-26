@@ -19,28 +19,6 @@ import Testing
 /// bus can call these members.
 @Suite("A blank fingerprint selects nothing", .temporaryFolders)
 struct PeerSelectionTests {
-    /// A daemon with sync off, its data in the test's folder.
-    ///
-    /// - Returns: The daemon, not started.
-    /// - Throws: What `Daemon.init` throws.
-    static func daemon() throws -> Daemon {
-        var options = DaemonOptions()
-        options.syncEnabled = false
-        options.dataDirectory = TemporaryFolders.path("selection")
-        let daemon = try Daemon(options: options, environment: [:])
-        TemporaryFolders.atEnd { await daemon.stop() }
-        return daemon
-    }
-
-    static func peer(seed: UInt8) -> PairedPeer {
-        PairedPeer(
-            certificateDER: Data(repeating: seed, count: 32),
-            deviceName: "peer-\(seed)",
-            platform: .macos,
-            pairedAt: Date()
-        )
-    }
-
     // MARK: - Dialling
 
     @Test(
@@ -63,10 +41,11 @@ struct PeerSelectionTests {
 
     @Test("a blank selector is refused before the network is consulted")
     func aBlankSelectorCannotBeDialled() async throws {
-        let daemon = try Self.daemon()
-        await #expect(throws: PairError.self) {
+        let daemon = try SubmitLimitTests.daemon()
+        let refusal = await #expect(throws: PairError.self) {
             _ = try await daemon.pair(withFingerprint: "  ")
         }
+        #expect(refusal?.description == PairError.noDeviceNamed.description)
     }
 
     // MARK: - Unpairing
@@ -76,8 +55,8 @@ struct PeerSelectionTests {
         arguments: ["", " ", "\n"]
     )
     func aBlankSelectorForgetsNothing(_ blank: String) async throws {
-        let daemon = try Self.daemon()
-        let peer = Self.peer(seed: 7)
+        let daemon = try SubmitLimitTests.daemon()
+        let peer = LivePushMemberTests.peer(seed: 7)
         try await daemon.trust.savePairedPeer(peer)
 
         let answer = await daemon.unpair(fingerprint: blank)
@@ -92,8 +71,8 @@ struct PeerSelectionTests {
     /// The other half — the guard refuses blanks and nothing else.
     @Test("a real fingerprint still forgets the device it names")
     func aRealSelectorStillWorks() async throws {
-        let daemon = try Self.daemon()
-        let peer = Self.peer(seed: 8)
+        let daemon = try SubmitLimitTests.daemon()
+        let peer = LivePushMemberTests.peer(seed: 8)
         try await daemon.trust.savePairedPeer(peer)
 
         let answer = await daemon.unpair(fingerprint: peer.deviceID.fingerprint)
@@ -105,8 +84,8 @@ struct PeerSelectionTests {
 
     @Test("a device that may only list this one can be forgotten too, which ends the warning")
     func aOneSidedDeviceCanBeForgotten() async throws {
-        let daemon = try Self.daemon()
-        let deck = Self.peer(seed: 9).deviceID
+        let daemon = try SubmitLimitTests.daemon()
+        let deck = LivePushMemberTests.peer(seed: 9).deviceID
         _ = await daemon.session.inTurn { $0.oneSided[deck] = "steamdeck" }
 
         let answer = await daemon.unpair(fingerprint: deck.fingerprint)

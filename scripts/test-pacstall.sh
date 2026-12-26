@@ -45,7 +45,7 @@ read -r -a TEST_IMAGES <<< "${SKREPKA_PACSTALL_TEST_IMAGES:-ubuntu:26.04 debian:
 REFUSE_IMAGE="${SKREPKA_PACSTALL_REFUSE_IMAGE-ubuntu:22.04}"
 STAGE="${PACSTALL_BUILD}/test"
 
-pacstall_require_docker
+require_docker
 
 VERSION="$(pacscript_version)"
 
@@ -53,7 +53,7 @@ VERSION="$(pacscript_version)"
 # Lint, as pacstall-programs' pre-commit hook does
 # --------------------------------------------------------------------------
 
-pacstall_bold "Linting ${PACSTALL_SCRIPT} in ${PACSTALL_TOOLS_IMAGE}"
+bold "Linting ${PACSTALL_SCRIPT} in ${PACSTALL_TOOLS_IMAGE}"
 lint_pacscript
 echo "  shfmt and shellcheck are clean"
 
@@ -64,7 +64,7 @@ echo "  shfmt and shellcheck are clean"
 mkdir -p "${STAGE}"
 rm -f "${STAGE}/${PACSTALL_PKG}.pacscript" "${STAGE}/${PACSTALL_ASSET}"
 if [[ -n "${DEB}" ]]; then
-	[[ -s "${DEB}" ]] || pacstall_fail "${DEB} is missing or empty."
+	[[ -s "${DEB}" ]] || fail "${DEB} is missing or empty."
 	pacscript_sha256 > /dev/null
 	cp "${DEB}" "${STAGE}/${PACSTALL_ASSET}"
 	DEB_SHA="$(sha256_of "${DEB}")"
@@ -90,6 +90,7 @@ run_in() {
 	docker run -i --rm --platform linux/amd64 --privileged \
 		-e TERM=xterm -e USER=tester -e LOGNAME=tester -e SUDO_USER=tester \
 		-v "${REPO}/${STAGE}:/work:ro" \
+		-v "${REPO}/scripts/lib/installed-check.sh:/installed-check.sh:ro" \
 		"${image}" bash -s -- "${VERSION}" "${PACSTALL_PKG}" "${mode}" << 'CHECK'
 set -euo pipefail
 version="$1" pkg="$2" mode="$3"
@@ -162,35 +163,12 @@ listed || fail "pacstall -L does not list ${pkg}."
 installed="$(dpkg-query -W -f='${Version}' skrepka)"
 [[ "${installed}" == "${version}-"* ]] || fail "dpkg says skrepka ${installed}, not ${version}."
 
-daemon_version="$(skrepkad --version)"
-[[ "${daemon_version}" == "skrepkad ${version}"* ]] || fail "skrepkad --version printed '${daemon_version}'."
-# The CLI has no --version; help exercises the same startup. skrepka-gui's
-# --help prints its usage before GTK is touched, so it needs no display.
-skrepka help > /dev/null || fail "skrepka help failed."
-skrepka-gui --help > /dev/null || fail "skrepka-gui --help failed."
-
-# grep exits 1 when no library is missing, the good case.
-missing="$(ldd /usr/bin/skrepkad /usr/bin/skrepka /usr/bin/skrepka-gui | grep 'not found')" \
-	|| [[ $? == 1 ]] || fail "ldd could not read the binaries."
-[[ -z "${missing}" ]] || fail "unresolved libraries:
-${missing}"
+source /installed-check.sh
+check_skrepka_install "${version}" /usr/share/doc/skrepka/copyright
 layer_shell="$(ldd /usr/bin/skrepka-gui | awk '$1 == "libgtk4-layer-shell.so.0" { print $3 }')"
 [[ "$(readlink -f "${layer_shell}")" == /usr/lib/skrepka/libgtk4-layer-shell.so.0 ]] \
 	|| fail "skrepka-gui loads libgtk4-layer-shell from '${layer_shell}', not the .deb's /usr/lib/skrepka."
 
-grep -Fxq 'ExecStart=/usr/bin/skrepkad' /usr/lib/systemd/user/skrepkad.service \
-	|| fail "the user unit does not start /usr/bin/skrepkad."
-grep -Fxq 'Exec=/usr/bin/skrepkad' /usr/share/dbus-1/services/dev.soldunov.Skrepka.service \
-	|| fail "the D-Bus activation file does not start /usr/bin/skrepkad."
-for path in \
-	/usr/share/applications/dev.soldunov.Skrepka.App.desktop \
-	/etc/xdg/autostart/dev.soldunov.Skrepka.App.desktop \
-	/usr/share/icons/hicolor/256x256/apps/dev.soldunov.Skrepka.App.png \
-	/usr/share/icons/hicolor/scalable/status/skrepka-tray.svg \
-	/usr/share/gnome-shell/extensions/skrepka@dev.soldunov/metadata.json \
-	/usr/share/doc/skrepka/copyright; do
-	[[ -s "${path}" ]] || fail "${path} is missing."
-done
 desktop-file-validate /usr/share/applications/dev.soldunov.Skrepka.App.desktop \
 	|| fail "the launcher entry does not validate."
 dpkg --verify skrepka || fail "dpkg --verify skrepka reports modified files."
@@ -200,18 +178,18 @@ as_tester "pacstall -PR ${pkg}" > /tmp/pacstall-remove.log 2>&1 \
 [[ ! -e /usr/bin/skrepkad ]] || fail "pacstall -PR ${pkg} left /usr/bin/skrepkad behind."
 ! listed || fail "pacstall -L still lists ${pkg} after removal."
 
-echo "✓ ${distro}: skrepka ${installed}, ${daemon_version}, installed and removed by Pacstall ${pacstall_version}${sandbox}"
+echo "✓ ${distro}: skrepka ${installed}, skrepkad ${version}, installed and removed by Pacstall ${pacstall_version}${sandbox}"
 CHECK
 }
 
 for image in "${TEST_IMAGES[@]}"; do
-	pacstall_bold "Installing ${PACSTALL_PKG} with Pacstall in ${image}"
+	bold "Installing ${PACSTALL_PKG} with Pacstall in ${image}"
 	run_in "${image}" install
 done
 
 if [[ -n "${REFUSE_IMAGE}" ]]; then
-	pacstall_bold "Expecting ${REFUSE_IMAGE} to refuse ${PACSTALL_PKG}"
+	bold "Expecting ${REFUSE_IMAGE} to refuse ${PACSTALL_PKG}"
 	run_in "${REFUSE_IMAGE}" refuse
 fi
 
-pacstall_green "✓ ${PACSTALL_PKG} ${VERSION} installs, runs and removes with Pacstall on ${TEST_IMAGES[*]}"
+green "✓ ${PACSTALL_PKG} ${VERSION} installs, runs and removes with Pacstall on ${TEST_IMAGES[*]}"

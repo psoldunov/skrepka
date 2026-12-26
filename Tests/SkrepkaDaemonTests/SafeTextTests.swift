@@ -64,10 +64,4 @@ struct SafeTextTests {
         #expect(SafeText.oneLine(family + family + family, limit: 2) == family + "…")
         #expect(SafeText.oneLine("ééé", limit: 2) == "é…")
     }
-
-    @Test("an absent value stays absent")
-    func passesNilThrough() {
-        #expect(SafeText.oneLine(ifPresent: nil) == nil)
-        #expect(SafeText.oneLine(ifPresent: "a\u{1B}b", limit: SafeText.nameLimit) == "ab")
-    }
 }

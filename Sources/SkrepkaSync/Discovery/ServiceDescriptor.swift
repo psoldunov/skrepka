@@ -132,10 +132,9 @@ public struct ServiceDescriptor: Sendable, Hashable {
     /// Truncates on a character boundary, so a clamp never splits a grapheme
     /// into bytes that are not text.
     ///
-    /// - Parameters:
-    ///   - name: The text to truncate.
-    ///   - limit: The most UTF-8 bytes to keep.
-    /// - Returns: The longest run of whole leading characters within the limit.
+    /// - Parameter name: The text to cut.
+    /// - Parameter limit: The most UTF-8 bytes to keep.
+    /// - Returns: The longest prefix of whole characters within `limit`.
     public static func clamped(_ name: String, toBytes limit: Int) -> String {
         guard name.utf8.count > limit else { return name }
         var clamped = ""
