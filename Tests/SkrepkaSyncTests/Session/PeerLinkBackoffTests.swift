@@ -34,6 +34,7 @@ struct PeerLinkBackoffTests {
             },
             onPushFetched: { _, _ in }
         )
+        TemporaryFolders.atEnd { await link.stop() }
         await link.start()
         _ = try await attempts.next()
         let failure = try await failures.next()
@@ -94,6 +95,7 @@ struct PeerLinkBackoffTests {
             },
             onPushFetched: { _, _ in }
         )
+        TemporaryFolders.atEnd { await Self.stop(link, releasing: reported) }
         await link.start()
         for _ in 0..<2 {
             _ = try await failures.next()
@@ -105,6 +107,16 @@ struct PeerLinkBackoffTests {
         await link.stop()
         #expect(delay == PeerLink.retryDelays[0])
     }
+
+    /// Releases an event callback before waiting for its link to stop.
+    /// - Parameters:
+    ///   - link: The link to stop.
+    ///   - checkpoint: The callback's checkpoint.
+    private static func stop(_ link: PeerLink, releasing checkpoint: Checkpoint) async {
+        await checkpoint.open()
+        await link.stop()
+    }
+
 }
 
 /// Counts address resolutions so the first few can be made to fail.

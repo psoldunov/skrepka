@@ -35,6 +35,7 @@ struct DaemonSettingsMemberTests {
     @Test("with no file the document is today's defaults, and --no-sync locks sync off")
     func defaultsAndLock() async throws {
         let daemon = try Daemon(options: Self.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let document = await daemon.settingsDocument()
         #expect(document.version == SkrepkaInterface.version)
         #expect(document.retention == SettingsDocument.Retention(maximumItems: 500, maximumAgeDays: 30))
@@ -48,6 +49,7 @@ struct DaemonSettingsMemberTests {
     func loweredCapEvicts() async throws {
         let options = Self.options()
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         for index in 0..<4 {
             _ = await daemon.store.capture(Self.item("entry \(index)", age: Double(10 - index)))
         }
@@ -70,9 +72,11 @@ struct DaemonSettingsMemberTests {
     func settingsSurviveARestart() async throws {
         let options = Self.options()
         let first = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await first.stop() }
         #expect(await first.applySettings(SettingsPatch(maximumItems: 0, maximumAgeDays: 7)).ok)
 
         let second = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await second.stop() }
         let retention = await second.settingsDocument().retention
         #expect(retention == SettingsDocument.Retention(maximumItems: 0, maximumAgeDays: 7))
         let policy = await second.store.retentionPolicy
@@ -83,6 +87,7 @@ struct DaemonSettingsMemberTests {
     func outOfRangeIsRefused() async throws {
         let options = Self.options()
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let answer = await daemon.applySettings(SettingsPatch(maximumAgeDays: -1))
         #expect(answer.ok == false)
         #expect(await daemon.settingsDocument().retention.maximumAgeDays == 30)
@@ -92,6 +97,7 @@ struct DaemonSettingsMemberTests {
     @Test("--no-sync refuses a request to turn sync on")
     func lockedSyncCannotBeTurnedOn() async throws {
         let daemon = try Daemon(options: Self.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let answer = await daemon.applySettings(SettingsPatch(syncEnabled: true))
         #expect(answer.ok == false)
         #expect(answer.detail.contains("--no-sync"))
@@ -100,6 +106,7 @@ struct DaemonSettingsMemberTests {
     @Test("the sweep ages out what is past the age limit")
     func sweepAgesOut() async throws {
         let daemon = try Daemon(options: Self.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         _ = await daemon.store.capture(Self.item("fresh", age: 60))
         #expect(await daemon.applySettings(SettingsPatch(maximumAgeDays: 1)).ok)
         // A minute old passes a one-day limit today; two days from now it

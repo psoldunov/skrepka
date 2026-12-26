@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 /// Gives each test case a folder of its own, and removes it with everything in
@@ -9,6 +10,7 @@ import Testing
 /// test holds can outlive it by accident.
 public struct TemporaryFolders: SuiteTrait, TestTrait, TestScoping {
     @TaskLocal private static var root: URL?
+    @TaskLocal private static var cleanup: Cleanup?
 
     public let isRecursive = true
 
@@ -19,13 +21,13 @@ public struct TemporaryFolders: SuiteTrait, TestTrait, TestScoping {
     ///   - testCase: The case being run.
     ///   - function: The body of the case.
     /// - Throws: What the body throws, or the error that kept the folder from
-    ///   being created.
+    ///   being created. Cleanup failures are recorded as test issues.
+    /// - Note: The short folder name leaves room for Unix socket paths.
     public func provideScope(
         for test: Test,
         testCase: Test.Case?,
         performing function: @Sendable () async throws -> Void
     ) async throws {
-        // Short, because a Unix socket path in here has about 100 bytes in all.
         let root = FileManager.default.temporaryDirectory
             .appending(path: "skrepka-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
@@ -36,7 +38,49 @@ public struct TemporaryFolders: SuiteTrait, TestTrait, TestScoping {
                 Issue.record(error, "The test's temporary folder was left behind")
             }
         }
-        try await Self.$root.withValue(root) { try await function() }
+        let cleanup = Cleanup()
+        try await Self.$root.withValue(root) {
+            try await Self.$cleanup.withValue(cleanup) {
+                do {
+                    try await function()
+                } catch {
+                    await Task { await cleanup.run() }.value
+                    throw error
+                }
+                await Task { await cleanup.run() }.value
+            }
+        }
+    }
+
+    /// Registers work to await before the running test's files are removed.
+    /// - Parameter action: Teardown, run in reverse registration order even if the body throws.
+    public static func atEnd(_ action: @escaping @Sendable () async throws -> Void) {
+        guard let cleanup else {
+            Issue.record("Async cleanup needs the .temporaryFolders trait")
+            return
+        }
+        cleanup.actions.withLock { $0.append(action) }
+    }
+
+    /// Holds this case's teardown actions across synchronous fixture construction.
+    private final class Cleanup: Sendable {
+        let actions = Mutex<[@Sendable () async throws -> Void]>([])
+
+        /// Awaits registered teardown and reports each failure without skipping remaining actions.
+        func run() async {
+            let pending = actions.withLock { held in
+                let pending = held
+                held = []
+                return pending
+            }
+            for action in pending.reversed() {
+                do {
+                    try await action()
+                } catch {
+                    Issue.record(error, "The test's async cleanup failed")
+                }
+            }
+        }
     }
 
     /// A path nothing occupies yet, inside the running test's folder.

@@ -14,7 +14,9 @@ struct DaemonLifecycleTests {
         var options = DaemonOptions()
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("lifecycle")
-        return try Daemon(options: options, environment: [:])
+        let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
+        return daemon
     }
 
     /// `start()` runs on the same queue as `stop()`, so a start that loses the

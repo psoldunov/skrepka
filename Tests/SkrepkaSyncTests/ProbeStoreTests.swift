@@ -9,6 +9,30 @@ import Testing
 /// `HistoryStoring` has no words for.
 @Suite("Probe store", .temporaryFolders)
 struct ProbeStoreTests {
+    /// Verifies async teardown finishes while files exist on both normal and throwing exits.
+    /// - Parameter throwing: Whether the scoped body exits by throwing.
+    @Test("Temporary folders await cleanup before removal", arguments: [false, true])
+    func awaitsCleanup(throwing: Bool) async throws {
+        enum End: Error { case body }
+        let marker = TemporaryFolders.path("cleanup-marker")
+        let test = try #require(Test.current)
+        do {
+            try await TemporaryFolders.temporaryFolders.provideScope(for: test, testCase: nil) {
+                let file = TemporaryFolders.path("held")
+                try Data([1]).write(to: file)
+                TemporaryFolders.atEnd {
+                    await Task.yield()
+                    #expect(try Data(contentsOf: file) == Data([1]))
+                    try Data([2]).write(to: marker)
+                }
+                if throwing { throw End.body }
+            }
+        } catch End.body {
+            #expect(throwing)
+        }
+        #expect(try Data(contentsOf: marker) == Data([2]))
+    }
+
     typealias Contract = HistoryStoringContractTests
 
     /// A store whose history is in the test's folder.

@@ -37,6 +37,5 @@
             _ = try statement.step()
             return statement.integer(0) ?? 0
         }
-
     }
 #endif

@@ -27,7 +27,9 @@ struct PeerSelectionTests {
         var options = DaemonOptions()
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("selection")
-        return try Daemon(options: options, environment: [:])
+        let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
+        return daemon
     }
 
     static func peer(seed: UInt8) -> PairedPeer {

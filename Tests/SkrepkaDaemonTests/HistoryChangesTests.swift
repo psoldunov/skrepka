@@ -14,6 +14,7 @@ struct HistoryChangesTests {
     @Test("Store writes are coalesced with leading and trailing notifications")
     func coalescesStoreWrites() async throws {
         let daemon = try Daemon(options: DaemonSettingsMemberTests.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let changes = await daemon.historyChanges()
         let store = await daemon.store
         let started = ContinuousClock.now
