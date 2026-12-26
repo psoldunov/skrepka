@@ -56,9 +56,10 @@ extension XClipboardSession {
     /// A reply to one of our own conversions.
     ///
     /// A property of `None` is the only refusal signal the protocol has
-    /// (ICCCM §2.2). A reply to a conversion already abandoned, because a
-    /// newer selection arrived while it was in flight, is dropped rather than
-    /// merged: its bytes belong to a clipboard that is gone.
+    /// (ICCCM §2.2). ``phase`` alone decides what a reply is for, so a data reply
+    /// that arrives while none is awaited is dropped. A late reply to a
+    /// conversion abandoned for a newer selection is not told apart: while the
+    /// newer read is waiting, data or a refusal counts as its answer.
     ///
     /// - Parameter event: The server's `SelectionNotify`.
     func handle(selectionNotify event: XSelectionEvent) {
