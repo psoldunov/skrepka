@@ -111,23 +111,26 @@ enum PickerRowView {
         _ content: Content, metrics: PaletteMetrics
     ) -> UnsafeMutablePointer<GtkWidget>? {
         let pictures = content.pictures
+        let square = (width: metrics.tileSide, height: metrics.tileSide)
         switch content.row.visual {
         case .preview:
             guard let texture = pictures.first else {
-                return placeholder(PickerIconName.names(for: .image), size: metrics.previewSize)
+                return iconTile(
+                    PickerIconName.names(for: .image), size: metrics.previewSize, cssClass: "skrepka-thumb")
             }
             return picture(
                 texture, size: metrics.previewSize, fit: GTK_CONTENT_FIT_COVER, cssClass: "skrepka-thumb")
         case .stack:
             guard pictures.isEmpty else { return PickerStackView.make(pictures, metrics: metrics) }
-            let symbol = symbolTile(PickerIconName.names(for: .imageFile), side: metrics.tileSide)
+            let symbol = iconTile(
+                PickerIconName.names(for: .imageFile), size: square, cssClass: "skrepka-tile")
             return slot(symbol, size: metrics.stackSize)
         case .fileIcon(let name):
             return fileTile(name: name, side: metrics.tileSide)
         case .symbol(let kind):
-            return symbolTile(PickerIconName.names(for: kind), side: metrics.tileSide)
+            return iconTile(PickerIconName.names(for: kind), size: square, cssClass: "skrepka-tile")
         case .lock:
-            return symbolTile(PickerIconName.lock, side: metrics.tileSide)
+            return iconTile(PickerIconName.lock, size: square, cssClass: "skrepka-tile")
         }
     }
 
@@ -223,34 +226,21 @@ enum PickerRowView {
         return frame
     }
 
-    /// The stand-in for a preview still on its way.
+    /// An icon in the middle of a tile: a kind's symbol, or the stand-in for a
+    /// preview still on its way.
     ///
     /// - Parameters:
     ///   - names: The icon's fallback chain.
-    ///   - size: The preview's size.
+    ///   - size: The tile's size.
+    ///   - cssClass: The tile's style.
     /// - Returns: The tile, or nil when GTK refuses a widget.
-    private static func placeholder(
-        _ names: [String], size: (width: Int32, height: Int32)
+    private static func iconTile(
+        _ names: [String], size: (width: Int32, height: Int32), cssClass: String
     ) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let box = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, "skrepka-thumb"),
+        guard let box = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, cssClass),
             let icon = Build.icon(names)
         else { return nil }
         gtk_widget_set_size_request(box, size.width, size.height)
-        centre(icon, in: box)
-        return box
-    }
-
-    /// A square tile holding the kind's symbol.
-    ///
-    /// - Parameters:
-    ///   - names: The icon's fallback chain.
-    ///   - side: The tile's side.
-    /// - Returns: The tile, or nil when GTK refuses a widget.
-    private static func symbolTile(_ names: [String], side: Int32) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let box = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, "skrepka-tile"),
-            let icon = Build.icon(names)
-        else { return nil }
-        gtk_widget_set_size_request(box, side, side)
         centre(icon, in: box)
         return box
     }
