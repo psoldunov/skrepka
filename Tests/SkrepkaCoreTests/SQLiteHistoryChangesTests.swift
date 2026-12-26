@@ -16,7 +16,9 @@
                 localDeviceID: EngineFixtures.localDevice)
             let meta = EngineFixtures.meta("late", at: Date())
             try await store.applyRemote([.insert(meta)])
-            let changes = await store.historyChanges()
+            let changes = store.historyChanges
+            var initial = changes.makeAsyncIterator()
+            #expect(await initial.next() != nil)
             try await store.capture(meta, payloads: [EngineFixtures.plainTextKey: Data("late".utf8)])
             #expect(await Self.hasChange(changes))
             #expect(try await store.summaries().count == 1)
@@ -34,7 +36,9 @@
                 localDeviceID: EngineFixtures.localDevice)
             let item = EngineFixtures.item("held", at: Date().addingTimeInterval(-100))
             #expect(await store.capture(item))
-            let changes = await store.historyChanges()
+            let changes = store.historyChanges
+            var initial = changes.makeAsyncIterator()
+            #expect(await initial.next() != nil)
             switch operation {
             case "capture": #expect(await store.capture(EngineFixtures.item("new", at: Date())))
             case "pin": try await store.setPinned(item.id, to: true)
@@ -59,7 +63,9 @@
             let item = EngineFixtures.item("held", at: Date())
             #expect(await store.capture(item))
             let index = try await store.syncIndex(since: nil)
-            let changes = await store.historyChanges()
+            let changes = store.historyChanges
+            var initial = changes.makeAsyncIterator()
+            #expect(await initial.next() != nil)
             _ = try await store.mergeRemote(items: index, tombstones: [], receivedAt: Date())
             try await store.setPinned(item.id, to: false)
             try await store.deleteChecked(UUID())
@@ -71,6 +77,18 @@
             try await store.recordTombstone(tombstone)
             try await store.savePairedPeer(EngineFixtures.peer(named: "Peer"))
             #expect(await !Self.hasChange(changes))
+        }
+
+        /// Keeps a burst bounded while preserving an invalidation for its final committed state.
+        @Test("The store buffers one invalidation during a burst")
+        func buffersOneInvalidation() async throws {
+            let store = try SQLiteHistoryStore(location: nil, retention: .unlimited)
+            for index in 0..<100 {
+                #expect(await store.capture(EngineFixtures.item("burst \(index)", at: Date())))
+            }
+            #expect(await Self.hasChange(store.historyChanges))
+            #expect(await !Self.hasChange(store.historyChanges))
+            #expect(try await store.summaries().count == 100)
         }
 
         /// Waits briefly for a committed notification without hanging a failed regression.

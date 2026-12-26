@@ -23,7 +23,9 @@
     /// in `+Merge.swift`, and paired peers in `+Pairing.swift`.
     public actor SQLiteHistoryStore {
         let database: SQLiteDatabase
-        var historyObservers: [UUID: AsyncStream<Void>.Continuation] = [:]
+        /// One invalidation stream, consumed by the daemon and fanned out to its clients.
+        public nonisolated let historyChanges: AsyncStream<Void>
+        let historyContinuation: AsyncStream<Void>.Continuation
         /// Settable at runtime through ``setRetention(_:)``, which also applies
         /// it — see `SQLiteHistoryStore+Retention.swift`.
         var retention: RetentionPolicy
@@ -48,6 +50,8 @@
             retention: RetentionPolicy = .default,
             localDeviceID: SyncDeviceID? = nil
         ) throws {
+            (historyChanges, historyContinuation) = AsyncStream.makeStream(
+                bufferingPolicy: .bufferingNewest(1))
             self.retention = retention
             self.localDeviceID = localDeviceID
 

@@ -25,7 +25,6 @@ extension Daemon {
         guard !isStopping else { return }
         await startFileCache()
         startRetentionSweep()
-        await watchHistory()
         try await startClipboard()
         guard isSyncWanted else {
             logger.notice(

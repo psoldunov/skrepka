@@ -121,5 +121,6 @@ public actor Daemon {
             retention: settings.retentionPolicy
         )
         trust = FileTrustStore(url: options.deviceKeyURL(environment: environment), peers: store)
+        Task { [weak self] in await self?.watchHistory() }
     }
 }

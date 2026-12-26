@@ -2,18 +2,6 @@
     import Foundation
 
     extension SQLiteHistoryStore {
-        /// Subscribes to committed changes to visible rows or their payload bytes.
-        /// - Returns: An independent stream of history invalidations, without clipboard contents.
-        public func historyChanges() -> AsyncStream<Void> {
-            let (stream, continuation) = AsyncStream<Void>.makeStream()
-            let id = UUID()
-            historyObservers[id] = continuation
-            continuation.onTermination = { [weak self] _ in
-                Task { await self?.removeHistoryObserver(id) }
-            }
-            return stream
-        }
-
         /// Tracks row and payload writes transactionally, including prepared statements and cascades.
         /// - Parameter database: The connection whose visible history is observed.
         static func installHistoryObservation(on database: SQLiteDatabase) throws {
@@ -37,7 +25,7 @@
             let before = try historyRevision()
             let result = try database.transaction(body)
             if try historyRevision() != before {
-                for observer in historyObservers.values { observer.yield(()) }
+                historyContinuation.yield(())
             }
             return result
         }
@@ -50,10 +38,5 @@
             return statement.integer(0) ?? 0
         }
 
-        /// Removes a completed subscription.
-        /// - Parameter id: The subscription's identity.
-        private func removeHistoryObserver(_ id: UUID) {
-            historyObservers[id] = nil
-        }
     }
 #endif

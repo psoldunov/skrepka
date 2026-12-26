@@ -4,6 +4,7 @@ import SkrepkaCore
 extension Daemon {
     /// Emits the first invalidation immediately, then at most four per second with a trailing signal.
     func notifyHistoryChanged() {
+        guard !isStopping else { return }
         guard historySignalTask == nil else {
             historySignalPending = true
             return
@@ -23,11 +24,10 @@ extension Daemon {
         notifyHistoryChanged()
     }
 
-    /// Subscribes once, before capture starts or the first client begins listening.
-    func watchHistory() async {
-        guard !isStopping, historyWatch == nil else { return }
-        let changes = await store.historyChanges()
-        guard !isStopping, historyWatch == nil else { return }
+    /// Starts the daemon's sole store pump once, from initialization.
+    func watchHistory() {
+        guard !isStopping else { return }
+        let changes = store.historyChanges
         historyWatch = Task { [weak self] in
             for await _ in changes {
                 guard !Task.isCancelled else { return }
@@ -51,8 +51,7 @@ extension Daemon {
     /// consumer, so two subscribers would split the changes between them and
     /// each miss half.
     /// - Returns: An independent stream that ends when the daemon stops.
-    public func historyChanges() async -> AsyncStream<Void> {
-        await watchHistory()
+    public func historyChanges() -> AsyncStream<Void> {
         guard !isStopping else { return AsyncStream { $0.finish() } }
         let (stream, continuation) = AsyncStream<Void>.makeStream()
         let id = UUID()
