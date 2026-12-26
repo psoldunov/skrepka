@@ -13,10 +13,10 @@ import Logging
 extension MDNSAnnouncer {
     /// Opens a socket on every current interface.
     ///
-    /// Throws only when there were interfaces and **none** of them would open:
+    /// A socket error is thrown only when **none** of the interfaces would open:
     /// that is the port being unshareable, which no later poll will fix. A
     /// single interface failing — a VPN tunnel without multicast, say — is
-    /// logged and skipped.
+    /// logged and skipped. An error listing the interfaces is passed on.
     ///
     /// Throws `CancellationError` when a stop or restart overtook it, whether or
     /// not the last socket opened, so the start waiting on it goes no further.

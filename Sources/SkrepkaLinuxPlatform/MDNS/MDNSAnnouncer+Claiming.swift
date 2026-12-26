@@ -128,13 +128,15 @@ extension MDNSAnnouncer {
     }
 
     /// Sends one multicast message on one interface, and notes when an answer
-    /// went out there. Does nothing on an interface without a socket.
+    /// went out there. Does nothing on an interface without a socket, or once the
+    /// round it is part of is cancelled: the sockets may be another run's by then.
     ///
     /// - Parameters:
     ///   - index: The interface to send on.
     ///   - message: Builds the message from that interface's records.
     func send(on index: Int, _ message: (MDNSServiceRecords) -> DNSMessage) async {
-        guard let socket = sockets[index], let records = records(on: socket.interface) else { return }
+        guard !Task.isCancelled, let socket = sockets[index], let records = records(on: socket.interface)
+        else { return }
         let built = message(records)
         if await send(built, through: socket), built.isResponse { lastMulticast[index] = .now }
     }
