@@ -135,6 +135,16 @@ words.
 - **A device you unpair while it is connecting stays unpaired.** It could come
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
+- **A copy or a pin the Mac could not save no longer stays in the list.** It used
+  to show up although storing it had failed, on a full disk for example.
+- **The Mac diagnostics report says capture is blocked when clipboard access is
+  denied.** It said "Capturing: yes" until several reads had failed.
+- **Synced files arrive even when one has an unusable name.** A name whose first
+  character alone was too long for the file system kept every file of that copy
+  from being written.
+- **Copied text with a NUL character in it is kept whole on Linux.** The picker
+  and search saw only the part before it. Entries already stored that way keep
+  their short preview, and they paste in full as before.
 - **Open Skrepka in the Mac menu bar shows its shortcut from launch.** The hint
   used to appear only after you changed a setting.
 - **Escape cancels recording a shortcut on the Mac while Caps Lock is on.** It

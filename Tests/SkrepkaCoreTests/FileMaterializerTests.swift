@@ -19,6 +19,7 @@ struct FileMaterializerTests {
             ("", SafeFileName.fallback),
             ("a/", "a"),
             ("tab\there", "tabhere"),
+            ("a" + String(repeating: "\u{301}", count: 200), SafeFileName.fallback),
         ]
     )
     func hostileNames(name: String, expected: String) throws {

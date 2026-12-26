@@ -56,6 +56,26 @@
             #expect(read["full"] == Data([1, 2, 3]))
         }
 
+        /// SQLite stops at the first NUL of text bound or read without a length.
+        @Test("Text round trips whole", arguments: ["a\u{0}b", "a", "", "\u{0}", "\u{FEFF}né\u{0}\u{0}"])
+        func textKeepsItsNULs(text: String) async throws {
+            let store = try SQLiteHistoryStorePictureTests.store()
+            let item = EngineFixtures.item(text, at: EngineFixtures.at(1))
+            #expect(await store.capture(item))
+
+            let listing = try #require(try await store.listing(hashPrefix: item.contentHash).first)
+            #expect(listing.summary.text == text)
+            #expect(await store.contents(for: listing.summary.id)?.payload == item.payload)
+        }
+
+        @Test("Stored bytes that are not UTF-8 are repaired, not read as NULL")
+        func invalidTextIsRepaired() throws {
+            let database = try SQLiteDatabase(path: ":memory:")
+            var read: [String?] = []
+            try database.query("SELECT CAST(X'61FF' AS TEXT)") { read.append($0.text(0)) }
+            #expect(read == ["a\u{FFFD}"])
+        }
+
         /// The `@Attribute(.externalStorage)` replacement, at the size that made
         /// the attribute worth having. `SyncLimits.maximumPayloadBytes` is the
         /// ceiling anything arriving over the wire is held to, so a payload this

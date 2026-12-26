@@ -35,7 +35,8 @@ public enum SafeFileName {
     }
 
     /// The last path component of `name`, whichever separator the sender
-    /// used, with control characters removed and `.`/`..` refused.
+    /// used, with control characters removed and `.`/`..` refused, as is a
+    /// name whose first character alone is over ``maximumBytes``.
     ///
     /// - Parameter name: A file name as the sender spelled it.
     /// - Returns: A safe name of at most ``maximumBytes`` UTF-8 bytes.
@@ -52,7 +53,8 @@ public enum SafeFileName {
         )
         .trimmingCharacters(in: .whitespaces)
         guard !cleaned.isEmpty, cleaned != ".", cleaned != ".." else { return fallback }
-        return ServiceDescriptor.clamped(cleaned, toBytes: maximumBytes)
+        let clamped = ServiceDescriptor.clamped(cleaned, toBytes: maximumBytes)
+        return clamped.isEmpty ? fallback : clamped
     }
 
     /// `report.pdf` → `report 2.pdf`, the way Finder numbers a duplicate.

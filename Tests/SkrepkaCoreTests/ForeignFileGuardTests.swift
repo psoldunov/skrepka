@@ -101,3 +101,34 @@ struct ForeignFileReferenceTests {
         #expect(contents.trustingOnlyFileList(pinnedBy: nil) == contents)
     }
 }
+
+@Suite("The picture in a peer's file bundle")
+struct BundledPictureTests {
+    private static let png = FileBundle.File(name: "a.png", bytes: Fixtures.Pictures.png)
+
+    @Test("A bundle of one picture lends its bytes to the picture's own type")
+    func onePictureIsAdded() throws {
+        let bundle = try FileBundle(files: [Self.png]).encoded()
+        #expect(
+            ForeignFileGuard.withBundledPicture([FileBundle.storageType: bundle])
+                == [FileBundle.storageType: bundle, PasteboardType.png: Self.png.bytes])
+    }
+
+    @Test("A row that holds the picture, or whose bundle is not one picture, is unchanged")
+    func otherRowsAreUnchanged() throws {
+        let text = FileBundle.File(name: "a.txt", bytes: Data("a".utf8))
+        let rows: [[String: Data]] = [
+            [:],
+            [
+                FileBundle.storageType: try FileBundle(files: [Self.png]).encoded(),
+                PasteboardType.png: Data("held".utf8),
+            ],
+            [FileBundle.storageType: Data("not a bundle".utf8)],
+            [FileBundle.storageType: try FileBundle(files: [text]).encoded()],
+            [FileBundle.storageType: try FileBundle(files: [Self.png, Self.png]).encoded()],
+        ]
+        for row in rows {
+            #expect(ForeignFileGuard.withBundledPicture(row) == row)
+        }
+    }
+}
