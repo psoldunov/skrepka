@@ -21,6 +21,9 @@ struct PickerModel: Equatable, Sendable {
     private var isSearching = false
     /// The choice pressed while searching, which the reply carries out.
     private var waitingChoice: PickerCommand?
+    /// The newest reply that arrived with a row's menu up, to be drawn once the
+    /// menu closes.
+    private(set) var heldPage: HistoryDocument?
 
     /// A fresh opening on `page` of the history.
     init(_ page: HistoryDocument = HistoryDocument(clips: [], total: 0)) {
@@ -49,6 +52,7 @@ struct PickerModel: Equatable, Sendable {
         next.selection = selection.searching()
         next.isSearching = true
         next.waitingChoice = nil
+        next.heldPage = nil
         return next
     }
 
@@ -63,7 +67,19 @@ struct PickerModel: Equatable, Sendable {
         next.selection = selection.showing(page.clips.map(\.contentHash))
         next.isSearching = false
         next.waitingChoice = nil
+        next.heldPage = nil
         return (next, waitingChoice.flatMap { next.handling($0).effect })
+    }
+
+    /// Puts a reply aside while a row's menu is up: drawing it would rebuild
+    /// the row the menu hangs from and take the menu with it.
+    ///
+    /// - Parameter page: The daemon's reply, replacing any held before.
+    /// - Returns: The model with the same rows, holding the page.
+    func holding(_ page: HistoryDocument) -> PickerModel {
+        var next = self
+        next.heldPage = page
+        return next
     }
 
     /// Drops a choice still waiting for its results.

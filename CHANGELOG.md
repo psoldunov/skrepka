@@ -59,6 +59,10 @@ words.
   peers** for minutes.
 - **Searching on Linux selects the top result.** The picker kept the row that
   was selected before the search, so Return pasted that one.
+- **The right-click menu in the Linux picker works.** Clicking Pin, Copy as
+  Plain Text or Delete did nothing. Anything copied or synced while the menu was
+  open also closed it, and after that a click outside the picker no longer
+  closed the picker.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**
 - **On GNOME, clicking the empty desktop closes the picker.** It used to stay
   open.

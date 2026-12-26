@@ -6,8 +6,8 @@ import CGtk4
 /// The three items dispatch through one `GSimpleActionGroup` inserted on the
 /// list, so the menu itself is rebuilt cheaply on each open (the Pin/Unpin label
 /// depends on the row) while the actions live once. The popover is parented to
-/// the row it opened over and unparented when it closes, which is what lets it
-/// map as an `xdg_popup` on the layer-shell surface.
+/// the row it opened over, which is what lets it map as an `xdg_popup` on the
+/// layer-shell surface, and unparented on the loop turn after it closes.
 final class PickerContextMenu {
     /// The item handlers, given the hash of the row the menu opened over.
     var onPin: ((String) -> Void)?
@@ -17,10 +17,16 @@ final class PickerContextMenu {
     private let actions: UnsafeMutablePointer<GSimpleActionGroup>
     /// The row the open menu acts on, read by the actions when an item fires.
     private var targetHash: String?
-    /// Whether a menu is on screen. The picker reads it so the focus change a
-    /// popup causes, and the click that closes one, do not close the picker.
-    private(set) var isOpen = false
-    /// Called once a menu has closed, however it closed.
+    /// The popover parented to its row: the one on screen, or a closed one
+    /// waiting to be released.
+    private var popover: UnsafeMutablePointer<GtkWidget>?
+    /// The pending release of a closed popover.
+    private var release: LoopTimer?
+    /// Whether a menu still hangs from a row. The picker reads it so the focus
+    /// change a popup causes, and the click that closes one, do not close the
+    /// picker, and so the rows are not rebuilt under it.
+    var isOpen: Bool { popover != nil }
+    /// Called once a menu has closed and been released, however it closed.
     var onClosed: (() -> Void)?
 
     init?() {
@@ -37,7 +43,8 @@ final class PickerContextMenu {
     }
 
     /// Opens the menu over `rowWidget`, pointing at the click, for the entry
-    /// `hash`. `pinned` chooses the Pin/Unpin label.
+    /// `hash`. `pinned` chooses the Pin/Unpin label. Nothing happens while a
+    /// menu is already up.
     func open(
         hash: String,
         pinned: Bool,
@@ -45,6 +52,7 @@ final class PickerContextMenu {
         x: Double,
         y: Double
     ) {
+        guard popover == nil else { return }
         targetHash = hash
         guard let menu = g_menu_new(), let section = g_menu_new() else { return }
         g_menu_append(menu, pinned ? "Unpin" : "Pin", "picker.pin")
@@ -60,6 +68,21 @@ final class PickerContextMenu {
         present(popoverWidget, over: rowWidget, x: x, y: y)
     }
 
+    /// Takes the menu down and releases it at once, for a caller about to
+    /// remove the row it hangs from. Nothing happens without a menu.
+    func dismiss() {
+        guard let popover, let cast = skrepka_as_popover(popover) else { return }
+        gtk_popover_popdown(cast)
+        detach()
+    }
+
+    /// Parents the popover to its row and pops it up.
+    ///
+    /// - Parameters:
+    ///   - popoverWidget: The menu to show, not yet parented.
+    ///   - rowWidget: The row it hangs from.
+    ///   - x: The click, in the row's coordinates.
+    ///   - y: The click, in the row's coordinates.
     private func present(
         _ popoverWidget: UnsafeMutablePointer<GtkWidget>,
         over rowWidget: UnsafeMutablePointer<GtkWidget>,
@@ -71,22 +94,45 @@ final class PickerContextMenu {
         gtk_popover_set_has_arrow(popover, 1)
         var rect = GdkRectangle(x: Int32(x), y: Int32(y), width: 1, height: 1)
         gtk_popover_set_pointing_to(popover, &rect)
-        // Unparent on close so the popover — and its one reference — is released
-        // rather than left dangling on the row for the next open to stack on.
         GtkSignal.connect(UnsafeMutableRawPointer(popoverWidget), "closed") { [weak self] in
-            self?.isOpen = false
-            gtk_widget_unparent(popoverWidget)
-            self?.onClosed?()
+            self?.detachSoon()
         }
-        isOpen = true
+        self.popover = popoverWidget
         gtk_popover_popup(popover)
     }
 
+    /// Releases the closed popover on the next turn of the loop.
+    ///
+    /// Not from `closed` itself: GTK's model button pops the menu down before it
+    /// activates its item, and a popover unparented by then has lost the actions
+    /// installed on the list, so the item does nothing.
+    private func detachSoon() {
+        release = LoopTimer(milliseconds: 0) { [weak self] in self?.detach() }
+    }
+
+    /// Unparents the popover, which drops its one reference, and reports the
+    /// menu closed.
+    private func detach() {
+        release = nil
+        guard let widget = popover else { return }
+        popover = nil
+        gtk_widget_unparent(widget)
+        onClosed?()
+    }
+
+    /// Runs the handler `handler` picks on the row the menu opened over.
+    ///
+    /// - Parameter handler: Which of the three item handlers.
     private func fire(_ handler: (PickerContextMenu) -> ((String) -> Void)?) {
         guard let hash = targetHash, let run = handler(self) else { return }
         run(hash)
     }
 
+    /// Adds the action `name` to the menu's group.
+    ///
+    /// - Parameters:
+    ///   - name: The action's name, without the `picker.` prefix.
+    ///   - run: What activating it does.
     private func add(_ name: String, _ run: @escaping () -> Void) {
         guard let action = g_simple_action_new(name, nil) else { return }
         PickerRowSignals.onActivate(skrepka_action_as_object(action), run)

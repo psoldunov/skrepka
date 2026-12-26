@@ -46,9 +46,11 @@ public final class PickerController {
         restyle()
     }
 
-    /// Routes what the window's widgets report to the controller.
+    /// Routes what the window, the search field, the list and the footer report
+    /// to the intent each one stands for.
     private func wire() {
         window.onCommand = { [weak self] command in self?.handle(command) }
+        window.onMenuClosed = { [weak self] in self?.drawHeldPage() }
         window.panel.searchBar.onQueryChanged = { [weak self] query in self?.query(query) }
         window.panel.list.onActivate = { [weak self] hash in self?.choose(hash, style: .rich) }
         window.panel.list.onHover = { [weak self] hash in self?.hover(hash) }
@@ -141,6 +143,8 @@ public final class PickerController {
     // MARK: - Intent
 
     /// Searches for `text`, back on the first page.
+    ///
+    /// - Parameter text: What the search field holds, empty for the history.
     private func query(_ text: String) {
         model = model.searching(for: text)
         showSelection()
@@ -164,7 +168,9 @@ public final class PickerController {
     }
 
     /// Does what a key press, or a choice that waited for its results, asks.
-    private func perform(_ effect: PickerEffect?) {
+    ///
+    /// - Parameter effect: What to do, or nil for nothing.
+    func perform(_ effect: PickerEffect?) {
         guard let effect else { return }
         switch effect {
         case .choose(let hash, let style): choose(hash, style: style)
@@ -190,15 +196,6 @@ public final class PickerController {
         window.panel.footer.showError(nil)
         link.refreshSettings()
         link.copy(hash: hash, style: style, choice: choice.latest)
-    }
-
-    /// Deletes a row — from the menu or Alt+Backspace. The list updates at once
-    /// with the selection moved to the neighbour; the daemon confirms.
-    private func delete(_ hash: String) {
-        window.panel.footer.showError(nil)
-        model = model.removing(hash: hash)
-        render(rebuild: true)
-        link.delete(hash: hash)
     }
 }
 
@@ -252,48 +249,11 @@ extension PickerController {
         case .failed(let message):
             window.panel.footer.showError(message)
         case .unreachable(let headline, let detail):
+            window.panel.list.dismissMenu()
             model = model.forgettingChoice()
             window.panel.showEmpty(.unreachable(headline: headline, detail: detail))
         case .history, .results, .preview, .transfers:
             break
         }
-    }
-
-    /// Draws `page`, unless it changes nothing: re-rendering identical rows would
-    /// rebuild the widgets and re-commit the layer surface, and a layer surface
-    /// that re-configures under a keystroke can drop it. A failure on screen is
-    /// always drawn over: a reply is the daemon answering again.
-    private func apply(_ page: HistoryDocument) {
-        let (next, effect) = model.showing(page)
-        guard next != model || window.panel.isShowingFailure else { return }
-        let hasNewRows = next.rows != model.rows
-        model = next
-        render(rebuild: hasNewRows)
-        perform(effect)
-    }
-
-    // MARK: - Rendering
-
-    /// Draws the model, rebuilding every row when `rebuild` is true.
-    func render(rebuild: Bool) {
-        let panel = window.panel
-        if rebuild {
-            panel.list.setRows(model.rows.map(content(of:)))
-            window.resize()
-        }
-        if model.rows.isEmpty {
-            panel.showEmpty(model.query.isEmpty ? .noHistory : .noMatches)
-        } else {
-            panel.showList()
-        }
-        showSelection()
-        requestPreviews()
-        panel.searchBar.showResults(
-            shown: model.rows.count, total: model.total, hasQuery: !model.query.isEmpty)
-    }
-
-    /// Highlights the selected row, scrolling to it when it asks for that.
-    private func showSelection() {
-        window.panel.list.select(index: model.selection.index, reveal: model.selection.needsReveal)
     }
 }

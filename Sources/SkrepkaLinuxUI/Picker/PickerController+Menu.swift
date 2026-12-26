@@ -1,6 +1,6 @@
 import SkrepkaIPC
 
-// Opening the row menu from code, apart from the controller for length alone.
+// What the row menu asks of the controller, apart from it for length alone.
 extension PickerController {
     /// Opens the context menu on the selected row — the app shell can bind it to a Menu key.
     public func openMenuForSelection() { window.panel.list.openMenuForSelection() }
@@ -19,5 +19,25 @@ extension PickerController {
     func pin(_ hash: String) {
         guard let document = model.rows.first(where: { $0.contentHash == hash }) else { return }
         link.setPinned(hash: hash, pinned: !document.isPinned)
+    }
+
+    /// Removes a row at once and asks the daemon to delete its entry.
+    ///
+    /// The menu goes first, so that a page it was holding back is drawn before
+    /// the row is taken out of it rather than after.
+    ///
+    /// - Parameter hash: The entry's content hash.
+    func delete(_ hash: String) {
+        window.panel.list.dismissMenu()
+        window.panel.footer.showError(nil)
+        model = model.removing(hash: hash)
+        render(rebuild: true)
+        link.delete(hash: hash)
+    }
+
+    /// Draws the page that waited for the row menu to close, if one did.
+    func drawHeldPage() {
+        guard isVisible, let page = model.heldPage else { return }
+        apply(page)
     }
 }

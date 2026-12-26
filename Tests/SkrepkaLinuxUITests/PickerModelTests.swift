@@ -143,4 +143,18 @@ struct PickerModelTests {
         #expect(!searching.draws(replyTo: "", isVisible: true))
         #expect(!searching.draws(replyTo: "abc", isVisible: false))
     }
+
+    @Test("a page held under a row menu leaves the rows alone, and the newest one is drawn")
+    func heldUnderAMenu() {
+        let held = model.holding(page(["d", "a"])).holding(page(["e", "a"]))
+        #expect(held.rows == model.rows)
+        #expect(held.selection == model.selection)
+        #expect(held.heldPage == page(["e", "a"]))
+        #expect(held.showing(page(["e", "a"])).model.heldPage == nil)
+    }
+
+    @Test("a new query drops the page held for the one before")
+    func aNewQueryDropsTheHeldPage() {
+        #expect(model.holding(page(["d"])).searching(for: "x").heldPage == nil)
+    }
 }

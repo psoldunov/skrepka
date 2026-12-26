@@ -45,6 +45,8 @@ public final class PaletteWindow {
     /// Sends a decoded key press — or a click away — out; the window decides
     /// nothing.
     public var onCommand: ((PickerCommand) -> Void)?
+    /// Called once a row's context menu has closed.
+    var onMenuClosed: (() -> Void)?
 
     /// The panel the window hosts, for the controller to drive.
     let panel: PickerPanel
@@ -113,7 +115,7 @@ public final class PaletteWindow {
         GtkSignal.onChange(of: "is-active", on: UnsafeMutableRawPointer(window)) { [weak self] in
             self?.activeChanged()
         }
-        panel.list.onMenuClosed = { [weak self] in self?.recheckFocusSoon() }
+        panel.list.onMenuClosed = { [weak self] in self?.menuClosed() }
         resize()
     }
 
@@ -197,6 +199,12 @@ public final class PaletteWindow {
         guard hasBeenActive else { return }
         hasBeenActive = false
         dismissFromOutside()
+    }
+
+    /// Reports a closed row menu, then looks at focus again.
+    private func menuClosed() {
+        onMenuClosed?()
+        recheckFocusSoon()
     }
 
     /// Focus that left while the row menu was open was let go — the popup
