@@ -30,13 +30,11 @@
         ///   engine.
         /// - 5: `clip.file_count`, following `ClipRecord.fileCount`.
         ///
-        /// The Linux store still has no installed base
-        /// ([D-8](../../../docs/linux-sync/open-questions.md)), so the current
-        /// version is reached almost only by a fresh `CREATE TABLE`.
-        /// ``migrations`` exists anyway
-        /// because a developer's own store from last week is exactly the database
-        /// `CREATE TABLE IF NOT EXISTS` would silently leave a column short, and
-        /// every insert against it would then fail on a column name.
+        /// Releases v0.1.4 to v0.5.0 stamped 4 and v0.5.1 stamped 5; only
+        /// unreleased builds stamped 1 to 3. ``migrations`` exists because
+        /// `CREATE TABLE IF NOT EXISTS` would silently leave an older store a
+        /// column short, and every insert against it would then fail on a column
+        /// name.
         static let version = 5
 
         /// Applied to the connection before anything else touches it.

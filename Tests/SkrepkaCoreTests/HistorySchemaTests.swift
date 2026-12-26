@@ -55,6 +55,26 @@
             #expect(try Self.columns(of: "paired_device", in: old).contains("live_push_choice"))
         }
 
+        /// Version 0 is a new file, or one whose first install stopped before the
+        /// stamp.
+        @Test("A database nothing has stamped keeps its rows and is stamped")
+        func anUnstampedDatabaseIsKept() throws {
+            let database = try SQLiteDatabase(path: ":memory:")
+            try HistorySchema.install(on: database)
+            try database.execute(
+                """
+                INSERT INTO clip (id, kind_raw, "text", created_at, is_pinned, is_concealed, content_hash)
+                VALUES ('8E1B6D0C-0E0C-4B57-9E0E-0B3C5E0B9A11', 'text', 'kept', 1, 0, 0, 'hash');
+                PRAGMA user_version = 0;
+                """)
+
+            try HistorySchema.install(on: database)
+            #expect(try HistorySchema.installedVersion(of: database) == HistorySchema.version)
+            var texts: [String?] = []
+            try database.query("SELECT \"text\" FROM clip") { texts.append($0.text(0)) }
+            #expect(texts == ["kept"])
+        }
+
         // MARK: - Helpers
 
         /// A database holding version 1's schema and stamped as such.
