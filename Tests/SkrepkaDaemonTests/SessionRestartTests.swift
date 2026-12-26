@@ -10,12 +10,11 @@ import Testing
 @Suite("Rebuilding the clipboard session", .temporaryFolders)
 struct SessionRestartTests {
     /// A started daemon with nothing to watch, so no retry is running yet.
+    ///
+    /// - Returns: The daemon.
+    /// - Throws: What building or starting it throws.
     private static func idleDaemon() async throws -> Daemon {
-        var options = DaemonOptions()
-        options.syncEnabled = false
-        options.dataDirectory = TemporaryFolders.path("session-restart")
-        let daemon = try Daemon(options: options, environment: [:])
-        TemporaryFolders.atEnd { await daemon.stop() }
+        let daemon = try SubmitLimitTests.daemon()
         try await daemon.start()
         return daemon
     }

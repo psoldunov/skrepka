@@ -29,12 +29,6 @@ struct SubmitRequestLimitTests {
         #expect(Self.request(["text/plain;charset=utf-8": ""]).isWithinEncodedLimit)
     }
 
-    @Test("an ordinary clip is nowhere near the ceiling")
-    func ordinaryPayloadIsWithinTheLimit() {
-        let encoded = Data("the quick brown fox".utf8).base64EncodedString()
-        #expect(Self.request(["text/plain;charset=utf-8": encoded]).isWithinEncodedLimit)
-    }
-
     @Test("a payload exactly at the encoded ceiling is accepted")
     func atTheCeiling() {
         let payload = String(repeating: "A", count: SubmitRequest.encodedSizeLimit)

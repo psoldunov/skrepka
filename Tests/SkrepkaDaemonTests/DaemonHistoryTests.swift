@@ -24,7 +24,18 @@ struct DaemonHistoryTests {
         return daemon
     }
 
-    private static func item(
+    /// A clip as capture would hand it to the store, for the daemon suites.
+    ///
+    /// - Parameters:
+    ///   - text: The clip's text.
+    ///   - kind: What sort of clip it is.
+    ///   - pinned: Whether it is pinned.
+    ///   - concealed: Whether it is concealed.
+    ///   - imageSize: The picture's dimensions, where it has any.
+    ///   - representations: The payload, or nil for `text` as plain UTF-8.
+    ///   - createdAt: When it was copied.
+    /// - Returns: The clip.
+    static func item(
         _ text: String,
         kind: ClipKind = .text,
         pinned: Bool = false,
