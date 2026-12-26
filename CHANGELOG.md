@@ -107,6 +107,8 @@ words.
   no longer relabel a folder as an image.
 - **Closing the pairing window ends the pairings still waiting in it**, and a
   pairing on the Mac now times out.
+- **Settings on Linux no longer reports a pairing you accepted as failed**
+  because the other device tried to pair at the same moment.
 - **Skrepka says when only the other device may have recorded a pairing**, so
   you can pair again or remove it.
 - **On Linux, a device on two networks no longer disappears when one of them
