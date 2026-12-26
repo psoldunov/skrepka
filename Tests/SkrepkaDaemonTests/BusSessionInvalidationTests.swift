@@ -1,25 +1,18 @@
+import Foundation
+import Glibc
 import SkrepkaIPC
+import SkrepkaTestSupport
 import Testing
 
-/// What ``BusSession/invalidate()`` does, and — said plainly — what this suite
-/// cannot reach.
+/// What ``BusSession/invalidate()`` does with nothing cached, and what it and
+/// ``BusSession/stop()`` do to a call whose handshake is still in flight.
 ///
-/// Every session here points at an address nothing can be listening on, for the
-/// reason `BusSessionTests` gives: the build container has no bus, and the
-/// developer machine and the Steam Deck both have real ones, so a suite that
-/// asked for `.system` or `.session` would connect for real on exactly the
-/// machines that matter.
-///
-/// **The reconnect itself is not tested here, and no test below pretends
-/// otherwise.** Proving that an `invalidate()` moves ``BusSession/generation``
-/// and that the next call opens a *replacement* needs a live bus to connect to
-/// and then kill under the session, which this suite has no way to obtain. What
-/// is pinned is the half that is reachable without one: idempotence and the
-/// no-connection no-op.
-/// The generation move is asserted in its zero-side form — an invalidation with
-/// nothing to drop must *not* move it — and its increment is left honestly
-/// unclaimed rather than dressed up in a test that would pass either way.
-@Suite("Bus session invalidation")
+/// No session here asks for the machine's own buses, for the reason
+/// `BusSessionTests` gives. The first half points at an address nothing can be
+/// listening on; the second starts a ``PrivateBus`` and suspends its process,
+/// which holds a handshake open for as long as the test needs: the kernel
+/// accepts the socket, and nobody answers on it.
+@Suite("Bus session invalidation", .temporaryFolders, .timeLimit(.minutes(1)))
 struct BusSessionInvalidationTests {
     /// A session pointed at a socket that cannot exist, on every machine.
     static func deadSession() -> BusSession {
@@ -46,6 +39,52 @@ struct BusSessionInvalidationTests {
         // is also the "nothing cached" path a second time.
         await session.invalidate()
         await session.invalidate()
+        #expect(await session.generation == 0)
+    }
+
+    @Test("a call whose handshake is invalidated opens the replacement")
+    func invalidateDuringHandshake() async throws {
+        let bus = try PrivateBus.start(in: TemporaryFolders.path("bus"))
+        defer { bus.stop() }
+        let session = BusSession(bus: .session, address: bus.address)
+        #expect(kill(bus.process.processIdentifier, SIGSTOP) == 0)
+
+        let call = Task { try await session.connection() }
+        // Moves the generation only once the call above has a handshake to drop.
+        let invalidation = Task {
+            while await session.generation == 0 { await session.invalidate() }
+        }
+        while await session.generation == 0 { await Task.yield() }
+        #expect(kill(bus.process.processIdentifier, SIGCONT) == 0)
+
+        await #expect(throws: Never.self) { try await call.value }
+        await invalidation.value
+        #expect(await session.generation == 2)
+        await session.stop()
+    }
+
+    @Test("a call whose handshake is stopped ends instead of reopening")
+    func stopDuringHandshake() async throws {
+        let bus = try PrivateBus.start(in: TemporaryFolders.path("bus"))
+        defer { bus.stop() }
+        let session = BusSession(bus: .session, address: bus.address)
+        #expect(kill(bus.process.processIdentifier, SIGSTOP) == 0)
+
+        let call = Task { try await session.connection() }
+        let stopping = Task {
+            while !Task.isCancelled {
+                await session.stop()
+                await Task.yield()
+            }
+        }
+        let ended = await #expect(throws: BusSession.SessionError.self) { try await call.value }
+        guard case .cancelled? = ended else {
+            Issue.record("a stopped session must report cancelled, got \(String(describing: ended))")
+            return
+        }
+        stopping.cancel()
+        #expect(kill(bus.process.processIdentifier, SIGCONT) == 0)
+        await stopping.value
         #expect(await session.generation == 0)
     }
 }

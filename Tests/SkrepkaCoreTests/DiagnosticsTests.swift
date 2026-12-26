@@ -206,6 +206,7 @@ struct DiagnosticsReportTests {
         let text = DiagnosticsReport.text(for: snapshot(access: .alwaysDeny))
         #expect(text.contains("Skrepka 0.1.0 (1)"))
         #expect(text.contains("Clipboard access: Denied"))
+        #expect(text.contains("Capturing: blocked"))
         #expect(text.contains("/tmp/skrepka.store"))
         #expect(text.contains("Stored items: 7"))
         #expect(text.contains(DiagnosticsProblem.clipboardAccessDenied.summary))

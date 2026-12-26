@@ -135,3 +135,16 @@ if grep -Fq "'${UUID}'" "${DISABLED_STATE}"; then
     echo 'Skrepka remained in disabled-extensions after uninstall' >&2
     exit 1
 fi
+
+# An option whose value is empty is refused, not read as "install the latest
+# release". The fake curl keeps a regression off the network.
+printf '#!/usr/bin/env bash\nexit 1\n' >"${FAKE_BIN}/curl"
+chmod +x "${FAKE_BIN}/curl"
+for option in --version --tarball --from-dir; do
+    if ./install.sh "${option}=" >"${ROOT}/empty-value.log" 2>&1; then
+        echo "install.sh accepted an empty ${option}=" >&2
+        exit 1
+    fi
+    grep -Fq -- "${option} needs a value." "${ROOT}/empty-value.log" \
+        || { cat "${ROOT}/empty-value.log" >&2; exit 1; }
+done

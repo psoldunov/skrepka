@@ -67,23 +67,10 @@ struct GeneralAndDiagnosticsStateTests {
         #expect(state.pasteSubtitle.contains("Ctrl+Shift+V"))
     }
 
-    @Test("automatic paste is disabled for a daemon whose settings predate it")
-    func automaticPasteNeedsVersionFive() {
-        let old = PreferencesFixtures.settings(version: 4)
-        let current = PreferencesFixtures.settings(version: 5)
-
-        #expect(
-            !GeneralPaneState(
-                shortcut: .connecting,
-                autostart: AutostartStatus(isEnabled: false),
-                preferences: PreferencesFixtures.ready(old)
-            ).isPasteEditable)
-        #expect(
-            GeneralPaneState(
-                shortcut: .connecting,
-                autostart: AutostartStatus(isEnabled: false),
-                preferences: PreferencesFixtures.ready(current)
-            ).isPasteEditable)
+    @Test("automatic paste cannot be changed before the daemon answers")
+    func automaticPasteNeedsTheDaemon() {
+        let state = GeneralPaneState(shortcut: .connecting, autostart: AutostartStatus(isEnabled: false))
+        #expect(!state.isPasteEditable)
     }
 
     @Test("the picker action label follows the automatic-paste setting")

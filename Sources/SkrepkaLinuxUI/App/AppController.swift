@@ -1,5 +1,4 @@
 import CGtk4
-import Foundation
 import SkrepkaIPC
 
 /// Everything the running app does, joined in one place: the picker, the tray
@@ -192,6 +191,12 @@ final class AppController {
         }
     }
 
+    /// Builds the picker, logging why when it cannot be built.
+    ///
+    /// - Parameters:
+    ///   - paster: Pastes a chosen entry.
+    ///   - connect: Opens a connection to the daemon.
+    /// - Returns: The picker, or nil when it could not be built.
     private static func makePicker(
         paster: any PasteHandling,
         connect: @escaping @Sendable () async throws -> any PickerDaemon
@@ -201,17 +206,19 @@ final class AppController {
             picker.paster = paster
             return picker
         } catch {
-            let message = "skrepka-gui: the picker could not be built: \(error)\n"
-            FileHandle.standardError.write(Data(message.utf8))
+            AppLog.note("the picker could not be built: \(error)")
             return nil
         }
     }
 
+    /// Builds the tray icon, logging why when it cannot be built.
+    ///
+    /// - Returns: The icon, or nil when it could not be built.
     private static func makeTray() -> TrayIcon? {
         do {
             return try TrayIcon(menu: AppMenu.menu(problem: nil))
         } catch {
-            FileHandle.standardError.write(Data("skrepka-gui: no tray icon: \(error)\n".utf8))
+            AppLog.note("no tray icon: \(error)")
             return nil
         }
     }

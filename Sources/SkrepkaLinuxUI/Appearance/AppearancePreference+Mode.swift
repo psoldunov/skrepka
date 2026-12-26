@@ -10,7 +10,7 @@ extension AppearancePreference {
         switch colorScheme {
         case .dark: true
         case .light: false
-        case .noPreference: skrepka_prefers_dark() != 0
+        case .noPreference: skrepka_gtk_prefers_dark() != 0
         }
     }
 

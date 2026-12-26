@@ -85,6 +85,10 @@ fi
 # Build
 # ---------------------------------------------------------------------------
 
+# An exported Xcode path makes Swift Build fail on Linux; scripts/lib/linux-env.sh
+# has the reason.
+unset DEVELOPER_DIR
+
 bold "Building (release)"
 # One invocation per product on purpose, and merging them would silently
 # install a stale daemon. `swift build --product A --product B` accepts the

@@ -2,8 +2,15 @@ import CGtk4
 
 /// Owns a well-known name for as long as this object lives.
 public final class DBusNameOwner {
-    private var identifier: UInt32 = 0
+    private let identifier: UInt32
 
+    /// Claims `name`, and gives it up when this object goes.
+    ///
+    /// - Parameters:
+    ///   - connection: The connection that owns the name.
+    ///   - name: The well-known name.
+    ///   - acquired: Called when the name is this connection's.
+    ///   - lost: Called when it is not, or no longer.
     public init(
         connection: DBusConnection,
         name: String,
@@ -22,14 +29,8 @@ public final class DBusNameOwner {
         )
     }
 
-    public func cancel() {
-        guard identifier != 0 else { return }
-        g_bus_unown_name(identifier)
-        identifier = 0
-    }
-
     deinit {
-        cancel()
+        g_bus_unown_name(identifier)
     }
 
     private final class Callback {

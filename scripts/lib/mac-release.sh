@@ -31,6 +31,9 @@
 # where the password is an app-specific one generated at appleid.apple.com, not
 # an Apple ID password.
 
+# shellcheck source=scripts/lib/shell.sh
+source scripts/lib/shell.sh
+
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
 NOTARY_PROFILE="${SKREPKA_NOTARY_PROFILE:-skrepka}"
@@ -264,11 +267,4 @@ mac_asset_name() {
 		echo "error: ${app} has unexpected architectures:${archs}" >&2
 		exit 1
 	fi
-}
-
-# write_checksum FILE — FILE.sha256 beside it, in `sha256sum` format with the
-# bare file name, as scripts/build-deck.sh writes the Linux assets' checksums.
-write_checksum() {
-	local file="$1"
-	(cd "$(dirname "${file}")" && shasum -a 256 "$(basename "${file}")") > "${file}.sha256"
 }

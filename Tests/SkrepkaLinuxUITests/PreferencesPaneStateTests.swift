@@ -46,6 +46,14 @@ struct PreferencesPaneStateTests {
         #expect(!state.isClearEnabled)
     }
 
+    @Test("figures the daemon could not read claim nothing, and the limits stay editable")
+    func unreadableHistory() {
+        let state = HistoryPaneState(Fixture.ready(Fixture.settings(historyProblem: "locked")))
+        #expect([state.entries, state.pinned, state.images] == ["—", "—", "—"])
+        #expect(state.keepAtMost.selected == 2)
+        #expect(state.isEditable)
+    }
+
     @Test("sharing is off and disabled, saying why, when the daemon was started with --no-sync")
     func lockedOff() {
         let state = SharingSwitchState(Fixture.ready(Fixture.settings(syncEnabled: true, isLockedOff: true)))

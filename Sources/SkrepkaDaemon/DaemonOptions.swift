@@ -1,7 +1,6 @@
 import Foundation
 import Logging
 import SkrepkaCore
-import SkrepkaSync
 
 /// How `skrepkad` was invoked, and where it keeps its files.
 ///

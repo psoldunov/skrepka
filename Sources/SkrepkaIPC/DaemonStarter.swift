@@ -69,18 +69,18 @@ public enum DaemonStarter {
         case broken(String)
     }
 
+    /// Asks the daemon for its version.
+    ///
+    /// - Parameter session: The bus to ask over.
+    /// - Returns: The version, that nothing owns the name, or what went wrong.
     private static func probe(_ session: BusSession) async -> Probe {
         do {
-            return .answered(try await version(on: session))
+            return .answered(try await SkrepkaBus.proxy(on: session).interfaceVersion())
         } catch let error as IPCError where error.isDaemonNotRunning {
             return .notRunning
         } catch {
             return .broken(String(describing: error))
         }
-    }
-
-    private static func version(on session: BusSession) async throws -> UInt32 {
-        try await SkrepkaBus.proxy(on: session).interfaceVersion()
     }
 
     private static func waitForName(on session: BusSession, patience: Duration) async -> Outcome {

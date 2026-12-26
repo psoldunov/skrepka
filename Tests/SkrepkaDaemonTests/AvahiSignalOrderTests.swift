@@ -1,30 +1,19 @@
 import DBUS
-import Foundation
-import Glibc
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaLinuxPlatform
 
-@Suite("Avahi signal order")
+@Suite("Avahi signal order", .temporaryFolders)
 struct AvahiSignalOrderTests {
     /// Sends adjacent record additions and removals through the real bus consumer.
     @Test("back-to-back pairing openings and removals finish closed")
     func closesInBusOrder() async throws {
-        let bus = Process()
-        let output = Pipe()
-        bus.executableURL = URL(filePath: "/usr/bin/env")
-        bus.arguments = ["dbus-daemon", "--session", "--nofork", "--print-address"]
-        bus.standardOutput = output
-        try bus.run()
-        defer {
-            if bus.isRunning { _ = kill(bus.processIdentifier, SIGKILL) }
-            bus.waitUntilExit()
-        }
-        let address = try #require(String(data: output.fileHandleForReading.availableData, encoding: .utf8))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let session = BusSession(bus: .session, address: address)
+        let bus = try PrivateBus.start(in: TemporaryFolders.path("order"))
+        defer { bus.stop() }
+        let session = BusSession(bus: .session, address: bus.address)
         let discovery = AvahiDiscovery(session: session)
         let connection = try await session.connection()
         try await claimName(connection)

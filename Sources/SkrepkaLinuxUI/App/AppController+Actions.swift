@@ -1,5 +1,4 @@
 import CGtk4
-import Foundation
 import SkrepkaIPC
 
 // The tray's menu actions and the daemon's answers, split from the controller
@@ -50,22 +49,26 @@ extension AppController {
         }
     }
 
+    /// Shows whether the daemon answers, in the tray and in the log.
+    ///
+    /// A failure is logged once per run of failures: the check repeats every
+    /// half minute while the daemon stays away, and the journal needs the
+    /// reason, not a line per retry.
+    ///
+    /// - Parameter outcome: What the daemon starter found.
     private func note(_ outcome: DaemonStarter.Outcome) {
         switch outcome {
         case .running, .started:
             if daemonFailures > 0 {
-                FileHandle.standardError.write(Data("skrepka-gui: skrepkad is answering\n".utf8))
+                AppLog.note("skrepkad is answering")
             }
             daemonFailures = 0
             daemonRecheck?.cancel()
             daemonRecheck = nil
             setDaemonProblem(nil)
         case .failed(let reason):
-            // Once per run of failures: the check repeats every half minute
-            // while the daemon stays away, and the journal needs the reason,
-            // not a line per retry.
             if daemonFailures == 0 {
-                FileHandle.standardError.write(Data("skrepka-gui: \(reason)\n".utf8))
+                AppLog.note(reason)
             }
             setDaemonProblem("Skrepka's background service isn't running")
             scheduleDaemonRecheck()

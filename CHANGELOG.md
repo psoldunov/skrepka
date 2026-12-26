@@ -70,6 +70,9 @@ words.
   first file's name has a comma in it.
 - **On GNOME, clicking the empty desktop closes the picker.** It used to stay
   open.
+- **The Linux picker and Settings are dark under a theme such as `Breeze-Dark`**
+  when the desktop states no light or dark preference. A capital D in the
+  theme's name used to make them light.
 - **On GNOME, the shortcut and the tray give the picker the keyboard even when
   GNOME is set not to focus new windows.**
 - **Closing Settings on Linux no longer refuses a pairing made with
@@ -80,6 +83,12 @@ words.
   announcing "Connecting…" after Settings had changed to "Not set" or
   "Unavailable".
 - **`skrepka` no longer prints D-Bus library warnings into your terminal.**
+- **A history limit of one reads "1 item" in Settings**, not "1 items".
+- **On Linux, a history that cannot be read no longer looks empty** in Settings
+  and `skrepka config`. The figures show as unknown, and you can still change the
+  settings.
+- **The Linux app no longer fails an action because its connection to the daemon
+  was being replaced at that moment.**
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.
 - **A Mac that nobody copies on still removes old entries.** The age limit was
@@ -135,6 +144,18 @@ words.
 - **A device you unpair while it is connecting stays unpaired.** It could come
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
+- **`install.sh` refuses an empty `--tarball=`, `--from-dir=` or `--version=`.**
+  It used to download and install the latest release instead of what you named.
+- **A copy or a pin the Mac could not save no longer stays in the list.** It used
+  to show up although storing it had failed, on a full disk for example.
+- **The Mac diagnostics report says capture is blocked when clipboard access is
+  denied.** It said "Capturing: yes" until several reads had failed.
+- **Synced files arrive even when one has an unusable name.** A name whose first
+  character alone was too long for the file system kept every file of that copy
+  from being written.
+- **Copied text with a NUL character in it is kept whole on Linux.** The picker
+  and search saw only the part before it. Entries already stored that way keep
+  their short preview, and they paste in full as before.
 - **Open Skrepka in the Mac menu bar shows its shortcut from launch.** The hint
   used to appear only after you changed a setting.
 - **Escape cancels recording a shortcut on the Mac while Caps Lock is on.** It
