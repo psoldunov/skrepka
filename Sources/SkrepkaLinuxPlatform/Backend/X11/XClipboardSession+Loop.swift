@@ -116,17 +116,6 @@ extension XClipboardSession {
         XFlush(display)
     }
 
-    /// XFIXES only reports changes from here on, so whatever is already on the
-    /// clipboard has to be asked for explicitly — otherwise the first copy
-    /// after launch would be the first thing Skrepka ever saw.
-    private func readInitialSelection(on display: OpaquePointer, atoms: XAtoms) {
-        if XGetSelectionOwner(display, atoms.clipboard) != X11.none {
-            beginRead(at: lastServerTime)
-        } else {
-            publish(.contents(PasteboardSnapshot(representations: [:], declaredTypes: [])))
-        }
-    }
-
     /// Reads a server timestamp from a provoked event and reports whether it arrived.
     ///
     /// ICCCM forbids `CurrentTime` in `ConvertSelection` and wants a real one
@@ -245,6 +234,11 @@ extension XClipboardSession {
     }
 
     /// A selection change, from XFIXES.
+    ///
+    /// Skrepka's own writes come back as these too. Their bytes are here
+    /// already, so ``publishOwnSelection()`` decides what the echo means.
+    ///
+    /// - Parameter event: The XFIXES selection notification.
     private func handleSelectionOwnerChange(_ event: XEvent) {
         let notification = withUnsafePointer(to: event) {
             $0.withMemoryRebound(to: XFixesSelectionNotifyEvent.self, capacity: 1) { $0.pointee }
@@ -252,10 +246,6 @@ extension XClipboardSession {
         guard let atoms, notification.selection == atoms.clipboard else { return }
         note(time: notification.timestamp)
 
-        // Skrepka's own writes come back as these too. Reading them back
-        // through a conversion would be a round trip for bytes already here,
-        // and what the echo means depends on why Skrepka wrote — both are
-        // ``publishOwnSelection()``'s.
         guard notification.owner != window else {
             publishOwnSelection()
             return
@@ -263,7 +253,8 @@ extension XClipboardSession {
 
         guard notification.owner != X11.none else {
             abandonRead()
-            publish(.contents(PasteboardSnapshot(representations: [:], declaredTypes: [])))
+            publish(
+                .contents(PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: Date())))
             return
         }
         beginRead(at: notification.timestamp)

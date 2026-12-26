@@ -382,7 +382,9 @@ let package = Package(
         ),
         .testTarget(
             name: "SkrepkaLinuxPlatformTests",
-            dependencies: ["SkrepkaLinuxPlatform", "SkrepkaCore", "SkrepkaSync", "CX11"],
+            dependencies: [
+                "SkrepkaLinuxPlatform", "SkrepkaCore", "SkrepkaSync", "CX11", "SkrepkaTestSupport",
+            ],
             swiftSettings: sharedSwiftSettings
         ),
         // Phase 7: the Linux view layer. `gtk4-layer-shell-0.pc` lists GTK and

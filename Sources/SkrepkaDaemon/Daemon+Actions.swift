@@ -25,6 +25,7 @@ extension Daemon {
     ///
     /// The encoded size is checked before decoding allocates the full payload.
     public func submit(_ request: SubmitRequest) async -> ActionDocument {
+        let capturedAt = request.captureDate(arrivingAt: Date())
         guard request.isWithinEncodedLimit else {
             let decision = CaptureDecision.rejectedTooLarge(byteCount: SubmitRequest.encodedSizeLimit)
             await intake.take(decision, into: self)
@@ -39,7 +40,7 @@ extension Daemon {
         let write = request.isConcealed ? nil : selectionWrite(matching: payloads)
         lastSelectionWrite = nil
         if write == .handoff { return .succeeded("already recorded") }
-        let decision = Self.decision(on: request, payloads: payloads)
+        let decision = Self.decision(on: request, payloads: payloads, capturedAt: capturedAt)
         let capture = await intake.take(decision, isOwnWrite: write == .copy, into: self)
         if let item = decision.item, item.kind.isFileSystemEntry {
             return .succeeded("accepted")
@@ -69,13 +70,22 @@ extension Daemon {
 
     /// Judges a submission. One with no content and no concealment mark is a
     /// copy the client could not read.
-    private static func decision(on request: SubmitRequest, payloads: [String: Data]) -> CaptureDecision {
+    ///
+    /// - Parameters:
+    ///   - request: The submission.
+    ///   - payloads: Its decoded representations.
+    ///   - capturedAt: The date to record it under.
+    /// - Returns: What the capture rules make of it.
+    private static func decision(
+        on request: SubmitRequest, payloads: [String: Data], capturedAt: Date
+    ) -> CaptureDecision {
         guard !payloads.isEmpty || request.isConcealed else { return .rejectedUnreadable }
         return CaptureRules().decide(
             LinuxSubmission.snapshot(
                 representations: payloads,
                 sourceApplication: request.sourceApplication,
-                isConcealed: request.isConcealed
+                isConcealed: request.isConcealed,
+                capturedAt: capturedAt
             ))
     }
 

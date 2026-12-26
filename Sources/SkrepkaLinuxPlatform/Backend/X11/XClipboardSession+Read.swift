@@ -3,14 +3,33 @@ import Foundation
 import SkrepkaCore
 
 extension XClipboardSession {
+    /// XFIXES only reports changes from here on, so whatever is already on the
+    /// clipboard has to be asked for explicitly — otherwise the first copy
+    /// after launch would be the first thing Skrepka ever saw.
+    ///
+    /// - Parameters:
+    ///   - display: The open connection.
+    ///   - atoms: Its interned atoms.
+    func readInitialSelection(on display: OpaquePointer, atoms: XAtoms) {
+        if XGetSelectionOwner(display, atoms.clipboard) != X11.none {
+            beginRead(at: lastServerTime)
+        } else {
+            publish(
+                .contents(PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: Date())))
+        }
+    }
+
     /// Starts reading whatever now owns `CLIPBOARD`.
     ///
     /// ICCCM asks the requestor to delete the property before converting, so
     /// the reply lands on a clean one and a stale body cannot be mistaken for
-    /// a fresh reply.
+    /// a fresh reply. The read is dated now, not when the owner has answered.
+    ///
+    /// - Parameter time: The server time of the change, for the conversion.
     func beginRead(at time: Time) {
         guard let display, let atoms else { return }
         abandonRead()
+        readDetectedAt = Date()
         payloads = [:]
         advertisedNames = []
         remainingTargets = []
@@ -258,7 +277,8 @@ extension XClipboardSession {
                 LinuxSnapshotBuilder.snapshot(
                     offeredTargets: advertisedNames,
                     payloads: payloads,
-                    concealedHintSecret: concealed
+                    concealedHintSecret: concealed,
+                    capturedAt: readDetectedAt
                 )
             )
         )

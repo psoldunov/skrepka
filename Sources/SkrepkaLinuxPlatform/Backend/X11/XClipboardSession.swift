@@ -100,6 +100,8 @@ final class XClipboardSession {
     var payloads: [String: Data] = [:]
     var incrementalBytes = Data()
     var readDeadline: ContinuousClock.Instant?
+    /// When the change behind the read in flight was seen.
+    var readDetectedAt = Date.distantPast
 
     // MARK: Owning
 

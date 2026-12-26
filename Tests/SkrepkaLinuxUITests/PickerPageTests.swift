@@ -187,10 +187,11 @@ actor PagedDaemon: PickerDaemon {
         throw IPCError.noReply(member: SkrepkaInterface.Member.preview.name)
     }
 
-    /// Ends at once without a change.
+    /// Refuses the subscription, so only the reads a test asks for happen.
     ///
-    /// - Returns: A finished stream.
+    /// - Returns: Nothing.
+    /// - Throws: Always.
     func historyChanges() async throws -> AsyncStream<Void> {
-        AsyncStream { $0.finish() }
+        throw IPCError.noReply(member: "AddMatch")
     }
 }

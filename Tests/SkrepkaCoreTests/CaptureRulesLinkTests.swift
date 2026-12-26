@@ -10,9 +10,19 @@ struct CaptureRulesLinkTests {
     /// the URL and nothing else.
     static let relayed = [PasteboardType.url: Data(PastePlanTests.url.utf8)]
 
+    /// Judges a copy of the representations under a size limit.
+    ///
+    /// - Parameters:
+    ///   - representations: The copied data, keyed by type.
+    ///   - limit: The largest item the rules accept.
+    /// - Returns: The rules' decision.
     private func decide(_ representations: [String: Data], limit: Int = 1024) -> CaptureDecision {
         CaptureRules(maximumItemBytes: limit).decide(
-            PasteboardSnapshot(representations: representations, declaredTypes: Array(representations.keys)))
+            PasteboardSnapshot(
+                representations: representations,
+                declaredTypes: Array(representations.keys),
+                capturedAt: Date()
+            ))
     }
 
     @Test("a lone URL is captured with its text beside it, under the identity it always had")
@@ -47,7 +57,8 @@ struct CaptureRulesLinkTests {
         let copied = PasteboardSnapshot(
             representations: [PasteboardType.fileURL: Data("file:///a".utf8)],
             declaredTypes: [PasteboardType.fileURL],
-            fileURLs: files
+            fileURLs: files,
+            capturedAt: Date()
         )
 
         #expect(CaptureRules(maximumItemBytes: 27).decide(copied).item?.fileURLs == files)

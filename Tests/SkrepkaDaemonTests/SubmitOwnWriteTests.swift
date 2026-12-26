@@ -28,13 +28,15 @@ struct SubmitOwnWriteTests {
         let watched = LinuxSnapshotBuilder.snapshot(
             offeredTargets: Array(payloads.keys),
             payloads: payloads,
-            concealedHintSecret: false)
+            concealedHintSecret: false,
+            capturedAt: Date())
         let ownCopy = try #require(CaptureRules().decide(watched).item)
         #expect(ownCopy.fileURLs.count == (payloads["text/uri-list"] == nil ? 0 : 2))
         let submitted = LinuxSubmission.snapshot(
             representations: payloads,
             sourceApplication: "org.gnome.TextEditor",
-            isConcealed: false)
+            isConcealed: false,
+            capturedAt: Date())
         #expect(CaptureRules().decide(submitted).item?.contentHash == ownCopy.contentHash)
         _ = await daemon.store.capture(ownCopy)
         let clipboard = await daemon.useSubmissionClipboard()
@@ -168,7 +170,8 @@ struct SubmitOwnWriteTests {
         let snapshot = LinuxSubmission.snapshot(
             representations: payloads,
             sourceApplication: nil,
-            isConcealed: false)
+            isConcealed: false,
+            capturedAt: Date())
         let ownCopy = try #require(CaptureRules().decide(snapshot).item)
         _ = await daemon.store.capture(ownCopy)
         await daemon.useSubmissionClipboard()

@@ -93,6 +93,8 @@ final class DataControlSession: DataControlSessionEvents {
     /// Every target the owner advertised for the capture in flight, which is
     /// what the snapshot declares — not the subset Skrepka asked to read.
     var captureTargets: [String] = []
+    /// When the change behind the capture in flight was seen.
+    var captureDetectedAt = Date.distantPast
     var isCapturing = false
     /// A capture a dispatch callback asked for and the loop has not issued yet.
     var pendingCapture: PendingCapture?
@@ -145,7 +147,21 @@ final class DataControlSession: DataControlSessionEvents {
     /// regardless — so an in-flight capture of it is abandoned rather than
     /// finished. Finishing it would publish bytes the clipboard no longer
     /// holds, under a change count that says they are current.
+    ///
+    /// The change is dated on entry. A cleared clipboard is a real change, and
+    /// is published; the one clear that is not is Skrepka replacing its own
+    /// source — see `PendingEchoes.takeClear()`.
+    ///
+    /// Skrepka's own selection is short-circuited, the bytes being here already,
+    /// which also keeps a paste-back from being recorded as an application's
+    /// copy. Whether to publish is the reported write's to decide — see
+    /// `PendingEchoes`: a handoff, or a copy a later write overtook, publishes
+    /// nothing. The offer bookkeeping is done first either way, so the next
+    /// selection destroys this offer like any other.
+    ///
+    /// - Parameter offer: The new selection, or nil when it was cleared.
     func didReceiveSelection(_ offer: OpaquePointer?) {
+        let detectedAt = Date()
         abandonCapture()
         if let previous = currentOffer, previous != offer {
             offeredTargets[previous] = nil
@@ -154,37 +170,21 @@ final class DataControlSession: DataControlSessionEvents {
         currentOffer = offer
 
         guard let offer else {
-            // The clipboard was cleared. Published rather than ignored: it is a
-            // real change, and `CaptureRules` reads an empty snapshot as
-            // `.rejectedEmpty` rather than storing anything. The one clear that
-            // is not a change is Skrepka replacing its own source — see
-            // `PendingEchoes.takeClear()`.
             guard !pendingEchoes.takeClear() else { return }
             publish(
-                .contents(PasteboardSnapshot(representations: [:], declaredTypes: []))
+                .contents(
+                    PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: detectedAt))
             )
             return
         }
 
         let targets = offeredTargets[offer] ?? []
         if isOwnOffer(targets: targets) {
-            // Skrepka set this selection itself, so the bytes are already here.
-            // Short-circuiting is an optimisation rather than a correctness
-            // requirement — the loop is non-blocking, so receiving from our own
-            // source would work too, at the cost of a round trip through a pipe
-            // per representation. What it does buy for free is never recording
-            // Skrepka's own paste-back as if an application had made it.
-            //
-            // Whether to publish is the report's write's to decide, not the
-            // current one's — see `PendingEchoes`. A handoff, or a copy a later
-            // write overtook, publishes nothing. The offer bookkeeping above
-            // has still been done, so the next selection destroys this offer
-            // like any other.
-            if pendingEchoes.takeReport() { publish(ownedSnapshot()) }
+            if pendingEchoes.takeReport() { publish(ownedSnapshot(at: detectedAt)) }
             return
         }
 
-        beginCapture(from: offer, targets: targets)
+        beginCapture(from: offer, targets: targets, detectedAt: detectedAt)
     }
 
     /// A new primary selection, which Skrepka declines to record but must still
@@ -273,16 +273,6 @@ final class DataControlSession: DataControlSessionEvents {
     /// means the protocol offers.
     func isOwnOffer(targets: [String]) -> Bool {
         ownedSource != nil && pendingEchoes.isReport(offering: targets)
-    }
-
-    private func ownedSnapshot() -> PasteboardRead {
-        .ownWrite(
-            LinuxSnapshotBuilder.snapshot(
-                offeredTargets: ownedPayload.keys.sorted(),
-                payloads: ownedPayload,
-                concealedHintSecret: false
-            )
-        )
     }
 
     /// Sets `O_NONBLOCK` on one end of a pipe and nothing else.

@@ -102,4 +102,44 @@ extension DaemonLinkTests {
         #expect(await Self.refusals(on: daemon) == 1)
         #expect(log.all.last == .shutDown)
     }
+
+    /// Answered or replaced elsewhere since the last poll, so only the read on
+    /// the way out can tell.
+    @Test("the list is read again on the way out, so a request that has gone is left alone")
+    func shutdownRereadsBeforeRefusing() async {
+        let daemon = FakeSyncDaemon(document: Fixture.document(pairingRequests: []))
+        let log = EventLog()
+        let link = await Self.link(daemon, log)
+
+        #expect(await Self.dialIn(Fixture.proposal(), on: daemon, log: log))
+        await link.shutdown()
+
+        #expect(await daemon.refused.isEmpty)
+    }
+
+    @Test("…and the request that replaced it is the one refused")
+    func shutdownRefusesTheReplacement() async {
+        let replacement = Fixture.proposal(Fixture.laptopID, name: "Laptop")
+        let daemon = FakeSyncDaemon(document: Fixture.document(pairingRequests: [replacement]))
+        let log = EventLog()
+        let link = await Self.link(daemon, log)
+
+        #expect(await Self.dialIn(Fixture.proposal(), on: daemon, log: log))
+        await link.shutdown()
+
+        #expect(await daemon.refused == [Fixture.laptopID])
+    }
+
+    @Test("a list that cannot be read leaves what the window heard standing")
+    func shutdownRefusesWhenTheReadFails() async {
+        let daemon = FakeSyncDaemon(document: Fixture.document(pairingRequests: []))
+        await daemon.failPeers()
+        let log = EventLog()
+        let link = await Self.link(daemon, log)
+
+        #expect(await Self.dialIn(Fixture.proposal(), on: daemon, log: log))
+        await link.shutdown()
+
+        #expect(await daemon.refused == [Fixture.deckID])
+    }
 }

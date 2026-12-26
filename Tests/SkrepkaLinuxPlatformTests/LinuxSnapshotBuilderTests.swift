@@ -14,7 +14,8 @@ struct LinuxSnapshotBuilderTests {
                 "text/plain;charset=utf-8": Data("hello".utf8),
                 "text/html": Data("<b>hello</b>".utf8),
             ],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(snapshot.representations[PasteboardType.string] == Data("hello".utf8))
         #expect(snapshot.representations[PasteboardType.html] == Data("<b>hello</b>".utf8))
@@ -31,7 +32,8 @@ struct LinuxSnapshotBuilderTests {
                 "text/plain": Data("bare".utf8),
                 "text/plain;charset=utf-8": Data("qualified".utf8),
             ],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(snapshot.representations[PasteboardType.string] == Data("qualified".utf8))
     }
@@ -41,7 +43,8 @@ struct LinuxSnapshotBuilderTests {
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["text/plain;charset=utf-8"],
             payloads: ["text/plain;charset=utf-8": Data("hello".utf8)],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         guard case .captured(let item) = CaptureRules().decide(snapshot) else {
             Issue.record("a plain-text clipboard should capture")
@@ -60,7 +63,8 @@ struct LinuxSnapshotBuilderTests {
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["text/plain;charset=utf-8", PrivacyMarkers.kdePasswordManagerHint],
             payloads: ["text/plain;charset=utf-8": Data("hunter2".utf8)],
-            concealedHintSecret: true
+            concealedHintSecret: true,
+            capturedAt: Date()
         )
         #expect(snapshot.representations.isEmpty)
         #expect(CaptureRules().decide(snapshot) == .rejectedPrivacyMarker)
@@ -71,7 +75,8 @@ struct LinuxSnapshotBuilderTests {
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["text/plain;charset=utf-8", PrivacyMarkers.kdePasswordManagerHint],
             payloads: ["text/plain;charset=utf-8": Data("public note".utf8)],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(CaptureRules().decide(snapshot).item?.text == "public note")
     }
@@ -84,7 +89,8 @@ struct LinuxSnapshotBuilderTests {
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["text/plain;charset=utf-8"],
             payloads: [:],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(CaptureRules().decide(snapshot) == .rejectedUnreadable)
     }
@@ -94,22 +100,24 @@ struct LinuxSnapshotBuilderTests {
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["application/x-qt-image", "TEXT"],
             payloads: [:],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(CaptureRules().decide(snapshot) == .rejectedEmpty)
     }
 
+    /// The payload carries only the first URL, as `PasteboardReader` leaves it
+    /// on macOS: one in the representation, all of them beside.
     @Test("a copied file list becomes a file entry naming every file")
     func fileSelection() {
         let body = Data("copy\nfile:///tmp/a.txt\nfile:///tmp/b.txt".utf8)
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["x-special/gnome-copied-files"],
             payloads: ["x-special/gnome-copied-files": body],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(snapshot.fileURLs.map(\.lastPathComponent) == ["a.txt", "b.txt"])
-        // The payload carries only the first, exactly as `PasteboardReader`
-        // leaves it on macOS: one URL in the representation, all of them beside.
         #expect(
             snapshot.representations[PasteboardType.fileURL]
                 .map { String(bytes: $0, encoding: .utf8) } == "file:///tmp/a.txt"
@@ -130,7 +138,8 @@ struct LinuxSnapshotBuilderTests {
                 "text/uri-list": Data("file:///tmp/standard.txt".utf8),
                 "x-special/gnome-copied-files": Data("copy\nfile:///tmp/gnome.txt".utf8),
             ],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(snapshot.fileURLs.map(\.lastPathComponent) == ["standard.txt"])
     }
@@ -140,7 +149,8 @@ struct LinuxSnapshotBuilderTests {
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["image/jpeg"],
             payloads: ["image/jpeg": Data([0xFF, 0xD8, 0xFF, 0xE0])],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(CaptureRules().decide(snapshot).item?.kind == .image)
     }
@@ -150,7 +160,8 @@ struct LinuxSnapshotBuilderTests {
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["text/html", "text/plain;charset=utf-8"],
             payloads: ["text/html": Data(), "text/plain;charset=utf-8": Data("hello".utf8)],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(snapshot.representations[PasteboardType.html] == nil)
         #expect(snapshot.representations[PasteboardType.string] != nil)
@@ -161,7 +172,8 @@ struct LinuxSnapshotBuilderTests {
         let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: ["text/plain"],
             payloads: ["text/plain": Data("x".utf8)],
-            concealedHintSecret: false
+            concealedHintSecret: false,
+            capturedAt: Date()
         )
         #expect(snapshot.sourceBundleID == nil)
     }

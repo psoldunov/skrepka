@@ -57,19 +57,19 @@ struct ClipboardWriterTests {
 /// A clip submitted over the bus rather than read off the clipboard.
 @Suite("Client submissions")
 struct SubmissionTests {
+    /// A client can name the window that had focus, where a backend reading the
+    /// clipboard cannot, which makes the exclusion list work on GNOME.
     @Test("a submission becomes a snapshot the ordinary capture rules judge")
     func submissionGoesThroughCaptureRules() {
         let snapshot = LinuxSubmission.snapshot(
             representations: ["text/plain;charset=utf-8": Data("hello".utf8)],
             sourceApplication: "org.gnome.Nautilus",
-            isConcealed: false
+            isConcealed: false,
+            capturedAt: Date()
         )
         let decision = CaptureRules().decide(snapshot)
         let item = decision.item
         #expect(item?.text == "hello")
-        // A client can name the window that had focus, where a backend reading
-        // the clipboard genuinely cannot — which is what makes the user's
-        // exclusion list work on GNOME.
         #expect(item?.sourceBundleID == "org.gnome.Nautilus")
     }
 
@@ -78,7 +78,8 @@ struct SubmissionTests {
         let snapshot = LinuxSubmission.snapshot(
             representations: ["text/plain;charset=utf-8": Data("hunter2".utf8)],
             sourceApplication: nil,
-            isConcealed: true
+            isConcealed: true,
+            capturedAt: Date()
         )
         let decision = CaptureRules().decide(snapshot)
         #expect(decision.item == nil)
@@ -90,21 +91,22 @@ struct SubmissionTests {
         let snapshot = LinuxSubmission.snapshot(
             representations: ["text/plain;charset=utf-8": Data("hello".utf8)],
             sourceApplication: "org.keepassxc.KeePassXC",
-            isConcealed: false
+            isConcealed: false,
+            capturedAt: Date()
         )
         let rules = CaptureRules(excludedBundleIDs: ["org.keepassxc.KeePassXC"])
         #expect(rules.decide(snapshot).item == nil)
     }
 
+    /// The result is an empty snapshot, rejected as an unreadable clipboard is.
     @Test("a type this build cannot name is dropped, and nothing else is stored")
     func dropsUnmappableTypes() {
         let snapshot = LinuxSubmission.snapshot(
             representations: ["application/x-nothing-here": Data([1, 2, 3])],
             sourceApplication: nil,
-            isConcealed: false
+            isConcealed: false,
+            capturedAt: Date()
         )
-        // An empty snapshot, which `CaptureRules` rejects as empty — the same
-        // answer an unreadable clipboard gets.
         #expect(snapshot.representations.isEmpty)
         #expect(CaptureRules().decide(snapshot).item == nil)
     }

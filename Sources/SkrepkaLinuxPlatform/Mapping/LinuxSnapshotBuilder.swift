@@ -10,6 +10,8 @@ import SkrepkaCore
 /// it, and pulling the file list out of a URI list — is identical. Written once
 /// so a fix to either half is a fix to both.
 enum LinuxSnapshotBuilder {
+    /// Maps one clipboard read to a snapshot.
+    ///
     /// - Parameters:
     ///   - offeredTargets: every target the owner advertised, in its order.
     ///   - payloads: the bytes actually received, keyed by target. A target
@@ -18,21 +20,27 @@ enum LinuxSnapshotBuilder {
     ///     an empty clipboard from an unreadable one.
     ///   - concealedHintSecret: whether the KDE password-manager hint resolved
     ///     to the value that means "do not store".
+    ///   - capturedAt: When the change was seen.
+    /// - Returns: The snapshot the capture rules judge. Its source app is nil:
+    ///   Linux has no analogue of a bundle identifier (design §8), and a process
+    ///   name is not what any surface means by "which app did this come from".
+    ///
+    /// Nothing is read for a concealed clip in the first place, but building the
+    /// snapshot from whatever did arrive would let a future caller leak one, so
+    /// it keeps no bytes; `declaredTypes` carries the rejection. Targets are
+    /// taken richest first, so where two map to one identifier — as both
+    /// `text/plain` spellings do — the better one wins.
     static func snapshot(
         offeredTargets: [String],
         payloads: [String: Data],
         concealedHintSecret: Bool,
-        capturedAt: Date = Date()
+        capturedAt: Date
     ) -> PasteboardSnapshot {
         let declaredTypes = LinuxRepresentationMap.declaredTypes(
             forOfferedTargets: offeredTargets,
             concealedHintResolvedSecret: concealedHintSecret
         )
 
-        // Nothing is read for a concealed clip in the first place, but building
-        // the snapshot from whatever did arrive would be a way for a future
-        // caller to leak one. The rejection is carried by `declaredTypes`, and
-        // `CaptureRules` refuses it before it looks at a byte.
         guard !concealedHintSecret else {
             return PasteboardSnapshot(
                 representations: [:],
@@ -42,9 +50,6 @@ enum LinuxSnapshotBuilder {
         }
 
         var representations: [String: Data] = [:]
-        // Richest first, so that where two targets map to one identifier — as
-        // `text/plain;charset=utf-8` and `text/plain` both do — the better one
-        // wins rather than whichever the dictionary happened to yield.
         for target in LinuxRepresentationMap.interestingTargets {
             guard let data = payloads[target], !data.isEmpty,
                 let identifier = LinuxRepresentationMap.pasteboardType(forTarget: target),
@@ -59,9 +64,6 @@ enum LinuxSnapshotBuilder {
             representations: representations,
             declaredTypes: declaredTypes,
             fileURLs: fileURLs(in: payloads),
-            // No Linux analogue exists — design §8. The field stays nil rather
-            // than being filled with a process name, which is not what any
-            // surface reading it means by "which app did this come from".
             sourceBundleID: nil,
             capturedAt: capturedAt
         )
@@ -73,6 +75,9 @@ enum LinuxSnapshotBuilder {
     /// spelling is consulted only when the standard target was not offered, so
     /// a copy that carries both is not counted twice or read in the wrong
     /// order.
+    ///
+    /// - Parameter payloads: The bytes received, keyed by target.
+    /// - Returns: The files named, in order.
     private static func fileURLs(in payloads: [String: Data]) -> [URL] {
         for target in ["text/uri-list", "x-special/gnome-copied-files"] {
             guard let data = payloads[target] else { continue }

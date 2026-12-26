@@ -26,7 +26,7 @@ final class LinuxClipboardState: Sendable {
         /// Wayland nor X11 offers a counter of its own.
         var changeCount = 0
         var read: PasteboardRead = .contents(
-            PasteboardSnapshot(representations: [:], declaredTypes: [])
+            PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: .distantPast)
         )
         /// False before the loop has connected, and again once it has stopped.
         var isRunning = false
