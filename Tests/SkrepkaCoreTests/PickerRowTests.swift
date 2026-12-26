@@ -145,17 +145,12 @@ struct PickerRowTests {
     }
 
     /// A stored text entry.
+    ///
+    /// - Parameters:
+    ///   - text: The entry's text.
+    ///   - isConcealed: Whether its text is masked.
+    /// - Returns: The row.
     private static func text(_ text: String, isConcealed: Bool = false) -> ClipSummary {
-        ClipSummary(
-            id: UUID(),
-            kind: .text,
-            text: text,
-            sourceBundleID: nil,
-            createdAt: Date(),
-            isPinned: false,
-            isConcealed: isConcealed,
-            imageSize: nil,
-            byteCount: nil,
-            hasThumbnail: false)
+        Fixtures.textRow(text, concealed: isConcealed)
     }
 }

@@ -58,15 +58,21 @@ struct MarkPathBoundsTests {
         #expect(abs(box.height - 10) < Self.tolerance)
     }
 
+    /// Equal angles are a degenerate arc rather than a circle — the same
+    /// distinction `CGMutablePath.addArc` draws, and one wrap away from the
+    /// full turn.
     @Test("A full turn is the whole circle, and no turn is a point")
     func fullAndEmptySweeps() throws {
         let round = try #require(Self.arc(from: 0, to: 2 * .pi).boundingBox)
         #expect(abs(round.width - 20) < Self.tolerance)
         #expect(abs(round.height - 20) < Self.tolerance)
 
-        // Equal angles are a degenerate arc rather than a circle — the same
-        // distinction `CGMutablePath.addArc` draws, and one wrap away from the
-        // case above.
+        for end in [-2 * Double.pi, 2 * Double.pi] {
+            let clockwise = try #require(Self.arc(from: 0, to: end, clockwise: true).boundingBox)
+            #expect(abs(clockwise.width - 20) < Self.tolerance)
+            #expect(abs(clockwise.height - 20) < Self.tolerance)
+        }
+
         let point = try #require(Self.arc(from: 0, to: 0).boundingBox)
         #expect(abs(point.width) < Self.tolerance)
         #expect(abs(point.height) < Self.tolerance)

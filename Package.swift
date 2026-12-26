@@ -189,9 +189,6 @@ let package = Package(
                 // and the real store, because the probe reproduces
                 // `ClipItem.contentHash` without being able to see it.
                 "SkrepkaProbe",
-                // `ClipItemTests` pins `contentHash` to literal digests on both
-                // platforms, so it needs the same SHA-256 `ClipItem` linked.
-                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
             ],
             swiftSettings: sharedSwiftSettings
         ),

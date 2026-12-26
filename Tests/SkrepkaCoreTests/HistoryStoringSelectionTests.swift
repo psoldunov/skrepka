@@ -20,18 +20,10 @@ import Testing
 extension HistoryStoringTests {
     // MARK: - The files an entry holds
 
+    /// The payload carries the first file and no more, so the other one has
+    /// to come back as an item of its own — see `ClipContents`.
     @Test("A copy of several files keeps every one of them", arguments: HistoryStoreEngine.all)
     func aSelectionKeepsEveryFile(engine: HistoryStoreEngine) async throws {
-        // Both engines, because the file list is the half of a multi-file copy
-        // that is not AppKit: the icons drawn from it are macOS-only, the files
-        // themselves are what any capture can produce and what the paste needs.
-        // A column added on one engine and forgotten on the other is what this
-        // suite exists to catch.
-        //
-        // Nothing here asserts on the icon stack, and deliberately: macOS draws
-        // one through `FileIconStack` while Linux has nothing to draw it with,
-        // so it is the one part of a selection the two engines are *not* held
-        // identical on. `HistoryStoreSelectionTests` covers it where it exists.
         let store = try await Self.makeStore(engine)
         let files = [
             URL(fileURLWithPath: "/tmp/skrepka-a.txt"),
@@ -52,8 +44,6 @@ extension HistoryStoringTests {
 
         let contents = try #require(await store.contents(for: summary.id))
         #expect(contents.fileURLs == files)
-        // The payload carries the first file and no more, so the other one has
-        // to come back as an item of its own — see `ClipContents`.
         #expect(contents.additionalFileURLs == [files[1]])
     }
 

@@ -3,23 +3,13 @@ import SkrepkaCore
 import SkrepkaSync
 import Testing
 
-/// The cross-target drift guard, and the only file that links both.
-///
-/// `SkrepkaSync` cannot import `SkrepkaCore` — that target does not build on
-/// Linux until Phase 4, and the sync core has to build there today — so it
-/// restates the payload ceiling as a literal. This test is what makes the
-/// duplication acceptable rather than merely tolerated: an item too large to
-/// capture is too large to receive, and two limits that can drift is one limit
-/// and one bug.
+/// The wire's size limits, checked against each other and against capture's
+/// default.
 @Suite("Sync limits")
 struct SyncLimitsTests {
-    @Test("The wire payload ceiling is the capture ceiling")
-    func matchesCaptureRules() {
-        #expect(SyncLimits.maximumPayloadBytes == CaptureRules.defaultMaximumItemBytes)
-    }
 
-    /// The number is the initialiser default too, so a `CaptureRules()` built
-    /// with no arguments is bounded by the same limit the wire is.
+    /// A `CaptureRules()` built with no arguments is bounded by the same limit
+    /// the wire is.
     @Test("A default CaptureRules uses that same ceiling")
     func defaultRulesUseTheSameCeiling() {
         #expect(CaptureRules().maximumItemBytes == SyncLimits.maximumPayloadBytes)
