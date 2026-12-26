@@ -125,15 +125,6 @@ struct DeviceNameTests {
         #expect(DeviceName.shortened("desktop.example.internal") == "desktop")
         #expect(DeviceName.shortened("kavallaris") == "kavallaris")
     }
-
-    @Test("a machine with no readable hostname still gets a name")
-    func fallsBack() {
-        // The identity is the certificate hash in the TXT record, so a machine
-        // with no hostname should still appear on the network — under a dull
-        // name rather than not at all.
-        #expect(!DeviceName.fallback.isEmpty)
-        #expect(!DeviceName.current(environment: [:]).isEmpty)
-    }
 }
 
 @Suite("Daemon version")

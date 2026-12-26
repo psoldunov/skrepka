@@ -54,17 +54,6 @@ enum SafeText {
         return line
     }
 
-    /// ``oneLine(_:limit:)`` for a value that may be absent, which is the shape
-    /// `PeerDocument.name` wants.
-    ///
-    /// Labelled rather than a second `oneLine(_:)`, because two overloads
-    /// differing only in the optionality of one parameter are ambiguous at
-    /// every call site that passes a non-optional: `String` converts implicitly
-    /// to `String?`, so both candidates match and neither is more specific.
-    static func oneLine(ifPresent text: String?, limit: Int = previewLimit) -> String? {
-        text.map { oneLine($0, limit: limit) }
-    }
-
     /// What one character becomes: a space for a line break, nothing for a
     /// control character, itself otherwise.
     ///
