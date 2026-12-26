@@ -19,4 +19,19 @@ struct PairingDebtsTests {
         #expect(debts.unanswered(at: proposal.expiresAt - 1) == [Fixture.deckID])
         #expect(debts.unanswered(at: proposal.expiresAt).isEmpty)
     }
+
+    /// Verifies incoming proposals expire through either daemon notification path.
+    /// - Parameter fromPeerList: Whether the proposal arrives in a peer-list refresh.
+    @Test("an incoming code is refused only before expiry", arguments: [false, true])
+    func incomingCodeRunsOut(fromPeerList: Bool) {
+        let proposal = Fixture.proposal()
+        let debts =
+            fromPeerList
+            ? PairingDebts().settling(.refreshed(Fixture.document(pairingRequests: [proposal])))
+            : PairingDebts().hearing(proposal)
+
+        #expect(debts.unanswered(at: proposal.expiresAt - 1) == [Fixture.deckID])
+        #expect(debts.unanswered(at: proposal.expiresAt).isEmpty)
+        #expect(debts.unanswered(at: proposal.expiresAt + 1).isEmpty)
+    }
 }
