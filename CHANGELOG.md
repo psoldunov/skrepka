@@ -66,6 +66,8 @@ words.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**
 - **A file of just under a megabyte reads "1 MB" in the Linux picker**, not
   "1000 KB".
+- **A copy of several files shows the right icon in the Linux picker** when the
+  first file's name has a comma in it.
 - **On GNOME, clicking the empty desktop closes the picker.** It used to stay
   open.
 - **On GNOME, the shortcut and the tray give the picker the keyboard even when

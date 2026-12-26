@@ -69,6 +69,11 @@ public struct ClipDocument: Codable, Sendable, Hashable {
     /// daemon that predates file sync. A string for the reason ``kind`` is one.
     public let filesStatus: String?
 
+    /// The first file's name, for a copy of several: ``preview`` joins the names
+    /// with commas, which a name may hold as well. Nil for every other entry,
+    /// for a concealed one, and from a daemon that does not send it.
+    public let firstFileName: String?
+
     /// The values ``filesStatus`` carries.
     public enum FilesStatusName {
         /// The files arrived and paste as files.
@@ -84,6 +89,8 @@ public struct ClipDocument: Codable, Sendable, Hashable {
         public static let overLimit = "overLimit"
     }
 
+    /// Describes one entry. Each argument is the property of its name, and
+    /// what an entry does not have is left out.
     public init(
         contentHash: String,
         preview: String,
@@ -98,7 +105,8 @@ public struct ClipDocument: Codable, Sendable, Hashable {
         fileCount: Int? = nil,
         isConcealed: Bool = false,
         hasPreview: Bool = false,
-        filesStatus: String? = nil
+        filesStatus: String? = nil,
+        firstFileName: String? = nil
     ) {
         self.contentHash = contentHash
         self.preview = preview
@@ -114,11 +122,13 @@ public struct ClipDocument: Codable, Sendable, Hashable {
         self.isConcealed = isConcealed
         self.hasPreview = hasPreview
         self.filesStatus = filesStatus
+        self.firstFileName = firstFileName
     }
 
     private enum CodingKeys: String, CodingKey {
         case contentHash, preview, kind, isPinned, createdAt, byteCount, representations
         case lineCount, imageWidth, imageHeight, fileCount, isConcealed, hasPreview, filesStatus
+        case firstFileName
     }
 
     /// Written out rather than synthesised for the two flags alone: a
@@ -141,6 +151,7 @@ public struct ClipDocument: Codable, Sendable, Hashable {
         isConcealed = try container.decodeIfPresent(Bool.self, forKey: .isConcealed) ?? false
         hasPreview = try container.decodeIfPresent(Bool.self, forKey: .hasPreview) ?? false
         filesStatus = try container.decodeIfPresent(String.self, forKey: .filesStatus)
+        firstFileName = try container.decodeIfPresent(String.self, forKey: .firstFileName)
     }
 }
 

@@ -106,7 +106,8 @@ struct IPCDocumentTests {
             imageHeight: 10,
             fileCount: 2,
             isConcealed: true,
-            hasPreview: true
+            hasPreview: true,
+            firstFileName: "Report, final.zip"
         )
         let decoded = try JSONDecoder().decode(ClipDocument.self, from: JSONEncoder().encode(document))
         #expect(decoded == document)
