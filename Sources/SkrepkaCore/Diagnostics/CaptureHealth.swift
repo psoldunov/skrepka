@@ -18,7 +18,6 @@ public final class CaptureHealth {
     static let blockedThreshold = 3
 
     public private(set) var lastCapturedAt: Date?
-    public private(set) var lastDecision: CaptureDecision?
     public private(set) var consecutiveUnreadable = 0
     /// Set when a deliberate write-then-read round trip came back intact.
     ///
@@ -46,8 +45,15 @@ public final class CaptureHealth {
         consecutiveUnreadable = 0
     }
 
+    /// Folds one capture decision into the health counters.
+    ///
+    /// A rejection on content ends a run of unreadable reads as a capture does:
+    /// Skrepka could only reach it by reading real bytes.
+    ///
+    /// - Parameters:
+    ///   - decision: What the watcher made of one clipboard read.
+    ///   - date: When it was made.
     public func record(_ decision: CaptureDecision, at date: Date = Date()) {
-        lastDecision = decision
         switch decision {
         case .rejectedUnreadable:
             consecutiveUnreadable += 1
@@ -56,8 +62,6 @@ public final class CaptureHealth {
             lastCapturedAt = date
         case .rejectedPrivacyMarker, .rejectedExcludedApp, .rejectedEmpty, .rejectedTooLarge,
             .rejectedUniversalClipboardRelay:
-            // Any decision Skrepka could only reach by reading real bytes proves
-            // access works, so the run resets.
             consecutiveUnreadable = 0
         }
     }

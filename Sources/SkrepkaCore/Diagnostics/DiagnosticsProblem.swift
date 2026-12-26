@@ -52,16 +52,20 @@ public enum DiagnosticsProblem: Sendable, Hashable {
 
     /// The one problem worth a menu bar badge on the Mac, or nil: three
     /// warnings at once say nothing about which to fix first.
+    ///
+    /// - Parameters:
+    ///   - storage: Where history is being kept.
+    ///   - clipboardStatus: Whether the clipboard can be read.
+    ///   - pasteBack: Whether pasting back is set up.
+    /// - Returns: The most serious problem, or nil when there is none.
     public static func primary(
         storage: DiagnosticsSnapshot.Storage,
         clipboardStatus: ClipboardStatus,
         pasteBack: PasteBackStatus
     ) -> DiagnosticsProblem? {
-        var found: [DiagnosticsProblem] = []
-        if case .inMemory = storage { found.append(.storageUnavailable) }
-        if clipboardStatus == .blocked { found.append(.clipboardAccessDenied) }
-        if !pasteBack.isSettled { found.append(.accessibilityMissing) }
-        return ranked(found).first
+        if case .inMemory = storage { return .storageUnavailable }
+        if clipboardStatus == .blocked { return .clipboardAccessDenied }
+        return pasteBack.isSettled ? nil : .accessibilityMissing
     }
 
     /// Whether nothing new is being recorded while this stands.

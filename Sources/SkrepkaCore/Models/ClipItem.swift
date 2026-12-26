@@ -103,22 +103,6 @@ public struct ClipItem: Identifiable, Sendable, Hashable {
         return PreviewText.collapsed(text) ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    public func withPinned(_ pinned: Bool) -> ClipItem {
-        ClipItem(
-            id: id,
-            kind: kind,
-            text: text,
-            payload: payload,
-            sourceBundleID: sourceBundleID,
-            createdAt: createdAt,
-            isPinned: pinned,
-            isConcealed: isConcealed,
-            imageSize: imageSize,
-            fileURLs: fileURLs,
-            contentHash: contentHash
-        )
-    }
-
     /// Content identity, used to collapse a repeat copy onto its existing entry.
     ///
     /// Text-shaped kinds hash their text, so the same sentence copied out of two

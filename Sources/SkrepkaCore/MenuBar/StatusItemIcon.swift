@@ -1,5 +1,4 @@
-// AppKit-only: draws an NSImage for the status item. Linux gets a tray icon in
-// Phase 7, where the toolkit decides the shape rather than AppKit.
+// AppKit-only: draws an NSImage for the status item.
 #if canImport(AppKit)
 
     import AppKit
