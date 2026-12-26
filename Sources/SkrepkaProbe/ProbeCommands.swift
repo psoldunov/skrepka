@@ -82,10 +82,17 @@ public struct ProbeCommands: Sendable {
     }
 
     /// What changes who this peer trusts.
+    ///
+    /// - Parameters:
+    ///   - verb: The command.
+    ///   - arguments: What followed it.
+    /// - Returns: What to print.
+    /// - Throws: ``ProbeError`` for an unknown command or a missing argument, or
+    ///   what the peer threw.
     private func handleTrustCommand(_ verb: String, arguments: [String]) async throws -> String {
         switch verb {
-        case "pair": try await peer.pair(with: try device(in: arguments, for: verb))
-        case "unpair": try await peer.unpair(try device(in: arguments, for: verb))
+        case "pair": try await peer.pair(with: try first(of: arguments, for: verb, expected: "a device code"))
+        case "unpair": try await peer.unpair(try first(of: arguments, for: verb, expected: "a device code"))
         case "accept": try await peer.answerPairing(true)
         case "reject": try await peer.answerPairing(false)
         default: throw ProbeError.unknownCommand(verb)
@@ -138,23 +145,31 @@ public struct ProbeCommands: Sendable {
         return (["\(title): \(items.count) item(s)"] + rows).joined(separator: "\n")
     }
 
+    /// Pins or unpins one row.
+    ///
+    /// - Parameters:
+    ///   - isPinned: Whether to pin.
+    ///   - arguments: The row's hash, or a prefix of it.
+    /// - Returns: What to print.
+    /// - Throws: ``ProbeError`` when no single row is named, or the store's error.
     private func setPin(_ isPinned: Bool, _ arguments: [String]) async throws -> String {
         let verb = isPinned ? "pin" : "unpin"
-        guard let prefix = arguments.first else {
-            throw ProbeError.missingArgument(command: verb, expected: "a content hash")
-        }
-        let hash = try await resolveHash(prefix)
+        let hash = try await resolveHash(
+            try first(of: arguments, for: verb, expected: "a content hash"))
         let deviceID = try await peer.localDeviceID()
         let changed = try await store.setPin(
             isPinned, contentHash: hash, deviceID: deviceID, at: Date())
         return changed ? "\(verb)ned \(hash.prefix(12))" : "no such item"
     }
 
+    /// Deletes one row.
+    ///
+    /// - Parameter arguments: The row's hash, or a prefix of it.
+    /// - Returns: What to print.
+    /// - Throws: ``ProbeError`` when no single row is named, or the store's error.
     private func delete(_ arguments: [String]) async throws -> String {
-        guard let prefix = arguments.first else {
-            throw ProbeError.missingArgument(command: "delete", expected: "a content hash")
-        }
-        let hash = try await resolveHash(prefix)
+        let hash = try await resolveHash(
+            try first(of: arguments, for: "delete", expected: "a content hash"))
         let deviceID = try await peer.localDeviceID()
         let deleted = try await store.delete(contentHash: hash, deviceID: deviceID, at: Date())
         return deleted ? "deleted \(hash.prefix(12)), tombstone written" : "no such item"
@@ -212,11 +227,21 @@ public struct ProbeCommands: Sendable {
         return try await peer.setAddress(of: arguments[0], host: arguments[1], port: port)
     }
 
-    private func device(in arguments: [String], for verb: String) throws -> String {
-        guard let prefix = arguments.first else {
-            throw ProbeError.missingArgument(command: verb, expected: "a device code")
+    /// The argument a command cannot do without.
+    ///
+    /// - Parameters:
+    ///   - arguments: What followed the verb.
+    ///   - verb: The command, for the error.
+    ///   - expected: What the argument should be, for the error.
+    /// - Returns: The first argument.
+    /// - Throws: ``ProbeError/missingArgument(command:expected:)`` when there is none.
+    private func first(
+        of arguments: [String], for verb: String, expected: String
+    ) throws -> String {
+        guard let argument = arguments.first else {
+            throw ProbeError.missingArgument(command: verb, expected: expected)
         }
-        return prefix
+        return argument
     }
 }
 
