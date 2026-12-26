@@ -11,6 +11,12 @@ import SkrepkaIPC
 /// this is a framed block on its own rather than a line among the peer's
 /// details.
 public enum PairingReport {
+    /// Frames a proposal so the words to compare cannot be missed.
+    ///
+    /// - Parameters:
+    ///   - proposal: The pairing being proposed.
+    ///   - timeZone: The zone the expiry is shown in.
+    /// - Returns: The block to print.
     public static func text(
         _ proposal: PairingProposalDocument,
         timeZone: TimeZone = .current
@@ -32,7 +38,7 @@ public enum PairingReport {
             wire and answering yes would pair with them.
             \(rule)
             fingerprint  \(proposal.fingerprint)
-            expires      \(HistoryReport.stamp(proposal.expiresAt, in: timeZone))
+            expires      \(ReportStamp.text(proposal.expiresAt, in: timeZone))
             """
     }
 }

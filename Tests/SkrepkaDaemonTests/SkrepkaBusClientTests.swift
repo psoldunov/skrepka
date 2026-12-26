@@ -21,7 +21,7 @@ struct SkrepkaBusClientTests {
     func deadSessionIsDaemonUnavailable() async {
         // No `stop()` afterwards: a failed connect unwinds its own attempt —
         // see `BusSession.connection()`.
-        let session = BusSession(bus: .session, address: BusNameClaimTests.deadAddress)
+        let session = BusSession(bus: .session, address: BusSessionTests.deadAddress)
         do {
             _ = try await SkrepkaBus.proxy(on: session)
             Issue.record("a proxy on a dead address should not have been built")

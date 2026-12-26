@@ -8,24 +8,15 @@ import SkrepkaSync
 extension Daemon {
     /// The history, as a client sees it.
     ///
-    /// `limit` of 0 is every entry. The total is always the whole count, so a
-    /// menu can say "showing 20 of 400" without a second call.
+    /// The total is always the whole count, so a menu can say "showing 20 of
+    /// 400" without a second call. `HistoryDocument` has no error field and the
+    /// interface's `History` method does not throw, so a failed read, logged by
+    /// ``readHistoryListing(for:)``, answers as empty.
+    ///
+    /// - Parameter limit: The most entries to include; 0 is every entry.
+    /// - Returns: The document, empty when the history cannot be read.
     public func historyDocument(limit: UInt32) async -> HistoryDocument {
-        let listing: [SQLiteHistoryStore.ClipListing]
-        do {
-            listing = try await store.listing()
-        } catch {
-            // `HistoryDocument` has no error field and the interface's `History`
-            // method does not throw, so an empty document is all this can
-            // answer with. Logged so the failure exists somewhere: without it a
-            // store that cannot be read is indistinguishable from an empty one,
-            // in the one call a client makes most often.
-            logger.error(
-                "could not read the history for a client",
-                metadata: ["error": .string(String(describing: error))]
-            )
-            return HistoryDocument(clips: [], total: 0)
-        }
+        guard let listing = await readHistoryListing() else { return HistoryDocument(clips: [], total: 0) }
         let local = await localDeviceHex(ifAnyOf: listing)
         let fileLimit = settings.fileSync.maximumBytes
         let shown = limit == 0 ? listing : Array(listing.prefix(Int(limit)))

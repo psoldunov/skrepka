@@ -12,18 +12,8 @@ extension DaemonBusTests {
     @Test("a subscription kept across a daemon restart hears the new daemon arrive")
     func restartAnnouncesHistory() async throws {
         let directory = TemporaryFolders.path("restart")
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: false,
-            attributes: [.posixPermissions: 0o700]
-        )
-        let bus = try makeBus(in: directory)
-        try bus.run()
+        let (bus, address) = try startBus(in: directory)
         defer { stopBus(bus) }
-        let pipe = try #require(bus.standardOutput as? Pipe)
-        let address = try #require(String(data: pipe.fileHandleForReading.availableData, encoding: .utf8))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        try #require(address.hasPrefix("unix:"))
 
         let client = BusSession(bus: .session, address: address)
         let changes = try await DaemonProxy(connection: try await client.connection()).historyChanges()

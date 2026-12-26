@@ -1,11 +1,11 @@
 import DBUS
 import Foundation
 import Glibc
-import SkrepkaIPC
 import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
+@testable import SkrepkaIPC
 
 @Suite("Private daemon bus", .temporaryFolders)
 struct DaemonBusTests {
@@ -13,19 +13,8 @@ struct DaemonBusTests {
     @Test("proxy operations and foreign calls round trip through the exported object")
     func roundTrip() async throws {
         let directory = TemporaryFolders.path("bus")
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: false,
-            attributes: [.posixPermissions: 0o700]
-        )
-
-        let bus = try makeBus(in: directory)
-        try bus.run()
+        let (bus, address) = try startBus(in: directory)
         defer { stopBus(bus) }
-        let pipe = try #require(bus.standardOutput as? Pipe)
-        let address = try #require(String(data: pipe.fileHandleForReading.availableData, encoding: .utf8))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        try #require(address.hasPrefix("unix:"))
 
         let server = BusSession(bus: .session, address: address)
         let client = BusSession(bus: .session, address: address)
@@ -45,6 +34,35 @@ struct DaemonBusTests {
             throw error
         }
         await stop(client, service, server)
+    }
+
+    /// Creates the folder and starts a private bus in it.
+    ///
+    /// A bus that prints no usable address is stopped here, because the caller's
+    /// `defer` is not yet in place.
+    ///
+    /// - Parameter directory: The folder to create, readable by this user alone.
+    /// - Returns: The running bus, for ``stopBus(_:)``, and its address.
+    /// - Throws: When the folder or the process cannot be set up, or the bus
+    ///   prints no unix address.
+    func startBus(in directory: URL) throws -> (bus: Process, address: String) {
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let bus = try makeBus(in: directory)
+        try bus.run()
+        do {
+            let pipe = try #require(bus.standardOutput as? Pipe)
+            let address = try #require(String(data: pipe.fileHandleForReading.availableData, encoding: .utf8))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            try #require(address.hasPrefix("unix:"))
+            return (bus, address)
+        } catch {
+            stopBus(bus)
+            throw error
+        }
     }
 
     /// Configures a bus with its own socket and no service activation.
@@ -83,9 +101,13 @@ struct DaemonBusTests {
     }
 
     /// Checks typed replies and raw errors on the client connection.
+    ///
+    /// - Parameter connection: The client connection to call over.
+    /// - Throws: When a call fails.
     private func exercise(_ connection: DBusClient.Connection) async throws {
         let proxy = DaemonProxy(connection: connection)
-        let submitted = try await proxy.submit(
+        let submitted = try await proxy.invoke(
+            SkrepkaInterface.Member.submit,
             SubmitRequest(representations: ["text/plain;charset=utf-8": "cHJpdmF0ZSBidXM="]))
         #expect(submitted.ok)
         #expect(try await proxy.history().total == 1)

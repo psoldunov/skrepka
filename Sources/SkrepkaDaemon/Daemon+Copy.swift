@@ -5,22 +5,14 @@ import SkrepkaIPC
 import SkrepkaLinuxPlatform
 import SkrepkaSync
 
-// Putting one history entry on the clipboard — `skrepka copy` and the picker's
-// `CopyAs`. Split from `Daemon+Documents.swift` at the 300-line ceiling.
+// Putting one history entry on the clipboard — `skrepka copy` and the picker's `CopyAs`.
 extension Daemon {
-    /// Puts one entry on the clipboard.
-    /// - Parameter selector: The history entry to copy.
-    /// - Returns: Whether that entry reached the clipboard.
-    public func copy(_ selector: ClipSelector) async -> ActionDocument {
-        await copy(selector, style: .rich)
-    }
-
-    /// Prepares one entry in the requested paste style.
+    /// Puts one entry on the clipboard in the requested paste style.
     /// - Parameters:
     ///   - selector: The history entry to copy.
     ///   - style: The requested representation style.
     /// - Returns: Whether that entry reached the clipboard.
-    func copy(_ selector: ClipSelector, style: PasteStyle) async -> ActionDocument {
+    public func copy(_ selector: ClipSelector, style: PasteStyle = .rich) async -> ActionDocument {
         guard clipboard != nil else {
             return .refused(
                 """
