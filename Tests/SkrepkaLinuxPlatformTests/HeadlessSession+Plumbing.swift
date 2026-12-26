@@ -22,16 +22,6 @@ extension HeadlessSession {
         return path
     }
 
-    /// Display numbers well above anything a desktop uses, one per session.
-    static let displayCounter = Mutex(90)
-
-    static func nextDisplayNumber() -> Int {
-        displayCounter.withLock {
-            $0 += 1
-            return $0
-        }
-    }
-
     /// Distinguishes two sessions that would otherwise name the same directory.
     ///
     /// The label alone is not unique. `WaylandBackendTests` and
@@ -56,7 +46,7 @@ extension HeadlessSession {
     /// Whether `SIGPIPE` has already been turned off for this process.
     ///
     /// A `Mutex` rather than a lazy `static let` for the same reason the
-    /// counters above are one: every test in both integration suites can reach
+    /// counter above is one: every test in both integration suites can reach
     /// this concurrently, and one flag guarded the same way as everything else
     /// in this file is easier to read than two synchronisation stories.
     private static let sigpipeIgnored = Mutex(false)
@@ -165,6 +155,29 @@ extension HeadlessSession {
         close(descriptor)
         guard spawned.process.wait() == 0 else { return nil }
         return String(bytes: output, encoding: encoding)
+    }
+
+    /// Reads the first line a child writes to a pipe.
+    ///
+    /// - Parameters:
+    ///   - descriptor: The parent's end of the pipe, which stays open.
+    ///   - timeout: How long the child may take to finish the line.
+    /// - Returns: The line without its newline, or nil when the child closed
+    ///   the pipe or the time ran out first.
+    static func firstLine(from descriptor: Int32, timeout: Duration) -> String? {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        var line: [UInt8] = []
+        while ContinuousClock.now < deadline {
+            var ready = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+            guard poll(&ready, 1, 50) > 0 else { continue }
+            var byte: UInt8 = 0
+            let count = read(descriptor, &byte, 1)
+            if count == 0 || (count < 0 && errno != EINTR) { return nil }
+            guard count == 1 else { continue }
+            if byte == UInt8(ascii: "\n") { return String(bytes: line, encoding: .utf8) }
+            line.append(byte)
+        }
+        return nil
     }
 
     /// Polls a condition to a deadline.
