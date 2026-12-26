@@ -53,7 +53,6 @@ public final class PaletteWindow {
 
     let window: UnsafeMutablePointer<GtkWindow>
     let windowWidget: UnsafeMutablePointer<GtkWidget>
-    private let keyController: OpaquePointer
     private let modifierWait: ModifierReleaseWait
     /// The overlay the panel is laid out in, in a window that covers the output
     /// or the work area; nil for a plain window.
@@ -74,6 +73,10 @@ public final class PaletteWindow {
     /// The look at focus taken once the row menu has closed.
     private var focusRecheck: LoopTimer?
 
+    /// Builds the window around a new panel, hidden, as ``PickerSurface``
+    /// chooses.
+    ///
+    /// - Throws: ``Unavailable/widgetCreationFailed`` when GTK built no widget.
     public init() throws {
         guard let panel = PickerPanel(),
             let window = skrepka_as_window(gtk_window_new()),
@@ -84,7 +87,6 @@ public final class PaletteWindow {
         self.panel = panel
         self.window = window
         self.windowWidget = windowWidget
-        self.keyController = keys
         self.modifierWait = ModifierReleaseWait(
             modifiers: Self.modifiers,
             schedulePoll: { action in
@@ -246,18 +248,20 @@ public final class PaletteWindow {
         return PickerModifiers(rawValue: gdk_device_get_modifier_state(keyboard).rawValue)
     }
 
+    /// Routes every key press to the window before the widget in focus sees it.
+    ///
+    /// The signal holds a retain on this object, balanced by
+    /// `onContextReleased`; the window takes ownership of `keys`.
+    ///
+    /// - Parameter keys: A key controller not yet added to a widget.
     private func connectKeys(_ keys: OpaquePointer) {
         gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE)
-        connectKeySignal(keys, "key-pressed", unsafeBitCast(Self.onKeyPressed, to: GCallback.self))
-        gtk_widget_add_controller(windowWidget, keyController)
-    }
-
-    private func connectKeySignal(_ keys: OpaquePointer, _ name: String, _ callback: GCallback) {
         skrepka_connect(
             UnsafeMutableRawPointer(keys),
-            name,
-            callback,
+            "key-pressed",
+            unsafeBitCast(Self.onKeyPressed, to: GCallback.self),
             Unmanaged.passRetained(self).toOpaque(),
             Self.onContextReleased)
+        gtk_widget_add_controller(windowWidget, keys)
     }
 }
