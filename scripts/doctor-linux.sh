@@ -151,7 +151,7 @@ fi
 
 if ((${#FAILED[@]})); then
 	red "✗ doctor-linux failed: ${FAILED[*]}"
-	echo "fix formatting with: swift-format format --in-place --recursive --parallel Sources Tests"
+	echo "fix formatting with: scripts/format.sh"
 	exit 1
 fi
 
