@@ -142,6 +142,20 @@ struct CLIConfigTests {
                 """)
     }
 
+    @Test("figures the daemon could not read are not printed as zeros")
+    func unreadableHistory() {
+        let document = SettingsDocument(
+            retention: .init(maximumItems: 0, maximumAgeDays: 30),
+            sync: .init(isEnabled: true, isLockedOff: false),
+            history: .init(entries: 0, pinned: 0, images: 0, problem: "the history could not be read"),
+            protectedMarkers: []
+        )
+        let text = SettingsReport.text(document)
+        for name in ["entries          ", "pinned           ", "pictures         "] {
+            #expect(text.contains("  \(name)unknown — the history could not be read\n"))
+        }
+    }
+
     @Test("sync reads on and off when nothing locks it")
     func syncWording() {
         #expect(SettingsReport.sync(.init(isEnabled: true, isLockedOff: false)) == "on")

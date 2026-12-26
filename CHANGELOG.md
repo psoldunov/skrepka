@@ -72,6 +72,9 @@ words.
   `skrepka pair`** with a device whose earlier pairing request had ended.
 - **`skrepka` no longer prints D-Bus library warnings into your terminal.**
 - **A history limit of one reads "1 item" in Settings**, not "1 items".
+- **On Linux, a history that cannot be read no longer looks empty** in Settings
+  and `skrepka config`. The figures show as unknown, and you can still change the
+  settings.
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.
 - **A Mac that nobody copies on still removes old entries.** The age limit was

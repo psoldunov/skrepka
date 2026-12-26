@@ -26,6 +26,28 @@ struct DocumentUpgradeTests {
         let problems: [String]
     }
 
+    /// The history figures as 0.3.0 to 0.5.1 decode them.
+    private struct Version7Counts: Decodable {
+        let entries, pinned, images: Int
+    }
+
+    @Test("history figures read in both directions, and only a failure adds a key")
+    func historyCounts() throws {
+        typealias Counts = SettingsDocument.HistoryCounts
+        let encoder = SkrepkaDocumentCoding.encoder()
+        let decoder = SkrepkaDocumentCoding.decoder()
+        let old = #"{"entries":4,"images":1,"pinned":2}"#
+        let counted = Counts(entries: 4, pinned: 2, images: 1)
+        #expect(try decoder.decode(Counts.self, from: Data(old.utf8)) == counted)
+        let json = try #require(String(data: try encoder.encode(counted), encoding: .utf8))
+        #expect(!json.contains("problem"))
+
+        let failed = try encoder.encode(Counts(entries: 0, pinned: 0, images: 0, problem: "locked"))
+        let read = try decoder.decode(Version7Counts.self, from: failed)
+        #expect(read.entries + read.pinned + read.images == 0)
+        #expect(try decoder.decode(Counts.self, from: failed).problem == "locked")
+    }
+
     @Test("a 0.5.1 client reads a new daemon's peer, its failure included")
     func oldClientReadsNewPeer() throws {
         var activity = PeerActivity()
