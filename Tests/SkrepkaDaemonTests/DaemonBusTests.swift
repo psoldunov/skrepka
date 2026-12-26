@@ -57,6 +57,12 @@ struct DaemonBusTests {
         let copy = try await proxy.copy(.position(1))
         #expect(!copy.ok)
         #expect(copy.detail.contains("no clipboard"))
+        for style in ["rich", "plain"] {
+            let styled = try await foreignCall(
+                connection, member: "CopyAs", body: [.string("1"), .string(style)])
+            #expect(styled.messageType == .methodReturn)
+        }
+        try await expectMalformedCall(connection, member: "CopyAs", body: [.string("1"), .string("Rich")])
 
         let changed = try await proxy.setSettings(SettingsPatch(maximumItems: 25))
         #expect(changed.ok)
