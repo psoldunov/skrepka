@@ -45,6 +45,28 @@ public struct PastePlan: Sendable, Hashable {
             self.contentHash = contentHash
             self.isForeign = isForeign
         }
+
+        /// The row a peer pushed.
+        ///
+        /// Always as another device's row, whatever origin it claims: the claim
+        /// is the sender's, and believing it would write the sender's file paths
+        /// here.
+        /// - Parameters:
+        ///   - meta: the peer's description. A kind this build does not know
+        ///     reads as text.
+        ///   - payloads: the bytes that came with it, by wire representation.
+        public init(pushed meta: SyncClipMeta, payloads: [RepresentationKey: Data]) {
+            self.init(
+                kind: ClipKind(rawValue: meta.kind) ?? .text,
+                contents: ClipContents(
+                    payload: ClipPayload(representations: RepresentationKeyMap.utiKeyed(payloads)),
+                    fileURLs: []
+                ),
+                text: meta.preview,
+                contentHash: meta.contentHash,
+                isForeign: true
+            )
+        }
     }
 
     /// One payload per item, never empty. The first holds everything but the

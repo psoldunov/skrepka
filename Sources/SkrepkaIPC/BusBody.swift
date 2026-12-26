@@ -92,10 +92,10 @@ extension BusBody where Value == CopyStyle {
         field(
             "style",
             type: "s",
-            encode: { .string($0.wireValue) },
+            encode: { .string($0.rawValue) },
             decode: {
                 guard case .string(let value) = $0 else { return nil }
-                return CopyStyle(wireValue: value)
+                return CopyStyle(rawValue: value)
             }
         )
     }

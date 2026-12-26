@@ -18,7 +18,7 @@ public struct HistoryPaneState: Sendable, Hashable {
 
     public let banner: SyncPaneState.Banner?
     /// Entries, pinned and images, as text — "—" until the daemon has
-    /// answered.
+    /// answered, and when it could not read the history.
     public let entries: String
     public let pinned: String
     public let images: String
@@ -28,13 +28,17 @@ public struct HistoryPaneState: Sendable, Hashable {
     public let isClearEnabled: Bool
     public let clearTitle: String
 
+    /// Works out what the pane draws.
+    ///
+    /// - Parameter model: The settings as the window knows them.
     public init(_ model: PreferencesModel) {
         let document = model.document
+        let history = document?.history.problem == nil ? document?.history : nil
         let retention = document?.retention
         banner = PreferencesBanner.banner(model)
-        entries = Self.count(document?.history.entries)
-        pinned = Self.count(document?.history.pinned)
-        images = Self.count(document?.history.images)
+        entries = Self.count(history?.entries)
+        pinned = Self.count(history?.pinned)
+        images = Self.count(history?.images)
         let items = model.inFlight.last { $0.maximumItems != nil }?.maximumItems ?? retention?.maximumItems
         let days =
             model.inFlight.last { $0.maximumAgeDays != nil }?.maximumAgeDays ?? retention?.maximumAgeDays
