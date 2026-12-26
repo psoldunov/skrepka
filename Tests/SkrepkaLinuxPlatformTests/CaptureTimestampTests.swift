@@ -26,7 +26,7 @@ struct CaptureTimestampTests {
             let release = TemporaryFolders.path("release")
             let log = TemporaryFolders.path("owner-stderr")
             let before = await reader.changeCount()
-            let foreignBefore = reader.foreignChangeCount
+            #expect(reader.lastForeignCopyAt == nil)
             let owner = try Self.startLateWaylandOwner(
                 in: session, asked: asked, release: release, log: log)
             defer { owner.terminate() }
@@ -37,11 +37,12 @@ struct CaptureTimestampTests {
                 "Wayland owner did not receive a read request; status: \(String(describing: owner.status())); stderr: \(HeadlessSession.tail(of: log))"
             )
             let whileReading = Date()
-            #expect(reader.foreignChangeCount == foreignBefore + 1)
+            let detectedAt = try #require(reader.lastForeignCopyAt)
+            #expect(detectedAt <= whileReading)
             #expect(await reader.changeCount() == before)
             try Data().write(to: release)
             try await expectStamp(on: reader, past: before, noLaterThan: whileReading)
-            #expect(reader.foreignChangeCount == foreignBefore + 1)
+            #expect(reader.lastForeignCopyAt == detectedAt)
         }
     }
 
@@ -90,7 +91,7 @@ struct CaptureTimestampTests {
             defer { XCloseDisplay(display) }
             let window = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0)
             let before = await reader.changeCount()
-            let foreignBefore = reader.foreignChangeCount
+            #expect(reader.lastForeignCopyAt == nil)
             XSetSelectionOwner(display, XInternAtom(display, "CLIPBOARD", 0), window, 0)
             XFlush(display)
 
@@ -100,7 +101,8 @@ struct CaptureTimestampTests {
                     XCheckTypedEvent(display, SelectionRequest, &event) != 0
                 })
             let whileReading = Date()
-            #expect(reader.foreignChangeCount == foreignBefore + 1)
+            let detectedAt = try #require(reader.lastForeignCopyAt)
+            #expect(detectedAt <= whileReading)
             #expect(await reader.changeCount() == before)
             let request = event.xselectionrequest
             var reply = XEvent()
@@ -112,7 +114,7 @@ struct CaptureTimestampTests {
             XSendEvent(display, request.requestor, 0, 0, &reply)
             XFlush(display)
             try await expectStamp(on: reader, past: before, noLaterThan: whileReading)
-            #expect(reader.foreignChangeCount == foreignBefore + 1)
+            #expect(reader.lastForeignCopyAt == detectedAt)
         }
     }
 
@@ -191,5 +193,6 @@ struct CaptureTimestampTests {
             return
         }
         #expect(snapshot.capturedAt <= limit)
+        #expect(snapshot.capturedAt == reader.lastForeignCopyAt)
     }
 }

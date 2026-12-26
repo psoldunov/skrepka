@@ -11,6 +11,18 @@ struct LivePushGateFetchTests {
     private static let other = String(repeating: "b", count: 64)
     private static let now = SyncFixtures.epoch
 
+    /// Retains the observation time while a large push waits for its payload.
+    @Test("Fetched bytes retain the push's original arrival time")
+    func retainsOriginalArrival() {
+        var gate = LivePushGate()
+        gate.noteAwaitingBytes(Self.pushed, at: Self.now)
+        #expect(gate.arrival(of: Self.pushed) == Self.now)
+        #expect(gate.arrival(of: Self.other) == nil)
+        let claimed = gate.claimFetched(Self.pushed, at: Self.now.addingTimeInterval(60))
+        #expect(claimed)
+        #expect(gate.arrival(of: Self.pushed) == nil)
+    }
+
     @Test("Claimed once when nothing happened in between")
     func claimedOnce() {
         var gate = LivePushGate()

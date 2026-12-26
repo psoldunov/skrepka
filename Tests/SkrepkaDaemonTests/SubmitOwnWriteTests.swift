@@ -43,12 +43,14 @@ struct SubmitOwnWriteTests {
         #expect(await daemon.copy(.position(1)).ok)
         let echoed = await clipboard.payloads.filter { payloads[$0.key] != nil }
         let preparingPick = await daemon.latestPick
+        let preparingSubmission = await daemon.lastSubmittedCopyAt
 
         let answer = await daemon.submit(
             SubmitRequest(representations: echoed.mapValues { $0.base64EncodedString() }))
 
         #expect(answer.ok)
         #expect(await daemon.latestPick == preparingPick)
+        #expect(await daemon.lastSubmittedCopyAt == preparingSubmission)
     }
 
     /// GNOME reads a plain-text handoff using its canonical text name.
@@ -66,6 +68,7 @@ struct SubmitOwnWriteTests {
         await daemon.useSubmissionClipboard()
         #expect(await daemon.copy(.position(1), style: .plainText).ok)
         let preparingPick = await daemon.latestPick
+        let preparingSubmission = await daemon.lastSubmittedCopyAt
 
         let answer = await daemon.submit(
             SubmitRequest(representations: [
@@ -74,6 +77,7 @@ struct SubmitOwnWriteTests {
 
         #expect(answer.ok)
         #expect(await daemon.latestPick == preparingPick)
+        #expect(await daemon.lastSubmittedCopyAt == preparingSubmission)
         #expect(try await daemon.store.listing().count == 1)
     }
 
@@ -95,10 +99,13 @@ struct SubmitOwnWriteTests {
         let request = SubmitRequest(
             representations: await clipboard.payloads.mapValues { $0.base64EncodedString() })
         let preparingPick = await daemon.latestPick
+        let preparingSubmission = await daemon.lastSubmittedCopyAt
         #expect(await daemon.submit(request).ok)
         #expect(await daemon.latestPick == preparingPick)
+        #expect(await daemon.lastSubmittedCopyAt == preparingSubmission)
         #expect(await daemon.submit(request).ok)
-        #expect(await daemon.latestPick == preparingPick + 1)
+        #expect(await daemon.latestPick == preparingPick)
+        #expect(await daemon.lastSubmittedCopyAt != preparingSubmission)
     }
 
     /// GNOME submits only supported canonical targets from a materialised peer file.
@@ -118,9 +125,11 @@ struct SubmitOwnWriteTests {
         await daemon.store.setLocalDeviceID(SyncDeviceID(certificateDER: Data("local".utf8)))
         try await daemon.store.mergeRemote(items: [meta], tombstones: [], receivedAt: Date())
         let bundle = FileBundle(files: [FileBundle.File(name: "note.txt", bytes: Data("hello".utf8))])
-        let write = try #require(await daemon.handoff(meta, payloads: [FileBundle.key: try bundle.encoded()]))
+        let write = try #require(
+            await daemon.handoff(meta, payloads: [FileBundle.key: try bundle.encoded()], arrivedAt: Date()))
         await write()
         let preparingPick = await daemon.latestPick
+        let preparingSubmission = await daemon.lastSubmittedCopyAt
         let written = await clipboard.payloads
         let supported = written.filter { RepresentationKeyMap.linuxTarget(forCanonical: $0.key) != nil }
         let fileTarget = fallback ? "x-special/gnome-copied-files" : "text/uri-list"
@@ -134,6 +143,7 @@ struct SubmitOwnWriteTests {
 
         #expect(answer.ok)
         #expect(await daemon.latestPick == preparingPick)
+        #expect(await daemon.lastSubmittedCopyAt == preparingSubmission)
         #expect(try await daemon.store.listing().count == 1)
     }
 
@@ -151,12 +161,14 @@ struct SubmitOwnWriteTests {
         await daemon.useSubmissionClipboard()
         #expect(await daemon.copy(.position(1)).ok)
         let preparingPick = await daemon.latestPick
+        let preparingSubmission = await daemon.lastSubmittedCopyAt
         _ = await daemon.submit(
             SubmitRequest(representations: [
                 "text/plain;charset=utf-8": Data("picked".utf8).base64EncodedString(),
                 "text/html": Data("<i>picked</i>".utf8).base64EncodedString(),
             ]))
-        #expect(await daemon.latestPick == preparingPick + 1)
+        #expect(await daemon.latestPick == preparingPick)
+        #expect(await daemon.lastSubmittedCopyAt != preparingSubmission)
     }
 
     /// An intervening real copy or refusal clears the last own-write identity.
@@ -187,12 +199,14 @@ struct SubmitOwnWriteTests {
                 ]))
         }
         let preparingPick = await daemon.latestPick
+        let preparingSubmission = await daemon.lastSubmittedCopyAt
 
         let answer = await daemon.submit(
             SubmitRequest(representations: payloads.mapValues { $0.base64EncodedString() }))
 
         #expect(answer.ok)
-        #expect(await daemon.latestPick == preparingPick + 1)
+        #expect(await daemon.latestPick == preparingPick)
+        #expect(await daemon.lastSubmittedCopyAt != preparingSubmission)
     }
 }
 
@@ -210,7 +224,7 @@ extension Daemon {
 
 /// A writable clipboard whose echoes are submitted explicitly by each test.
 private actor SubmissionClipboard: ClipboardSession {
-    nonisolated var foreignChangeCount: Int { 0 }
+    nonisolated var lastForeignCopyAt: Date? { nil }
     private(set) var payloads: [String: Data] = [:]
     /// Starts this sink.
     func start() {}

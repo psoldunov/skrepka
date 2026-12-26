@@ -47,7 +47,11 @@ final class SyncModel {
 
     /// Opens no socket; see ``start()``.
     ///
-    /// - Parameter transferProgress: the picker's own, which this fills.
+    /// - Parameters:
+    ///   - preferences: The saved sync and file-size choices.
+    ///   - store: The shared local history.
+    ///   - receiver: Prepares live pushes for this Mac's pasteboard.
+    ///   - transferProgress: The picker's own, which this fills.
     init(
         preferences: Preferences,
         store: HistoryStore,
@@ -70,7 +74,7 @@ final class SyncModel {
             fileSync: fileSync,
             transfers: transfers,
             discovery: { BonjourDiscovery() },
-            clipboard: { await receiver.prepare($0, payloads: $1) },
+            clipboard: { meta, payloads, _ in await receiver.prepare(meta, payloads: payloads) },
             log: { SkrepkaLog.sync.notice("\($0, privacy: .public)") }
         )
         Task { [weak self, session] in

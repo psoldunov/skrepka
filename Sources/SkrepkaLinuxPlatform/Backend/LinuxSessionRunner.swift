@@ -88,8 +88,8 @@ final class LinuxSessionRunner<Command: LinuxSessionCommand>: Sendable {
     var notifications: AsyncStream<Void>? { storage.withLock { $0.notifications } }
     var failure: String? { state.contents.failure }
 
-    /// Returns the foreign nonempty selection count under the backend state mutex.
-    var foreignChangeCount: Int { state.contents.foreignChangeCount }
+    /// Returns the latest foreign-copy detection date under the backend state mutex.
+    var lastForeignCopyAt: Date? { state.contents.lastForeignCopyAt }
 
     /// Starts the session on its own thread and returns once it has read the
     /// clipboard once.

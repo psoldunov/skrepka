@@ -73,11 +73,11 @@ public actor XFixesReader: ClipboardSource {
 
     public var failure: String? { runner.failure }
 
-    /// Foreign nonempty selections observed before any bytes are read.
+    /// Detection date of the latest foreign nonempty selection, nil before one.
     ///
-    /// Reads the runner's mutex directly, so the daemon can snapshot foreign copies
-    /// without suspending its actor. Completing a read, own writes and clears do not change it.
-    public nonisolated var foreignChangeCount: Int { runner.foreignChangeCount }
+    /// Reads the runner's mutex directly without suspending the daemon's actor.
+    /// Completed reads, own writes and clears leave this date unchanged.
+    public nonisolated var lastForeignCopyAt: Date? { runner.lastForeignCopyAt }
 
     // MARK: - ClipboardSource
 

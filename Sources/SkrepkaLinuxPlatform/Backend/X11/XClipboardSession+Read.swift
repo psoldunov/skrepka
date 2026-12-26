@@ -12,7 +12,7 @@ extension XClipboardSession {
     ///   - atoms: Its interned atoms.
     func readInitialSelection(on display: OpaquePointer, atoms: XAtoms) {
         if XGetSelectionOwner(display, atoms.clipboard) != X11.none {
-            beginRead(at: lastServerTime)
+            beginRead(at: lastServerTime, detectedAt: Date())
         } else {
             publish(
                 .contents(PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: Date())))
@@ -25,11 +25,13 @@ extension XClipboardSession {
     /// the reply lands on a clean one and a stale body cannot be mistaken for
     /// a fresh reply. The read is dated now, not when the owner has answered.
     ///
-    /// - Parameter time: The server time of the change, for the conversion.
-    func beginRead(at time: Time) {
+    /// - Parameters:
+    ///   - time: The server time of the change, for the conversion.
+    ///   - detectedAt: The detection date shared with the foreign-copy timestamp.
+    func beginRead(at time: Time, detectedAt: Date) {
         guard let display, let atoms else { return }
         abandonRead()
-        readDetectedAt = Date()
+        readDetectedAt = detectedAt
         payloads = [:]
         advertisedNames = []
         remainingTargets = []

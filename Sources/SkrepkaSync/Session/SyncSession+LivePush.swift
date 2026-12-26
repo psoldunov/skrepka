@@ -96,20 +96,26 @@ extension SyncSession {
     ) async {
         guard running(id) != nil else { return }
         guard !payloads.isEmpty else { return }
-        gate.noteAwaitingBytes(meta.contentHash)
+        gate.noteAwaitingBytes(meta.contentHash, at: Date())
         await handOver(meta, payloads, from: sender, stack: id)
     }
 
     /// Fetches the bytes of a push too large to carry them, over this device's
     /// own link to the sender: the only connection it may ask on.
+    /// - Parameters:
+    ///   - meta: The pushed row whose payloads are missing.
+    ///   - sender: The paired device offering those payloads.
+    ///   - id: The active stack receiving the push.
     func fetchPush(_ meta: SyncClipMeta, from sender: SyncDeviceID, stack id: SyncStack.ID) async {
         guard let link = running(id)?.links[sender] else { return }
-        gate.noteAwaitingBytes(meta.contentHash)
+        gate.noteAwaitingBytes(meta.contentHash, at: Date())
         await link.fetchPushed(meta)
     }
 
     /// Puts pushed content on the clipboard unless something newer got there
     /// while it was being prepared, its sender was unpaired, or sync went off.
+    /// Preparation receives the original arrival time before this actor suspends,
+    /// so platform clipboard guards can reject changes made during payload fetch.
     /// - Parameters:
     ///   - meta: The pushed row.
     ///   - payloads: Its available representations.
@@ -123,7 +129,8 @@ extension SyncSession {
     ) async {
         guard let pairing = paired[sender]?.pairedAt,
             running(id) != nil, !meta.isConcealed, !payloads.isEmpty,
-            let write = await clipboard(meta, payloads),
+            let arrivedAt = gate.arrival(of: meta.contentHash),
+            let write = await clipboard(meta, payloads, arrivedAt),
             running(id) != nil, paired[sender]?.pairedAt == pairing,
             gate.claimFetched(meta.contentHash, at: Date())
         else { return }

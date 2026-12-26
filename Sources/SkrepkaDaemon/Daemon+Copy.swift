@@ -31,7 +31,8 @@ extension Daemon {
         }
         latestPick += 1
         let pick = latestPick
-        let foreignChangeCount = clipboard?.session.foreignChangeCount
+        let beganAt = Date()
+        latestPickedAt = beganAt
         let entry: SQLiteHistoryStore.ClipListing
         let row: PastePlan.Row
         switch await storedRow(selector) {
@@ -54,7 +55,7 @@ extension Daemon {
             as: plan.replacesRow ? .handoff : .copy,
             for: entry,
             pick: pick,
-            foreignChangeCount: foreignChangeCount)
+            beganAt: beganAt)
     }
 
     /// Writes a prepared entry to the clipboard, unless the session went away
@@ -64,14 +65,14 @@ extension Daemon {
     ///   - write: Whether the write should be captured.
     ///   - entry: The selected history entry.
     ///   - pick: The generation that must still be current.
-    ///   - foreignChangeCount: Ownership observed before preparation began.
+    ///   - beganAt: When the pick began, before preparation.
     /// - Returns: Whether the selection was written, or why it was refused.
     private func write(
         _ targets: [String: Data],
         as write: SelectionWrite,
         for entry: SQLiteHistoryStore.ClipListing,
         pick: Int,
-        foreignChangeCount: Int?
+        beganAt: Date
     ) async -> ActionDocument {
         guard clipboard != nil else {
             return .refused(
@@ -82,7 +83,7 @@ extension Daemon {
                 subject: entry.contentHash
             )
         }
-        guard await setSelection(targets, as: write, pick: pick, foreignChangeCount: foreignChangeCount)
+        guard await setSelection(targets, as: write, pick: pick, beganAt: beganAt)
         else {
             return .refused(
                 "another copy or pick was made while that entry was being prepared, so it was not copied",

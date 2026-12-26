@@ -35,7 +35,7 @@ struct LivePushGate: Sendable {
     /// A push that arrived without its bytes and may still be written once
     /// they land. Cleared by anything that makes it no longer the newest
     /// thing the user would expect on the clipboard.
-    private var awaitingBytes: String?
+    private var awaitingBytes: (contentHash: String, arrivedAt: Date)?
     private var deferredCopy: UUID?
 
     init() {}
@@ -47,11 +47,14 @@ struct LivePushGate: Sendable {
     /// it exists to lose.
     ///
     /// Supersedes a push still waiting for its bytes, unless it is that push.
+    /// - Parameters:
+    ///   - contentHash: The hash about to be written.
+    ///   - now: The write time, used to suppress recent received copies.
     mutating func noteReceived(_ contentHash: String, at now: Date) {
         recentlyReceived.remember(contentHash, at: now)
         handoff.received(contentHash)
         deferredCopy = nil
-        if awaitingBytes != contentHash { awaitingBytes = nil }
+        if awaitingBytes?.contentHash != contentHash { awaitingBytes = nil }
     }
 
     /// A peer pushed this without its bytes, and they are being fetched — see
@@ -59,9 +62,19 @@ struct LivePushGate: Sendable {
     ///
     /// Replaces any push already waiting: the newest one is the only one worth
     /// putting on the clipboard.
-    mutating func noteAwaitingBytes(_ contentHash: String) {
-        awaitingBytes = contentHash
+    /// - Parameters:
+    ///   - contentHash: The pushed content hash.
+    ///   - arrivedAt: When the push arrived, before fetching its bytes.
+    mutating func noteAwaitingBytes(_ contentHash: String, at arrivedAt: Date = Date()) {
+        awaitingBytes = (contentHash, arrivedAt)
         deferredCopy = nil
+    }
+
+    /// Returns when a push awaiting payloads first reached this device.
+    /// - Parameter contentHash: The pushed content hash.
+    /// - Returns: The arrival time, or nil if that push no longer waits.
+    func arrival(of contentHash: String) -> Date? {
+        awaitingBytes?.contentHash == contentHash ? awaitingBytes?.arrivedAt : nil
     }
 
     /// The bytes of a push that arrived without them have landed: whether they
@@ -74,8 +87,12 @@ struct LivePushGate: Sendable {
     /// or another push written. Minutes-late bytes replacing what the user
     /// just copied is the failure this exists to prevent; the item is in
     /// history either way.
+    /// - Parameters:
+    ///   - contentHash: The content whose fetched bytes are ready.
+    ///   - now: The write time for recent-copy suppression.
+    /// - Returns: Whether this push still owns the pending clipboard write.
     mutating func claimFetched(_ contentHash: String, at now: Date) -> Bool {
-        guard awaitingBytes == contentHash else { return false }
+        guard awaitingBytes?.contentHash == contentHash else { return false }
         awaitingBytes = nil
         noteReceived(contentHash, at: now)
         return true

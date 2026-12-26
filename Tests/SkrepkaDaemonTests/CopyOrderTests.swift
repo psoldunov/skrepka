@@ -12,6 +12,9 @@ import Testing
 
 @Suite("Which of two picks the clipboard ends up with", .temporaryFolders)
 struct CopyOrderTests {
+    enum CopyMoment: Sendable { case older, newer, future }
+    enum PushChange: Sendable { case beforeBytes, afterBytes, pick }
+
     @Test("a pick still being prepared steps aside for a newer one", .timeLimit(.minutes(1)))
     func newerPickWins() async throws {
         var options = DaemonOptions()
@@ -44,9 +47,11 @@ struct CopyOrderTests {
         #expect(await session.written == ["newer"])
     }
 
-    /// A GNOME submission invalidates a pick before its bytes can be stored.
-    @Test("a real copy outdates a pick still being prepared", .timeLimit(.minutes(1)))
-    func realCopyWins() async throws {
+    /// Dates a late GNOME submission at capture rather than delivery.
+    /// - Parameter older: Whether the submitted copy predates the pick.
+    @Test(
+        "a submitted copy is ordered by its capture time", .timeLimit(.minutes(1)), arguments: [false, true])
+    func realCopyWins(older: Bool) async throws {
         var options = DaemonOptions()
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("copy-order")
@@ -59,32 +64,39 @@ struct CopyOrderTests {
             await daemon.store.capture(ClipItem(kind: .text, text: text, payload: payload))
         }
 
+        let capturedBeforePick = Date()
         let release = DispatchSemaphore(value: 0)
         let (held, holding) = AsyncStream<Void>.makeStream()
         let hold = Task(executorPreference: OwnThread()) {
             await daemon.store.block(announcing: holding, until: release)
         }
         for await _ in held {}
-        let older = Task { await daemon.copy(.position(2)) }
+        let pick = Task { await daemon.copy(.position(2)) }
         while await daemon.latestPick < 1 { await Task.yield() }
-        _ = await daemon.submit(SubmitRequest(representations: [:]))
+        _ = await daemon.submit(
+            SubmitRequest(
+                representations: [:],
+                isConcealed: true,
+                capturedAt: (older ? capturedBeforePick : Date()).timeIntervalSince1970))
         release.signal()
         await hold.value
 
-        #expect(await !older.value.ok)
-        #expect(await session.written.isEmpty)
+        #expect(await pick.value.ok == older)
+        #expect(await session.written == (older ? ["older"] : []))
     }
 
     /// Orders an ownership event independently of the transfer's completion.
-    /// - Parameter beforePick: Whether the foreign transfer began before the pick.
-    @Test("ownership is ordered before its bytes arrive", .timeLimit(.minutes(1)), arguments: [false, true])
-    func ownershipBeforeRead(beforePick: Bool) async throws {
+    /// - Parameter moment: Whether the owner changed before the pick, after it, or before clock rollback.
+    @Test(
+        "ownership is ordered before its bytes arrive", .timeLimit(.minutes(1)),
+        arguments: [CopyMoment.older, .newer, .future])
+    func ownershipBeforeRead(moment: CopyMoment) async throws {
         let daemon = try SubmitLimitTests.daemon()
         let session = RecordingSession()
         await daemon.use(session)
         let payload = ClipPayload(representations: [PasteboardType.string: Data("picked".utf8)])
         await daemon.store.capture(ClipItem(kind: .text, text: "picked", payload: payload))
-        if beforePick { session.foreignOwnerChanged() }
+        if moment == .older { session.foreignOwnerChanged() }
         let release = DispatchSemaphore(value: 0)
         let (held, holding) = AsyncStream<Void>.makeStream()
         let hold = Task(executorPreference: OwnThread()) {
@@ -93,20 +105,23 @@ struct CopyOrderTests {
         for await _ in held {}
         let pick = Task { await daemon.copy(.position(1)) }
         while await daemon.latestPick < 1 { await Task.yield() }
-        if beforePick {
+        if moment == .older {
             _ = await daemon.noteCopy("older-transfer-finished")
         } else {
-            session.foreignOwnerChanged()
+            session.foreignOwnerChanged(at: moment == .future ? .distantFuture : Date())
         }
         release.signal()
         await hold.value
-        #expect(await pick.value.ok == beforePick)
-        #expect(await session.written == (beforePick ? ["picked"] : []))
+        #expect(await pick.value.ok == (moment != .newer))
+        #expect(await session.written == (moment != .newer ? ["picked"] : []))
     }
 
     /// A prepared peer push steps aside for ownership observed before delivery.
-    @Test("a foreign transfer outdates a prepared push")
-    func ownershipOutdatesPush() async throws {
+    /// - Parameter change: What supersedes the push before delivery.
+    @Test(
+        "a foreign transfer or pick outdates an arrived push",
+        arguments: [PushChange.beforeBytes, .afterBytes, .pick])
+    func ownershipOutdatesPush(change: PushChange) async throws {
         let daemon = try SubmitLimitTests.daemon()
         let session = RecordingSession()
         await daemon.use(session)
@@ -119,6 +134,13 @@ struct CopyOrderTests {
             isPinned: LWWRegister(value: false, timestamp: Date(), deviceID: device),
             originDeviceID: device,
             representations: [])
+        let payload = ClipPayload(representations: [PasteboardType.string: Data("picked".utf8)])
+        await daemon.store.capture(ClipItem(kind: .text, text: "picked", payload: payload))
+        let arrivedAt = Date().addingTimeInterval(-2)
+        if change == .beforeBytes {
+            session.foreignOwnerChanged(at: arrivedAt.addingTimeInterval(1))
+        }
+        if change == .pick { #expect(await daemon.copy(.position(1)).ok) }
         let deliver = try #require(
             await daemon.handoff(
                 meta,
@@ -126,10 +148,10 @@ struct CopyOrderTests {
                     RepresentationKey(
                         canonical: "text/plain;charset=utf-8", origin: "public.utf8-plain-text"): Data(
                             "push".utf8)
-                ]))
-        session.foreignOwnerChanged()
+                ], arrivedAt: arrivedAt))
+        if change == .afterBytes { session.foreignOwnerChanged() }
         await deliver()
-        #expect(await session.written.isEmpty)
+        #expect(await session.written == (change == .pick ? ["picked"] : []))
     }
 
     @Test("an own write does not outdate a pick still being prepared", .timeLimit(.minutes(1)))
@@ -241,11 +263,14 @@ private final class OwnThread: TaskExecutor {
 /// A clipboard that only remembers the texts written to it.
 private actor RecordingSession: ClipboardSession {
     private(set) var written: [String] = []
-    private nonisolated let ownership = Mutex(0)
-    nonisolated var foreignChangeCount: Int { ownership.withLock { $0 } }
+    private nonisolated let observedAt = Mutex<Date?>(nil)
+    nonisolated var lastForeignCopyAt: Date? { observedAt.withLock { $0 } }
 
     /// Reports ownership without completing a read.
-    nonisolated func foreignOwnerChanged() { ownership.withLock { $0 += 1 } }
+    /// - Parameter date: When the foreign owner was observed.
+    nonisolated func foreignOwnerChanged(at date: Date = Date()) {
+        observedAt.withLock { $0 = date }
+    }
 
     func start() {}
     func stop() {}

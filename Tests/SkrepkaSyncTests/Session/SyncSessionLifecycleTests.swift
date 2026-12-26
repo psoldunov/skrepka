@@ -239,7 +239,7 @@ extension SessionDevice {
             fileSync: FileSyncPolicy(),
             transfers: TransferMonitor(),
             discovery: { discovery },
-            clipboard: { _, _ in nil },
+            clipboard: { _, _, _ in nil },
             log: { _ in }
         )
         TemporaryFolders.atEnd { try await session.setEnabled(false) }

@@ -24,7 +24,6 @@ struct HandoffWriteTests {
     private static let x11Text = "UTF8_STRING"
 
     // MARK: - Echo
-
     @Test(
         "a handoff on Wayland leaves the counter to the next real copy",
         .enabled(if: HeadlessSession.isAvailable(.sway))
@@ -68,16 +67,17 @@ struct HandoffWriteTests {
         target: String
     ) async throws {
         let before = await reader.changeCount()
-        let foreignBefore = reader.foreignChangeCount
+        let foreignBefore = reader.lastForeignCopyAt
+        #expect(foreignBefore == nil)
         await reader.setSelection([target: Data("handed over".utf8)], as: .handoff)
         #expect(await BackendHarness.pasteUntil("handed over", from: session) == "handed over")
         #expect(await reader.changeCount() == before)
-        #expect(reader.foreignChangeCount == foreignBefore)
+        #expect(reader.lastForeignCopyAt == foreignBefore)
 
         #expect(session.copy("copied after"))
         let after = await BackendHarness.waitForChange(past: before, on: reader)
         #expect(after == before + 1)
-        #expect(reader.foreignChangeCount == foreignBefore + 1)
+        #expect(reader.lastForeignCopyAt != nil)
         try await Task.sleep(for: .milliseconds(300))
         #expect(await reader.changeCount() == before + 1)
 
@@ -87,6 +87,7 @@ struct HandoffWriteTests {
             return
         }
         #expect(CaptureRules().decide(snapshot).item?.text == "copied after")
+        #expect(reader.lastForeignCopyAt == snapshot.capturedAt)
     }
 
     /// Replacing a source Skrepka is serving makes a Wayland compositor clear
@@ -132,7 +133,8 @@ struct HandoffWriteTests {
         target: String
     ) async throws {
         let before = await reader.changeCount()
-        let foreignBefore = reader.foreignChangeCount
+        let foreignBefore = reader.lastForeignCopyAt
+        #expect(foreignBefore == nil)
         await reader.setSelection([target: Data("copied here".utf8)], as: .copy)
         #expect(await BackendHarness.waitForChange(past: before, on: reader) == before + 1)
 
@@ -140,7 +142,7 @@ struct HandoffWriteTests {
         #expect(await BackendHarness.pasteUntil("handed over", from: session) == "handed over")
         try await Task.sleep(for: .milliseconds(300))
         #expect(await reader.changeCount() == before + 1)
-        #expect(reader.foreignChangeCount == foreignBefore)
+        #expect(reader.lastForeignCopyAt == foreignBefore)
     }
 
     /// Verifies that a Wayland owner quitting publishes a clear without invalidating a pick.
@@ -169,15 +171,15 @@ struct HandoffWriteTests {
         }
     }
 
-    /// Stops a separate clipboard owner and checks the observer's published clear and copy count.
+    /// Stops a separate clipboard owner and checks the observer's published clear and foreign-copy timestamp.
     ///
-    /// Waiting for the clear's published change orders the counter check after the owner-loss
-    /// notification, without relying on a delay. The preceding copy proves the observer counts
+    /// Waiting for the clear's published change orders the timestamp check after the owner-loss
+    /// notification, without relying on a delay. The preceding copy proves the observer dates
     /// nonempty foreign selections and establishes a live owner before it exits.
     ///
     /// - Parameters:
     ///   - session: The compositor or server hosting both clients.
-    ///   - reader: The observer whose counter guards pending history picks.
+    ///   - reader: The observer whose timestamp guards pending history picks.
     ///   - owner: A separate client that will own the clipboard and then disconnect.
     ///   - target: The representation name served by the owner.
     private func assertOwnerExitIsNotACopy(
@@ -188,16 +190,17 @@ struct HandoffWriteTests {
     ) async throws {
         try await owner.start()
         let before = await reader.changeCount()
-        let foreignBefore = reader.foreignChangeCount
+        let foreignBefore = reader.lastForeignCopyAt
+        #expect(foreignBefore == nil)
         await owner.setSelection([target: Data("owner will quit".utf8)], as: .handoff)
         #expect(await BackendHarness.pasteUntil("owner will quit", from: session) == "owner will quit")
         let copied = await BackendHarness.waitForChange(past: before, on: reader)
         #expect(copied == before + 1)
-        #expect(reader.foreignChangeCount == foreignBefore + 1)
+        let foreignCopyAt = try #require(reader.lastForeignCopyAt)
 
         await owner.stop()
         #expect(await BackendHarness.waitForChange(past: before + 1, on: reader) == before + 2)
-        #expect(reader.foreignChangeCount == foreignBefore + 1)
+        #expect(reader.lastForeignCopyAt == foreignCopyAt)
         guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
             Issue.record("expected a published clipboard clear")
             return

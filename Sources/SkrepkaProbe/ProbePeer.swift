@@ -27,6 +27,9 @@ public actor ProbePeer {
     /// The store, for the command loop that shares it.
     public nonisolated var historyStore: ProbeStore { store }
 
+    /// Builds a headless peer without opening a network listener.
+    /// - Parameter options: The identity, history, network and pairing choices.
+    /// - Throws: The history store's initialization error.
     public init(options: ProbeOptions) throws {
         self.options = options
         store = try ProbeStore(url: options.storeURL)
@@ -42,7 +45,7 @@ public actor ProbePeer {
             fileSync: FileSyncPolicy(),
             transfers: TransferMonitor(),
             discovery: { [addresses] in addresses },
-            clipboard: { meta, payloads in
+            clipboard: { meta, payloads, _ in
                 ProbeOutput.say(
                     """
                     live push  \(meta.contentHash.prefix(12))  \

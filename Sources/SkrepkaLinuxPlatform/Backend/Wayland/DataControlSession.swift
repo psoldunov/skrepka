@@ -148,9 +148,9 @@ final class DataControlSession: DataControlSessionEvents {
     /// finished. Finishing it would publish bytes the clipboard no longer
     /// holds, under a change count that says they are current.
     ///
-    /// A foreign nonempty selection advances the synchronous counter before capture starts,
+    /// A foreign nonempty selection records its detection date before capture starts,
     /// so a blocked read cannot hide a new copy from a pending history pick.
-    /// Completing the read, own reports and clears leave that counter alone.
+    /// Completing the read, own reports and clears leave that date alone.
     ///
     /// The change is dated on entry. A cleared clipboard is published but does not
     /// invalidate a pending history pick: an owner quitting is not a copy. The
@@ -189,7 +189,7 @@ final class DataControlSession: DataControlSessionEvents {
             return
         }
 
-        state.update { $0.foreignChangeCount &+= 1 }
+        state.update { $0.lastForeignCopyAt = detectedAt }
         beginCapture(from: offer, targets: targets, detectedAt: detectedAt)
     }
 

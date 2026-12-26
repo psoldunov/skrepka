@@ -52,7 +52,9 @@ struct SessionDevice {
             fileSync: FileSyncPolicy(),
             transfers: TransferMonitor(),
             discovery: { [discovery] in discovery },
-            clipboard: { [clipboard] meta, _ in await clipboard.prepare(meta) },
+            clipboard: { [clipboard] meta, _, arrivedAt in
+                await clipboard.prepare(meta, arrivedAt: arrivedAt)
+            },
             log: { _ in }
         )
         TemporaryFolders.atEnd { [session, store] in
@@ -204,13 +206,20 @@ actor FaultyTrustStore: TrustStore {
 /// What a device's clipboard was handed, in order.
 actor FakeClipboard {
     private(set) var written: [String] = []
+    private(set) var arrivals: [String: Date] = [:]
     private let (writes, sink) = AsyncStream<String>.makeStream()
     private var whilePreparing: (@Sendable (SyncClipMeta) async -> Void)?
 
     /// Runs `act` between a push arriving and being ready to write.
     func whilePreparing(_ act: @escaping @Sendable (SyncClipMeta) async -> Void) { whilePreparing = act }
 
-    func prepare(_ meta: SyncClipMeta) async -> (@Sendable () async -> Void)? {
+    /// Records a push's original arrival before preparing its clipboard write.
+    /// - Parameters:
+    ///   - meta: The pushed row.
+    ///   - arrivedAt: When the push arrived, before fetching its bytes.
+    /// - Returns: The deferred clipboard write.
+    func prepare(_ meta: SyncClipMeta, arrivedAt: Date) async -> (@Sendable () async -> Void)? {
+        arrivals[meta.contentHash] = arrivedAt
         await whilePreparing?(meta)
         return { await self.write(meta.contentHash) }
     }
