@@ -104,7 +104,8 @@ static inline GVariant *skrepka_variant_new_double(gdouble value) {
 	return g_variant_new_double(value);
 }
 
-/// GTK fallback used only when the Settings portal is absent.
+/// GTK's own answer, for when the Settings portal is absent or states no
+/// preference. A theme named dark counts, whatever the case of its name.
 static inline gboolean skrepka_gtk_prefers_dark(void) {
 	GtkSettings *settings = gtk_settings_get_default();
 	if (settings == NULL) { return FALSE; }
