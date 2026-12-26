@@ -156,14 +156,7 @@ struct DaemonLinkTests {
         let link = await Self.link(daemon, log)
 
         let proposal = Fixture.proposal()
-        // The watch subscribes asynchronously; keep offering until it is heard.
-        var heard = false
-        for _ in 0..<100 where !heard {
-            await daemon.emit(proposal)
-            try? await Task.sleep(for: .milliseconds(20))
-            heard = log.all.contains(.pairingRequested(proposal))
-        }
-        #expect(heard)
+        #expect(await Self.dialIn(proposal, on: daemon, log: log))
         await link.shutdown()
     }
 }

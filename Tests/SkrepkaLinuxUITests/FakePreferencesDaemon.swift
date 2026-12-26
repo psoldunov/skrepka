@@ -10,16 +10,18 @@ actor FakePreferencesDaemon: SettingsDaemon {
     private(set) var calls: [String] = []
     private let version: UInt32
     private var document: SettingsDocument
-    private let answer: ActionDocument
 
+    /// Makes a daemon holding the given settings.
+    ///
+    /// - Parameters:
+    ///   - version: The interface version it claims.
+    ///   - document: The settings it starts with.
     init(
         version: UInt32 = 4,
-        document: SettingsDocument = PreferencesFixtures.settings(),
-        answer: ActionDocument = .succeeded()
+        document: SettingsDocument = PreferencesFixtures.settings()
     ) {
         self.version = version
         self.document = document
-        self.answer = answer
     }
 
     func interfaceVersion() async throws -> UInt32 {
@@ -32,15 +34,18 @@ actor FakePreferencesDaemon: SettingsDaemon {
         return document
     }
 
+    /// Records the call and applies the patch.
+    ///
+    /// - Parameter patch: the change.
+    /// - Returns: Success.
     func setSettings(_ patch: SettingsPatch) async throws -> ActionDocument {
         calls.append("setSettings")
-        guard answer.ok else { return answer }
         document = PreferencesFixtures.settings(
             maximumItems: patch.maximumItems ?? document.retention.maximumItems,
             maximumAgeDays: patch.maximumAgeDays ?? document.retention.maximumAgeDays,
             syncEnabled: patch.syncEnabled ?? document.sync.isEnabled,
             pasteAutomatically: patch.pasteAutomatically ?? document.paste.isAutomatic)
-        return answer
+        return .succeeded()
     }
 
     func clear(keepingPinned: Bool) async throws -> ActionDocument {
@@ -80,25 +85,42 @@ actor FakePreferencesDaemon: SettingsDaemon {
 
 /// Documents the daemon could have sent, for the non-Sync panes' tests.
 enum PreferencesFixtures {
+    /// A settings answer.
+    ///
+    /// - Parameters:
+    ///   - maximumItems: The history length limit.
+    ///   - maximumAgeDays: The history age limit.
+    ///   - syncEnabled: Whether sync is on.
+    ///   - isLockedOff: Whether sync is locked off.
+    ///   - pasteAutomatically: Whether a chosen entry is pasted.
+    ///   - version: The interface version.
+    /// - Returns: The document.
     static func settings(
         maximumItems: Int = 500,
         maximumAgeDays: Int = 30,
         syncEnabled: Bool = true,
         isLockedOff: Bool = false,
         pasteAutomatically: Bool = true,
-        markers: [String] = ["x-kde-passwordManagerHint = secret"],
         version: UInt32 = SkrepkaInterface.version
     ) -> SettingsDocument {
         SettingsDocument(
             retention: SettingsDocument.Retention(maximumItems: maximumItems, maximumAgeDays: maximumAgeDays),
             sync: SettingsDocument.Sync(isEnabled: syncEnabled, isLockedOff: isLockedOff),
             history: SettingsDocument.HistoryCounts(entries: 42, pinned: 3, images: 5),
-            protectedMarkers: markers,
+            protectedMarkers: ["x-kde-passwordManagerHint = secret"],
             paste: SettingsDocument.Paste(isAutomatic: pasteAutomatically),
             version: version
         )
     }
 
+    /// A diagnostics answer.
+    ///
+    /// - Parameters:
+    ///   - findings: The findings listed.
+    ///   - isBlocking: Whether capture is blocked.
+    ///   - isXWaylandFallback: Whether capture runs through XWayland.
+    ///   - nativeWaylandCapture: The native Wayland capture state.
+    /// - Returns: The document.
     static func diagnostics(
         findings: [DiagnosticsDocument.Finding] = [],
         isBlocking: Bool = false,

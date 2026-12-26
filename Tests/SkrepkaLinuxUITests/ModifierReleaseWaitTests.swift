@@ -103,8 +103,22 @@ struct ModifierReleaseWaitTests {
     }
 }
 
-private final class FakeModifierPaster: PasteHandling {
+final class FakeModifierPaster: PasteHandling {
     private let action: () -> Void
+
+    /// Records each paste through a closure.
+    ///
+    /// - Parameter action: run on every paste.
     init(_ action: @escaping () -> Void) { self.action = action }
+
+    /// Runs the recording closure.
     func paste() { action() }
+
+    /// Does nothing: the fake has no automatic-paste setting.
+    ///
+    /// - Parameter enabled: ignored.
+    func setAutomaticPasteEnabled(_: Bool) {}
+
+    /// Does nothing: the fake delays no paste.
+    func cancel() {}
 }

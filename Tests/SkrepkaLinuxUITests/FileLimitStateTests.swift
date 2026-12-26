@@ -46,14 +46,7 @@ struct FileLimitStateTests {
 
     @Test("a daemon older than version 5 shows the default but cannot be changed from here")
     func olderDaemon() {
-        let base = Self.settings(fileLimit: FileSyncLimit.ceiling)
-        let older = SettingsDocument(
-            retention: base.retention,
-            sync: base.sync,
-            history: base.history,
-            protectedMarkers: base.protectedMarkers,
-            version: 4
-        )
+        let older = Fixture.settings(version: 4)
         let state = FileLimitState(Fixture.ready(older))
         #expect(state.choice.labels[state.choice.selected] == "32 MB")
         #expect(!state.isEnabled)
