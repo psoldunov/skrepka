@@ -90,7 +90,7 @@ extension AvahiDiscovery {
         at path: String
     ) {
         published = descriptor
-        recordAdvertisementWorking()
+        publishRecovery.recordWorking()
         registrationValue = ServiceRegistration(name: name)
         watchForLoss(losses, at: path)
     }
