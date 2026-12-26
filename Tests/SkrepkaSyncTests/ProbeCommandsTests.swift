@@ -18,7 +18,7 @@ struct ProbeCommandsTests {
         options.directory = TemporaryFolders.path("probe")
         let peer = try ProbePeer(options: options)
         let store = await peer.store
-        return (ProbeCommands(peer: peer, store: store), store)
+        return (ProbeCommands(peer: peer), store)
     }
 
     @Test("Text to add starts after the verb, wherever the verb starts")

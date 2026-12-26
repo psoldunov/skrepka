@@ -19,11 +19,10 @@ import SkrepkaSync
 /// thing that *can* push, since a push needs the connection it dialled.
 public struct ProbeCommands: Sendable {
     let peer: ProbePeer
-    let store: ProbeStore
 
-    public init(peer: ProbePeer, store: ProbeStore) {
+    /// - Parameter peer: The running peer the commands act on.
+    public init(peer: ProbePeer) {
         self.peer = peer
-        self.store = store
     }
 
     /// Reads until end of input or `quit`.
@@ -56,11 +55,19 @@ public struct ProbeCommands: Sendable {
     /// history does, and what the peers do. One switch over fourteen verbs is
     /// past the complexity this repo allows, and the split is where a reader
     /// would draw it anyway.
+    ///
+    /// - Parameters:
+    ///   - verb: The command.
+    ///   - arguments: What followed it, split at spaces.
+    ///   - rest: The whole line, for a command that takes text.
+    /// - Returns: What to print.
+    /// - Throws: ``ProbeError`` for a command that cannot run as typed, or what
+    ///   the peer or its store threw.
     func handle(_ verb: String, arguments: [String], rest: String) async throws -> String {
         switch verb {
         case "add": try await add(text(after: "add", in: rest))
-        case "list": render(await store.syncIndex(since: nil), title: "syncable")
-        case "dump": render(await store.everything(), title: "everything")
+        case "list": render(await peer.store.syncIndex(since: nil), title: "syncable")
+        case "dump": render(await peer.store.everything(), title: "everything")
         case "pin": try await setPin(true, arguments)
         case "unpin": try await setPin(false, arguments)
         case "delete": try await delete(arguments)
@@ -157,7 +164,7 @@ public struct ProbeCommands: Sendable {
         let hash = try await resolveHash(
             try first(of: arguments, for: verb, expected: "a content hash"))
         let deviceID = try await peer.localDeviceID()
-        let changed = try await store.setPin(
+        let changed = try await peer.store.setPin(
             isPinned, contentHash: hash, deviceID: deviceID, at: Date())
         return changed ? "\(verb)ned \(hash.prefix(12))" : "no such item"
     }
@@ -171,7 +178,7 @@ public struct ProbeCommands: Sendable {
         let hash = try await resolveHash(
             try first(of: arguments, for: "delete", expected: "a content hash"))
         let deviceID = try await peer.localDeviceID()
-        let deleted = try await store.delete(contentHash: hash, deviceID: deviceID, at: Date())
+        let deleted = try await peer.store.delete(contentHash: hash, deviceID: deviceID, at: Date())
         return deleted ? "deleted \(hash.prefix(12)), tombstone written" : "no such item"
     }
 
@@ -182,7 +189,7 @@ public struct ProbeCommands: Sendable {
     /// is exactly the sort of thing that would make a runbook step read as a
     /// protocol bug.
     private func resolveHash(_ prefix: String) async throws -> String {
-        let matches = await store.everything().map(\.contentHash).filter { $0.hasPrefix(prefix) }
+        let matches = await peer.store.everything().map(\.contentHash).filter { $0.hasPrefix(prefix) }
         switch matches.count {
         case 1: return matches[0]
         case 0:

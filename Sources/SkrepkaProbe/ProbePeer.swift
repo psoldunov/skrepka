@@ -24,9 +24,6 @@ public actor ProbePeer {
     /// The incoming pairing printed last, which is the one the operator means.
     var printed: SyncProposal.ID?
 
-    /// The store, for the command loop that shares it.
-    public nonisolated var historyStore: ProbeStore { store }
-
     /// Builds a headless peer without opening a network listener.
     /// - Parameter options: The identity, history, network and pairing choices.
     /// - Throws: The history store's initialization error.

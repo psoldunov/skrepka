@@ -48,7 +48,7 @@ case .run:
     do {
         let peer = try ProbePeer(options: options)
         try await peer.start()
-        await ProbeCommands(peer: peer, store: peer.historyStore).run()
+        await ProbeCommands(peer: peer).run()
         await peer.stop()
     } catch {
         ProbeOutput.fail(String(describing: error))
