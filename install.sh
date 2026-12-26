@@ -197,6 +197,11 @@ USAGE
 # Arguments and paths
 # ---------------------------------------------------------------------------
 
+# parse_arguments [ARGUMENT...]
+#
+# Reads the installer's own arguments into MODE, VERSION, TARBALL and FROM_DIR.
+# --help prints the usage and exits 0. An unknown argument, an option without a
+# value, two sources at once, or --uninstall with a source exits 1 with an error.
 parse_arguments() {
 	while (($#)); do
 		case "$1" in

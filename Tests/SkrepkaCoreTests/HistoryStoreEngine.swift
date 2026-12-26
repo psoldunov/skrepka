@@ -33,6 +33,8 @@ protocol HistoryStoreConforming: HistoryStoring {
     func delete(_ id: UUID) async
     func clear(keepingPinned: Bool) async
 
+    /// The held row for `item`'s content, as a live push would send it. Nil when
+    /// the store holds none, and for one that must not be pushed.
     func livePushSummary(for item: ClipItem) async -> ClipSummary?
     /// `now` is explicit for the reason `asOf` is below.
     @discardableResult func sweepRetention(now: Date) async throws -> Int

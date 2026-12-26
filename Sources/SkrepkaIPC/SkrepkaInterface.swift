@@ -83,7 +83,7 @@ public enum SkrepkaInterface {
     ///   selection, for the stack a multi-file row draws.
     /// - 8: the typed ``PeerDocument/link`` beside its `linkState`,
     ///   ``DiagnosticsDocument/findings`` beside its `problems`,
-    ///   ``PeersDocument/pairingRequests``, and
+    ///   ``PeersDocument/pairingRequests``, ``ClipDocument/firstFileName``, and
     ///   ``SettingsDocument/HistoryCounts/problem``.
     public static let version: UInt32 = 8
 

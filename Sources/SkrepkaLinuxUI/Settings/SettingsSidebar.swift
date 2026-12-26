@@ -15,6 +15,10 @@ final class SettingsSidebar {
     private let mark: GtkWidgetPointer
     private var accent = RGBColor(red: 10 / 255, green: 122 / 255, blue: 1)
 
+    /// Builds the column with a row per section. The mark is inset an eighth of
+    /// its tile on each side: 5 pixels at the design's 40.
+    /// - Throws: ``SettingsError/widgetCreationFailed`` when GTK cannot create a
+    ///   widget.
     init() throws {
         guard let column = GtkBuild.box(vertical: true, spacing: 0, classes: [SettingsStyle.sidebar]),
             let listWidget = gtk_list_box_new(),
@@ -37,7 +41,6 @@ final class SettingsSidebar {
             self.onSelect?(SettingsSection.allCases[index])
         }
         PickerRowSignals.setDrawFunc(mark) { [weak self] cairo, width, height in
-            // An eighth of the tile on each side: 5 pixels at the design's 40.
             let inset = Double(min(width, height)) / 8
             let frame = MarkRenderer.Frame(
                 x: inset, y: inset, width: Double(width) - inset * 2, height: Double(height) - inset * 2)
@@ -77,6 +80,9 @@ final class SettingsSidebar {
         return line
     }
 
+    /// Builds one section's row: its icon and its title.
+    /// - Parameter section: The section the row opens.
+    /// - Returns: The row, or nil when GTK cannot create a widget.
     private static func row(_ section: SettingsSection) -> GtkWidgetPointer? {
         guard let line = GtkBuild.box(vertical: false, spacing: 12),
             let icon = Build.icon(section.iconNames),

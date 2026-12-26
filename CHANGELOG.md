@@ -145,9 +145,15 @@ words.
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
 - **`install.sh` refuses an empty `--tarball=`, `--from-dir=` or `--version=`.**
-  It used to download and install the latest release instead of what you named.
+  An empty file or folder used to install the latest release instead.
 - **A copy or a pin the Mac could not save no longer stays in the list.** It used
   to show up although storing it had failed, on a full disk for example.
+- **A pairing or an unpairing the Mac could not save no longer takes effect
+  later.** Skrepka reported the failure, but the next thing it saved could carry
+  the change along with it.
+- **The Mac history no longer looks empty when it cannot be read again after a
+  failed change.** The entries were still stored, but the list hid them until
+  Skrepka was restarted.
 - **The Mac diagnostics report says capture is blocked when clipboard access is
   denied.** It said "Capturing: yes" until several reads had failed.
 - **Synced files arrive even when one has an unusable name.** A name whose first

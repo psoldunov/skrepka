@@ -71,7 +71,7 @@ public struct ClipDocument: Codable, Sendable, Hashable {
 
     /// The first file's name, for a copy of several: ``preview`` joins the names
     /// with commas, which a name may hold as well. Nil for every other entry,
-    /// for a concealed one, and from a daemon that does not send it.
+    /// for a concealed one, and from a daemon before interface version 8.
     public let firstFileName: String?
 
     /// The values ``filesStatus`` carries.
