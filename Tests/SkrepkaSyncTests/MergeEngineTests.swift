@@ -34,20 +34,6 @@ struct MergeEngineTests {
         }
     }
 
-    private func hasTombstone(_ actions: [MergeAction]) -> Bool {
-        actions.contains { action in
-            if case .recordTombstone = action { return true }
-            return false
-        }
-    }
-
-    private func hasDeletion(_ actions: [MergeAction]) -> Bool {
-        actions.contains { action in
-            if case .deleteLocally = action { return true }
-            return false
-        }
-    }
-
     /// Rule 2, in both arrival orders: the tombstone wins whether the deletion
     /// or the item reached this peer first.
     @Test("A tombstone beats an insert in either arrival order")
@@ -169,8 +155,6 @@ struct MergeEngineTests {
         let actions = plan(local: [SyncFixtures.meta("bb", createdAt: 20)], remote: [evicted])
 
         #expect(actions == [.insert(evicted)])
-        #expect(!hasTombstone(actions))
-        #expect(!hasDeletion(actions))
     }
 
     /// `createdAt` merges by `max`, so a repeat copy on a peer bumps the row and

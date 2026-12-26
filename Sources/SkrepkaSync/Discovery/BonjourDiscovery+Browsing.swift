@@ -72,17 +72,16 @@
         ///   - currentPeers: Current results, read only on readiness to restore sightings after a stall.
         ///   - continuation: The ordered browse event sink.
         ///
-        /// `.failed` and `.waiting` used to share a `case`, and the SDK defines
-        /// them as opposites. browser.h:68-72 — `.failed` "has irrecoverably
+        /// The SDK defines `.failed` and `.waiting` as opposites.
+        /// browser.h:68-72 — `.failed` "has irrecoverably
         /// failed. You should not try to call nw_browser_start() on the browser
         /// to restart it. Instead, cancel the browser and create a new browser
         /// object" — so it ends the stream. browser.h:80-85 — `.waiting` "is
         /// waiting for connectivity", and a browser "can move from the ready
         /// state into the waiting state" and back — so it does not, and it is
-        /// not reported as a failure. Where Local Network access has not been
-        /// granted the browser sits in `.waiting`, which under the old shape
-        /// showed the user an error for a permission prompt they had not
-        /// answered yet.
+        /// not reported as a failure: where Local Network access has not been
+        /// granted the browser sits in `.waiting`, and reporting it would show an
+        /// error for a permission prompt the user has not answered yet.
         static func report(
             _ state: NWBrowser.State,
             currentPeers: @autoclosure () -> [DiscoveredPeer],

@@ -6,32 +6,11 @@
 # workspace buttons appear on a Mac and on a Linux box:
 #
 #   macOS  the same `swift` toolchain and .build directory scripts/doctor.sh
-#          uses, with DEVELOPER_DIR pinned.
+#          uses, with DEVELOPER_DIR pinned by each script. It is not set in this
+#          file, which would hand a Linux build a macOS toolchain path.
 #   Linux  the Linux targets, through scripts/linux-env.sh — a native Swift 6.3,
 #          the nix sandbox nix/dev-env.nix builds, or the build image — into
 #          .build-linux. bundle and notarize refuse to run there.
-
-[environment_variables]
-# scripts/doctor.sh, scripts/bundle.sh and scripts/setup.sh already default to
-# this path; stating it here is meant to make the raw `swift`/`xcrun` buttons
-# agree with them. `xcode-select -p` points at CommandLineTools, whose toolchain
-# ships no libSwiftDataMacros.dylib (it lives only under Xcode's
-# MacOSX.platform), so an unpinned `swift build` fails on every @Model in
-# Sources/SkrepkaCore/Store/ — and a SwiftPM scratch directory keyed to a
-# different toolchain forces a full rebuild on every switch, which is what makes
-# mixed buttons feel so slow. README.md already states Xcode 26 is required.
-#
-# WHY EVERY COMMAND STILL PINS IT: as of Ensemblr's current build this table
-# does not reach terminals. Reproduced in a workspace terminal —
-#
-#   echo "DD=[$DEVELOPER_DIR] WS=[$ENSEMBLR_WORKSPACE_NAME] PORT=[$ENSEMBLR_PORT]"
-#   DD=[] WS=[fix-setup-build-errors] PORT=[41686]
-#
-# — so the file is parsed (the run scripts below all appear, and the reserved
-# ENSEMBLR_* variables are injected) but this table is not applied. Do not
-# delete the row: it is correct, and it starts working the day that is fixed.
-# Until then every command below pins the toolchain itself.
-DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer"
 
 [scripts]
 # A fresh worktree starts with no .build/ (it is gitignored, so nothing is
@@ -108,8 +87,7 @@ icon = "package"
 # stays fast and unnotarized for local runs; this is the button for a build that
 # leaves the machine.
 #
-# Needs a one-time notarytool keychain profile named `skrepka` — the script
-# prints the exact `store-credentials` command when it cannot find one. macOS
-# only.
+# macOS only. Takes an App Store Connect API key (APPLE_API_* or .env), and
+# otherwise falls back to the `skrepka` notarytool keychain profile.
 command = "scripts/notarize.sh"
 icon = "shield-check"

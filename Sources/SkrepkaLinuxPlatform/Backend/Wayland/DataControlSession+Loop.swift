@@ -13,7 +13,7 @@ extension DataControlSession {
     /// returns only after every proxy is destroyed and the display is
     /// disconnected, so a caller that joins the thread knows the session is
     /// gone rather than merely asked to go.
-    func run(commands: CommandQueue<Command>, wakeup: WakePipe) {
+    func run(commands: CommandQueue<LinuxSessionCommand>, wakeup: WakePipe) {
         // Writing into a pipe whose reader has gone raises SIGPIPE, whose
         // default disposition kills the process — and a clipboard requestor
         // closing early is ordinary, not exceptional. Ignoring it turns that
@@ -137,7 +137,7 @@ extension DataControlSession {
     /// display's own `revents` is clear. Calling `wl_display_read_events` there
     /// would block on a socket with nothing in it and stall every pipe
     /// transfer beside it.
-    private func loop(commands: CommandQueue<Command>, wakeup: WakePipe) {
+    private func loop(commands: CommandQueue<LinuxSessionCommand>, wakeup: WakePipe) {
         while !shouldStop {
             process(commands: commands.drain())
             guard !shouldStop, let display else { break }

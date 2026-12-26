@@ -21,15 +21,12 @@ enum AccessibilityPermission {
     private static let promptOptionKey = "AXTrustedCheckOptionPrompt" as CFString
 
     /// Checks and shows the system prompt if not yet granted.
-    @discardableResult
-    static func requestIfNeeded() -> Bool {
-        guard !isTrusted else { return true }
+    static func requestIfNeeded() {
+        guard !isTrusted else { return }
         let options = [promptOptionKey: true]
-        let granted = AXIsProcessTrustedWithOptions(options as CFDictionary)
-        if !granted {
+        if !AXIsProcessTrustedWithOptions(options as CFDictionary) {
             SkrepkaLog.permissions.notice("Accessibility not granted; paste-back is unavailable.")
         }
-        return granted
     }
 
     static func openSettings() {

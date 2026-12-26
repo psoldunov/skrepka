@@ -49,23 +49,6 @@ extension AvahiDiscovery {
         serverWatchTask = nil
     }
 
-    /// Notes that avahi handed out a working browser.
-    ///
-    /// Refills the browse budget and **only** the browse budget: an advertisement
-    /// is rebuilt after the browse and has not been attempted yet at this point,
-    /// so letting this refill both is what stopped ``RecoveryBudget/limit`` ever
-    /// engaging.
-    func recordBrowseWorking() {
-        browseRecovery.recordWorking()
-    }
-
-    /// Notes that avahi established the advertisement, which is the last thing
-    /// that happens in a publish and so the one place it has genuinely worked
-    /// end to end.
-    func recordAdvertisementWorking() {
-        publishRecovery.recordWorking()
-    }
-
     /// Whether a `Server.StateChanged` really came from `avahi-daemon`.
     ///
     /// The `AddMatch` rule above filters **broadcasts**, and the D-Bus
@@ -130,13 +113,12 @@ extension AvahiDiscovery {
 
     /// Subscribes this connection to avahi's broadcast server signals.
     ///
-    /// One of the two calls in this backend that go to the bus daemon rather
-    /// than to avahi; ``avahiNameOwner()`` is the other.
+    /// A call to the bus daemon rather than to avahi.
     ///
     /// The reply is checked, because `AddMatch` reports a malformed or
     /// over-quota rule as an error *reply* rather than by failing to send — and
     /// a discarded reply here would leave the watch below running and deaf.
-    /// ``call(destination:path:interface:method:timeout:_:)`` throws on an error
+    /// ``call(destination:path:interface:method:_:)`` throws on an error
     /// reply, which is what makes checking it one line rather than five.
     func addServerMatch() async throws {
         _ = try await call(
@@ -154,13 +136,9 @@ extension AvahiDiscovery {
     /// first and reports success first — cannot hand the advertisement a fresh
     /// budget it did nothing to earn.
     ///
-    /// **The single rebuild path, and deliberately the only one.** Both things
-    /// that destroy avahi's objects are routed here: the daemon restarting,
-    /// which arrives as `Server.StateChanged` and is the case that works today,
-    /// and the *bus* restarting, which has nothing that notices it yet.
-    /// `AvahiDiscovery+Reconnect.swift` holds the second route — why it is
-    /// dormant, what would make it fire, and how the two are kept from each
-    /// spending a rebuild for one event once it does.
+    /// **The single rebuild path, for both restarts:** avahi's, which arrives
+    /// as `Server.StateChanged`, and the bus's, which
+    /// `AvahiDiscovery+Reconnect.swift` describes.
     ///
     /// A spent budget with no live browser ends the browse as failed: the owner
     /// loss only stalled it, and a caller retries a failed browse, not a stalled one.

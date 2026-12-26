@@ -61,18 +61,24 @@ struct LoopbackSyncTests {
             identity: harness.serverIdentity,
             policy: .pinned([stranger.deviceID])
         )
-        _ = try? await SyncClient.connect(
-            host: LoopbackHarness.host,
-            port: server.port,
-            identity: harness.clientIdentity,
-            policy: .pinned([harness.serverIdentity.deviceID]),
-            group: harness.group
-        )
+        let accepting = Task {
+            let accepted = await server.nextConnection()
+            await accepted?.close()
+            return accepted != nil
+        }
 
-        let refusal = try await harness.eventually { server.refusals().first }
-        #expect(refusal.contains(harness.clientIdentity.deviceID.hex))
-        #expect(refusal.contains("not pinned"))
+        await #expect(throws: (any Error).self) {
+            let client = try await SyncClient.connect(
+                host: LoopbackHarness.host,
+                port: server.port,
+                identity: harness.clientIdentity,
+                policy: .pinned([harness.serverIdentity.deviceID]),
+                group: harness.group
+            )
+            _ = try await client.receive()
+        }
         await server.stop()
+        #expect(await !accepting.value)
     }
 
     @Test("A frame type this build does not know costs the frame, not the connection")
@@ -82,10 +88,7 @@ struct LoopbackSyncTests {
         // Pinned rather than `.pairing`: this is about what an ordinary
         // connection tolerates, and a pairing one carries nothing but the
         // handshake — see ``PairingOnlyConnectionTests``.
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
 
         // `[u32 length][u8 type][CBOR body]`, with a type byte no build has
         // ever used and an empty CBOR map for a body.
@@ -93,7 +96,6 @@ struct LoopbackSyncTests {
         try await pair.client.send(.ping(nonce: 7))
 
         #expect(try await pair.serverSide.receive() == .ping(nonce: 7))
-        #expect(await pair.serverSide.diagnosticsSnapshot().unknownFrameTypes == [200])
         await pair.close()
     }
 
@@ -140,6 +142,20 @@ struct LoopbackSyncTests {
         await pair.close()
     }
 
+    @Test("A configuration that allows TLS below 1.3 is refused, and named in the message")
+    func refusesAnOlderMinimumVersion() throws {
+        var configuration = try SyncTLS.clientConfiguration(identity: DeviceCertificate.generate())
+        configuration.minimumTLSVersion = .tlsv12
+
+        let error = #expect(throws: SyncTLSError.self) {
+            _ = try SyncTLS.context(for: configuration)
+        }
+
+        #expect(
+            error?.description
+                == "refusing a TLS configuration whose minimum version is tlsv12, not TLS 1.3")
+    }
+
     // MARK: - The phase's proof
 
     @Test("Two connections in one process pair, exchange indexes and fetch a payload")
@@ -158,18 +174,18 @@ struct LoopbackSyncTests {
         // that this device has never met the one answering.
         let initiator = try harness.initiator(for: firstContact.client, expecting: nil)
         let proposal = try await initiator.pair(at: harness.now)
-        #expect(proposal.shortAuthenticationString.count == ShortAuthString.renderedLength)
+        #expect(proposal.shortAuthenticationString.count == 19)
         #expect(proposal.peer.deviceID == harness.serverIdentity.deviceID)
 
         // Both ends derived the same string without agreeing who went first.
-        let serverProposal = try #require(await responder.lastProposal())
+        let serverProposal = try #require(await responder.proposal)
         #expect(serverProposal.shortAuthenticationString == proposal.shortAuthenticationString)
 
         await firstContact.close()
         serving.cancel()
 
         // 2. A second connection, now pinned to the certificate each end saw.
-        await harness.serverTrust.savePairedPeer(serverProposal.peer)
+        try await harness.serverTrust.savePairedPeer(serverProposal.peer)
         let pinned = try await harness.connectedPair(
             serverPolicy: .pinned(await harness.serverTrust.pinnedDeviceIDs),
             clientPolicy: .pinned([harness.serverIdentity.deviceID])

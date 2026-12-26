@@ -4,12 +4,9 @@ import SkrepkaSync
 
 /// Reading avahi's signal bodies, as pure functions.
 ///
-/// Separated from the actor that receives them for one reason: **this is the
-/// part that can be tested without a daemon.** The phase plan asks for
-/// `AvahiDiscoveryTests.parsesServiceRecords` "against captured D-Bus payloads,
-/// no live daemon", and a decoder folded into a `for await` over a live
-/// connection is one nothing can drive. Every function here takes a `[DBusValue]`
-/// body — exactly what a captured message carries — and returns a value or nil.
+/// Separated from the actor that receives them so that it can be tested without
+/// a daemon: every function here takes values from a message body, as a
+/// captured message carries them, and returns a value or nil.
 ///
 /// Nil rather than a throw throughout. A signal whose body does not match the
 /// documented signature is a daemon this build cannot talk to, and the only
@@ -133,29 +130,22 @@ enum AvahiSignals {
     /// The bytes are `key=value` with **no length prefix**, which is the whole
     /// difference from the DNS-SD wire form: RFC 6763 §6.1 length-prefixes each
     /// entry and avahi has already stripped that.
+    ///
+    /// - Parameter value: The `aay` from a message body.
+    /// - Returns: One byte array per entry, or nil when any entry is not an
+    ///   array of bytes.
     static func byteArrays(_ value: DBusValue) -> [[UInt8]]? {
         guard case .array(let entries) = value else { return nil }
-        var records: [[UInt8]] = []
-        records.reserveCapacity(entries.count)
-        for entry in entries {
-            guard case .array(let bytes) = entry else { return nil }
-            var raw: [UInt8] = []
-            raw.reserveCapacity(bytes.count)
-            for byte in bytes {
-                guard case .byte(let value) = byte else { return nil }
-                raw.append(value)
-            }
-            records.append(raw)
-        }
-        return records
+        let records = entries.compactMap(bytes)
+        return records.count == entries.count ? records : nil
     }
 
     /// A record to advertise, as the `aay` `AddService` and `UpdateServiceTxt`
     /// take.
     ///
-    /// `TXTRecord.avahiEntries` is the encoding — Phase 1 put it there for
-    /// exactly this caller, alongside `dnsSDWireFormat` for the Bonjour one, so
-    /// that neither backend hand-rolls the record's byte layout.
+    /// - Parameter record: The TXT record to advertise.
+    /// - Returns: One byte array per entry, as `TXTRecord.avahiEntries`
+    ///   encodes them.
     static func txtArgument(_ record: TXTRecord) -> DBusValue {
         .array(
             record.avahiEntries.map { entry in

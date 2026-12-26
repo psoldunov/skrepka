@@ -150,8 +150,7 @@ struct WelcomeView: View {
     /// orphan on the second line and pushed the buttons down for no gain.
     ///
     /// The "nothing else to set up" closer belongs to ``PasteBackCard``, the
-    /// last card in the window. Claiming it here was how the welcome window came
-    /// to contradict the menu bar warning sitting right above it.
+    /// last card in the window; here it could contradict the menu bar warning.
     private var permissionFooter: String {
         switch clipboardStatus {
         case .working: "This is all Skrepka needs to build your history."

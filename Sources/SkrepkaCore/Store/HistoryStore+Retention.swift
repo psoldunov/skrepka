@@ -23,6 +23,10 @@
         /// Anything that starts writing tombstones from this method is a bug, not
         /// a fix.
         ///
+        /// A failed save rolls back and reloads, so that autosave cannot commit
+        /// the eviction behind a list that still shows the rows. Every caller has
+        /// saved its own change before it gets here.
+        ///
         /// - Parameter now: The clock used to evaluate the age limit.
         /// - Returns: how many entries it evicted.
         @discardableResult
@@ -36,6 +40,8 @@
                 project(removals: doomed)
                 return doomed.count
             } catch {
+                context.rollback()
+                reload()
                 SkrepkaLog.store.error("Failed to apply retention: \(error.localizedDescription)")
                 return 0
             }

@@ -77,6 +77,30 @@ struct CLIPairingReportTests {
         #expect(text.contains("not accepting pairings"))
     }
 
+    @Test("the wait for a pairing request ends with the request, the stream or the deadline")
+    func waitForProposal() async throws {
+        let proposal = PairingProposalDocument(
+            deviceID: String(repeating: "a", count: 64),
+            fingerprint: "11-22-33",
+            name: nil,
+            platform: "macos",
+            shortAuthString: "amber cactus violin",
+            direction: PairingProposalDocument.Direction.incoming,
+            expiresAt: try stamp()
+        )
+        let later = Date().addingTimeInterval(60)
+        let (requests, sink) = AsyncStream<PairingProposalDocument>.makeStream()
+        let expired = await PairingSession.first(from: requests, before: Date())
+        #expect(expired == nil)
+        let (asked, asking) = AsyncStream<PairingProposalDocument>.makeStream()
+        asking.yield(proposal)
+        #expect(await PairingSession.first(from: asked, before: later) == proposal)
+        asking.finish()
+        let ended = await PairingSession.first(from: asked, before: later)
+        #expect(ended == nil)
+        sink.finish()
+    }
+
     @Test("the pairing prompt carries the words and the instruction to compare them")
     func pairingPromptShowsTheSAS() throws {
         let proposal = PairingProposalDocument(

@@ -11,7 +11,14 @@ import Foundation
 /// half that has nothing to do with polling: everything here is either a
 /// request arriving from the actor or the unwinding that follows one.
 extension DataControlSession {
-    func process(commands: [Command]) {
+    /// Applies what the actor asked for since the last pass of the loop, in the
+    /// order it was asked.
+    ///
+    /// A stop only sets ``shouldStop``, which the loop reads once this returns,
+    /// so the commands queued behind it are still applied.
+    ///
+    /// - Parameter commands: The commands taken off the queue, oldest first.
+    func process(commands: [LinuxSessionCommand]) {
         for command in commands {
             switch command {
             case .stop:

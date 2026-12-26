@@ -1,11 +1,10 @@
 import DBUS
 import Foundation
-import Glibc
-import SkrepkaIPC
 import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
+@testable import SkrepkaIPC
 
 @Suite("Private daemon bus", .temporaryFolders)
 struct DaemonBusTests {
@@ -13,22 +12,11 @@ struct DaemonBusTests {
     @Test("proxy operations and foreign calls round trip through the exported object")
     func roundTrip() async throws {
         let directory = TemporaryFolders.path("bus")
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: false,
-            attributes: [.posixPermissions: 0o700]
-        )
+        let bus = try PrivateBus.start(in: directory)
+        defer { bus.stop() }
 
-        let bus = try makeBus(in: directory)
-        try bus.run()
-        defer { stopBus(bus) }
-        let pipe = try #require(bus.standardOutput as? Pipe)
-        let address = try #require(String(data: pipe.fileHandleForReading.availableData, encoding: .utf8))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        try #require(address.hasPrefix("unix:"))
-
-        let server = BusSession(bus: .session, address: address)
-        let client = BusSession(bus: .session, address: address)
+        let server = BusSession(bus: .session, address: bus.address)
+        let client = BusSession(bus: .session, address: bus.address)
         let calls = CallGate<DBusMessage>()
         var options = DaemonOptions()
         options.syncEnabled = false
@@ -40,6 +28,8 @@ struct DaemonBusTests {
             try await BusNameClaim.claim(SkrepkaInterface.busName, over: server, holding: calls)
             try await service.start()
             try await exercise(try await client.connection())
+            let version = SkrepkaInterface.version
+            #expect(await DaemonStarter.ensureRunning(on: client) == .running(version: version))
         } catch {
             await stop(client, service, server)
             throw error
@@ -47,32 +37,19 @@ struct DaemonBusTests {
         await stop(client, service, server)
     }
 
-    /// Configures a bus with its own socket and no service activation.
-    func makeBus(in directory: URL) throws -> Process {
-        let config = directory.appending(path: "bus.conf")
-        try """
-        <busconfig>
-          <listen>unix:path=\(directory.path)/bus</listen>
-          <auth>EXTERNAL</auth>
-          <policy context="default">
-            <allow own="*"/>
-            <allow send_destination="*" eavesdrop="false"/>
-            <allow receive_sender="*"/>
-          </policy>
-        </busconfig>
-        """.write(to: config, atomically: true, encoding: .utf8)
-        let bus = Process()
-        let output = Pipe()
-        bus.executableURL = URL(filePath: "/usr/bin/env")
-        bus.arguments = ["dbus-daemon", "--config-file=\(config.path)", "--nofork", "--print-address"]
-        bus.standardOutput = output
-        return bus
-    }
-
-    /// Reaps the test subprocess even when the runner passes down a blocked SIGTERM.
-    func stopBus(_ bus: Process) {
-        if bus.isRunning { _ = kill(bus.processIdentifier, SIGKILL) }
-        bus.waitUntilExit()
+    /// Asks a bus that has neither the daemon nor a systemd manager to start one.
+    @Test("a session without systemd is told how to start the daemon by hand")
+    func startingWithoutSystemd() async throws {
+        let bus = try PrivateBus.start(in: TemporaryFolders.path("bus"))
+        defer { bus.stop() }
+        let client = BusSession(bus: .session, address: bus.address)
+        let outcome = await DaemonStarter.ensureRunning(on: client)
+        await client.stop()
+        guard case .failed(let reason) = outcome else {
+            Issue.record("nothing on this bus can start skrepkad, got \(outcome)")
+            return
+        }
+        #expect(reason.contains("no systemd user manager"))
     }
 
     /// Closes both explicit bus connections before their subprocess exits.
@@ -83,9 +60,13 @@ struct DaemonBusTests {
     }
 
     /// Checks typed replies and raw errors on the client connection.
+    ///
+    /// - Parameter connection: The client connection to call over.
+    /// - Throws: When a call fails.
     private func exercise(_ connection: DBusClient.Connection) async throws {
         let proxy = DaemonProxy(connection: connection)
-        let submitted = try await proxy.submit(
+        let submitted = try await proxy.invoke(
+            SkrepkaInterface.Member.submit,
             SubmitRequest(representations: ["text/plain;charset=utf-8": "cHJpdmF0ZSBidXM="]))
         #expect(submitted.ok)
         #expect(try await proxy.history().total == 1)
@@ -93,6 +74,12 @@ struct DaemonBusTests {
         let copy = try await proxy.copy(.position(1))
         #expect(!copy.ok)
         #expect(copy.detail.contains("no clipboard"))
+        for style in ["rich", "plain"] {
+            let styled = try await foreignCall(
+                connection, member: "CopyAs", body: [.string("1"), .string(style)])
+            #expect(styled.messageType == .methodReturn)
+        }
+        try await expectMalformedCall(connection, member: "CopyAs", body: [.string("1"), .string("Rich")])
 
         let changed = try await proxy.setSettings(SettingsPatch(maximumItems: 25))
         #expect(changed.ok)

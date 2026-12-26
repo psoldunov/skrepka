@@ -53,7 +53,7 @@ extension AvahiDiscovery {
             metadata: ["name": "\(registration.name)", "avahi": "\(describe(refusal))"])
         published = descriptor
         registrationValue = registration
-        recordAdvertisementWorking()
+        publishRecovery.recordWorking()
         ensureServerWatch()
         watchSelfPublishing(announcer)
     }

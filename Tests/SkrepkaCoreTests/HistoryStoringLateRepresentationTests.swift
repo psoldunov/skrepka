@@ -30,7 +30,13 @@ extension HistoryStoringTests {
         #expect(try await store.payload(for: hash, key: path) == pathBytes)
     }
 
-    private static func lateMeta(
+    /// Describes a peer's file row.
+    ///
+    /// - Parameters:
+    ///   - hash: The content hash.
+    ///   - representations: What the peer offers for it.
+    /// - Returns: The metadata.
+    static func lateMeta(
         _ hash: String,
         offering representations: [RepresentationDescriptor]
     ) -> SyncClipMeta {

@@ -36,21 +36,33 @@ extension AvahiDiscovery {
     /// One method call, bounded.
     ///
     /// `destination` is avahi for everything but the `AddMatch` and the
-    /// `GetNameOwner` that have to go to the bus daemon; `timeout` is
+    /// `GetNameOwner` that have to go to the bus daemon. The bound is
     /// ``AvahiDiscovery/probeTimeout`` for everything, because every call here
     /// is a local unary request.
+    ///
+    /// The generation is sampled after the connection is in hand rather than
+    /// before, because before the first open it is still zero and would never
+    /// match. See ``noteTransportLoss(on:)`` for what it is compared to. An
+    /// error reply is judged here rather than in ``answer(to:on:method:builtOn:)``:
+    /// it is avahi speaking, so it must not be reported as the transport dying.
+    ///
+    /// - Parameters:
+    ///   - destination: The bus name to call.
+    ///   - path: The object to call.
+    ///   - interface: The interface `method` belongs to.
+    ///   - method: The method to call.
+    ///   - arguments: The method's arguments.
+    /// - Returns: The reply's body.
+    /// - Throws: ``AvahiError/refused(method:name:detail:)`` for an error reply,
+    ///   or whatever ended a call nothing answered.
     func call(
         destination: String = AvahiNames.busName,
         path: String,
         interface: String,
         method: String,
-        timeout: Duration = AvahiDiscovery.probeTimeout,
         _ arguments: [DBusValue] = []
     ) async throws -> [DBusValue] {
         let connection = try await session.connection()
-        // Sampled after the connection is in hand rather than before, because
-        // before the first open the generation is still zero and would never
-        // match. See ``noteTransportLoss(on:)`` for what it is compared to.
         let builtOn = await session.generation
         let request = DBusRequest.createMethodCall(
             destination: destination,
@@ -60,15 +72,12 @@ extension AvahiDiscovery {
             body: arguments
         )
         let reply = try await answer(
-            to: request, on: connection, method: method, timeout: timeout, builtOn: builtOn)
-        // Deliberately outside ``answer(to:on:method:timeout:builtOn:)``: an
-        // error reply is avahi speaking, so it must not be reported as the
-        // transport dying.
+            to: request, on: connection, method: method, builtOn: builtOn)
         guard reply.messageType != .error else {
             throw AvahiError.refused(
                 method: method,
-                name: reply.avahiErrorName,
-                detail: reply.avahiErrorDetail
+                name: reply.errorName ?? "",
+                detail: reply.errorDetail
             )
         }
         return reply.body
@@ -76,28 +85,35 @@ extension AvahiDiscovery {
 
     /// The reply to one request, or a throw that has already been reported as a
     /// transport loss.
+    ///
+    /// A nil answer is the third transport-shaped failure, beside a throw and a
+    /// timeout: the send completed and nothing came back. A call that ended
+    /// because this task was cancelled says nothing about the bus —
+    /// ``stopEverything()`` is the ordinary way to get here — and invalidating
+    /// on it would drop a live connection that ``ClockCheck`` and the rest of
+    /// the daemon share.
+    ///
+    /// - Parameters:
+    ///   - request: The call to send.
+    ///   - connection: The connection to send it on.
+    ///   - method: The method's name, for the error. `DBusError.timeout` says
+    ///     only "timeout" when it is printed, which in a `skrepka doctor` line
+    ///     is a sentence with no subject.
+    ///   - builtOn: The session's generation when the call went out.
+    /// - Returns: The reply, an error reply included.
     private func answer(
         to request: DBusRequest,
         on connection: DBusClient.Connection,
         method: String,
-        timeout: Duration,
         builtOn: Int
     ) async throws -> DBusMessage {
         do {
             let received = try await connection.send(
-                request, timeoutNanoseconds: timeout.wholeNanoseconds)
-            // A nil answer is the third transport-shaped failure, beside a
-            // throw and a timeout: the send completed and nothing came back.
+                request, timeoutNanoseconds: Self.probeTimeout.wholeNanoseconds)
             guard let reply = received else { throw AvahiError.noReply(method: method) }
             return reply
         } catch {
-            // A call that ended because this task was cancelled says nothing
-            // about the bus — ``stopEverything()`` is the ordinary way to get
-            // here — and invalidating on it would drop a live connection that
-            // ``ClockCheck`` and the rest of the daemon share.
             if !Task.isCancelled { await noteTransportLoss(on: builtOn) }
-            // `DBusError.timeout` says only "timeout" when it is printed, which
-            // in a `skrepka doctor` line is a sentence with no subject.
             if let error = error as? DBusError, case .timeout = error {
                 throw AvahiError.timedOut(method: method)
             }
@@ -191,50 +207,5 @@ extension AvahiDiscovery {
     /// was already thrown away".
     func free(path: String, interface: String, method: String) async {
         _ = try? await call(path: path, interface: interface, method: method)
-    }
-}
-
-extension Duration {
-    /// Whole nanoseconds, for `DBusClient.Connection.send(_:timeoutNanoseconds:)`
-    /// — which takes a `UInt64` rather than a `Duration`.
-    ///
-    /// Saturating rather than trapping at both ends: a negative deadline is a
-    /// deadline that has passed, and one longer than 584 years is one nothing is
-    /// waiting for. Neither is worth crashing a daemon over.
-    var wholeNanoseconds: UInt64 {
-        let parts = components
-        guard parts.seconds > 0 || parts.attoseconds > 0 else { return 0 }
-        let seconds = UInt64(clamping: parts.seconds)
-        let (scaled, overflowed) = seconds.multipliedReportingOverflow(by: 1_000_000_000)
-        guard !overflowed else { return .max }
-        let (total, wrapped) = scaled.addingReportingOverflow(
-            UInt64(clamping: parts.attoseconds) / 1_000_000_000)
-        return wrapped ? .max : total
-    }
-}
-
-extension DBusMessage {
-    /// The error-name header, which identifies why avahi refused a call.
-    var avahiErrorName: String { Self.avahiErrorName(in: headerFields) }
-
-    /// Reads an error name from reply headers. Kept separate so captured reply
-    /// headers can exercise it without a live system bus.
-    static func avahiErrorName(in fields: [HeaderField]) -> String {
-        avahiErrorName(in: fields.map { (code: $0.code, value: $0.variant.value) })
-    }
-
-    static func avahiErrorName(
-        in fields: [(code: HeaderField.Code, value: DBusValue)]
-    ) -> String {
-        guard case .string(let name) = fields.first(where: { $0.code == .errorName })?.value
-        else { return "" }
-        return name
-    }
-
-    /// The human half of an error reply, which D-Bus convention puts first in
-    /// the body.
-    var avahiErrorDetail: String {
-        guard case .string(let detail) = body.first else { return "" }
-        return detail
     }
 }

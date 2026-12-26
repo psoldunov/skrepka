@@ -22,24 +22,8 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 FAST=0
 [[ "${1:-}" == "--fast" ]] && FAST=1
 
-FAILED=()
-SKIPPED=()
-
-bold() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
-red() { printf '\033[31m%s\033[0m\n' "$1"; }
-green() { printf '\033[32m%s\033[0m\n' "$1"; }
-yellow() { printf '\033[33m%s\033[0m\n' "$1"; }
-
-# check <name> <command...>
-check() {
-	local name="$1"
-	shift
-	bold "${name}"
-	if "$@"; then
-		return 0
-	fi
-	FAILED+=("${name}")
-}
+# shellcheck source=scripts/lib/gate.sh
+source scripts/lib/gate.sh || exit 1
 
 # optional <name> <binary> <command...> — skips with a note if the tool is absent
 optional() {
@@ -105,10 +89,8 @@ if ((${#FAILED[@]})); then
 	exit 1
 fi
 
-# "clean" has to distinguish five gates passing from three passing and two never
-# running, or a lint regression lands under a green tick — which is exactly what
-# happened: swiftlint has been absent on this machine for the whole branch and
-# every run still said "doctor clean". The count is not decoration.
+# The skip count is shown so that a gate which did not run cannot read as one
+# that passed.
 if ((${#SKIPPED[@]})); then
 	green "✓ doctor clean (${#SKIPPED[@]} skipped)"
 	# SKREPKA_STRICT is for CI, where a missing tool is a broken image rather

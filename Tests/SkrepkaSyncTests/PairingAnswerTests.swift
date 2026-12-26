@@ -12,7 +12,7 @@ import Testing
 /// the happy path notices. So each guard gets a peer that lies in exactly one
 /// way and nothing else.
 ///
-/// The lying peer is built out of ``SyncConnection/sendUnframed(_:)`` on the far
+/// The lying peer is built out of ``SyncConnection/send(_:)`` on the far
 /// end of a real loopback tunnel, so what is under test is the initiator's own
 /// logic rather than a mock's. The mirror-image rule on the responder — that a
 /// pairing is bound to the certificate the tunnel presented — is in
@@ -25,11 +25,11 @@ struct PairingAnswerTests {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
         let pair = try await harness.connectedPair(policy: .pairing)
-        let trust = PairingTestTrustStore(identity: harness.serverIdentity, failsOnSave: true)
+        let trust = InMemoryTrustStore(identity: harness.serverIdentity, failsOnSave: true)
         let responder = harness.responder(for: pair.serverSide, trust: trust)
         try await pair.client.send(Self.request(from: harness))
 
-        await #expect(throws: PairingTestTrustStore.Failure.cannotWrite) {
+        await #expect(throws: InMemoryTrustStore.Failure.cannotWrite) {
             try await responder.serve()
         }
         await pair.serverSide.close()
@@ -44,7 +44,7 @@ struct PairingAnswerTests {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
         let pair = try await harness.connectedPair(policy: .pairing)
-        let trust = PairingTestTrustStore(identity: harness.serverIdentity)
+        let trust = InMemoryTrustStore(identity: harness.serverIdentity)
         let deviceID = harness.clientIdentity.deviceID
         if previouslyPaired {
             try await trust.savePairedPeer(
@@ -96,15 +96,11 @@ struct PairingAnswerTests {
             pairedAt: harness.now
         )
         let lie = "0000-0000"
-        try await pair.serverSide.sendUnframed(
-            Array(
-                FrameCodec.encode(
-                    .pairConfirm(
-                        deviceID: harness.serverIdentity.deviceID,
-                        accepted: true,
-                        shortAuthenticationString: lie
-                    )
-                )
+        try await pair.serverSide.send(
+            .pairConfirm(
+                deviceID: harness.serverIdentity.deviceID,
+                accepted: true,
+                shortAuthenticationString: lie
             )
         )
 
@@ -134,15 +130,11 @@ struct PairingAnswerTests {
             ],
             pairedAt: harness.now
         )
-        try await pair.serverSide.sendUnframed(
-            Array(
-                FrameCodec.encode(
-                    .pairConfirm(
-                        deviceID: harness.clientIdentity.deviceID,
-                        accepted: true,
-                        shortAuthenticationString: expected
-                    )
-                )
+        try await pair.serverSide.send(
+            .pairConfirm(
+                deviceID: harness.clientIdentity.deviceID,
+                accepted: true,
+                shortAuthenticationString: expected
             )
         )
 
@@ -165,15 +157,11 @@ struct PairingAnswerTests {
         defer { harness.shutdown() }
         let pair = try await harness.connectedPair(policy: .pairing)
 
-        try await pair.serverSide.sendUnframed(
-            Array(
-                FrameCodec.encode(
-                    .pairConfirm(
-                        deviceID: harness.serverIdentity.deviceID,
-                        accepted: false,
-                        shortAuthenticationString: "0000-0000"
-                    )
-                )
+        try await pair.serverSide.send(
+            .pairConfirm(
+                deviceID: harness.serverIdentity.deviceID,
+                accepted: false,
+                shortAuthenticationString: "0000-0000"
             )
         )
 
@@ -189,10 +177,7 @@ struct PairingAnswerTests {
     func refusesATunnelToTheWrongPairedPeer() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
 
         // What a spoofed Bonjour answer buys an attacker: the tunnel lands on a
         // device that is genuinely paired, just not the one that was dialled.
@@ -209,56 +194,4 @@ struct PairingAnswerTests {
         }
         await pair.close()
     }
-}
-
-/// A trust store that records successful writes and can reject a pin save.
-private actor PairingTestTrustStore: TrustStore {
-    enum Failure: Error {
-        case cannotWrite
-    }
-
-    private let identity: DeviceCertificate
-    private let failsOnSave: Bool
-    private var peers: [SyncDeviceID: PairedPeer] = [:]
-    private(set) var saveCount = 0
-
-    /// Uses the server's certificate and optionally fails every pin save.
-    init(identity: DeviceCertificate, failsOnSave: Bool = false) {
-        self.identity = identity
-        self.failsOnSave = failsOnSave
-    }
-
-    /// Returns the server's certificate.
-    func localIdentity() -> DeviceCertificate { identity }
-
-    /// Returns all pins currently held.
-    func pairedPeers() -> [PairedPeer] { Array(peers.values) }
-
-    /// Returns the pin for the given device, if held.
-    func pairedPeer(_ deviceID: SyncDeviceID) -> PairedPeer? { peers[deviceID] }
-
-    /// Records a successful write of the given pin, or throws the injected failure.
-    func savePairedPeer(_ peer: PairedPeer) throws {
-        guard !failsOnSave else { throw Failure.cannotWrite }
-        peers[peer.deviceID] = peer
-        saveCount += 1
-    }
-
-    /// Ignores proven identities because pairing carries none.
-    func refreshPeerIdentity(_ identity: PeerIdentity) {}
-
-    /// Removes the pin for the given device.
-    func forgetPairedPeer(_ deviceID: SyncDeviceID) { peers[deviceID] = nil }
-
-    /// Returns nil for every device because pairing does not read protocol marks.
-    func highestProtocolVersion(for deviceID: SyncDeviceID) -> ProtocolVersion? { nil }
-
-    /// Ignores protocol mark writes because pairing does not set them.
-    func recordProtocolVersion(_ version: ProtocolVersion, for deviceID: SyncDeviceID) {}
-
-    /// Returns the default live-push choice for any device.
-    func livePushChoice(for deviceID: SyncDeviceID) -> LivePushChoice { .followsPlatformDefault }
-
-    /// Ignores live-push preference writes because pairing does not set them.
-    func setLivePushChoice(_ choice: LivePushChoice, for deviceID: SyncDeviceID) {}
 }

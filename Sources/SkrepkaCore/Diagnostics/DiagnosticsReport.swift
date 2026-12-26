@@ -15,7 +15,7 @@ public enum DiagnosticsReport {
             "System: \(snapshot.systemVersion)",
             "",
             "Clipboard access: \(snapshot.pasteboardAccess.summary)",
-            "Capturing: \(snapshot.isCaptureBlocked ? "blocked" : "yes")",
+            "Capturing: \(snapshot.clipboardStatus == .blocked ? "blocked" : "yes")",
             "Last capture: \(lastCapture(snapshot.lastCapturedAt))",
             "Accessibility: \(snapshot.isAccessibilityTrusted ? "granted" : "not granted")",
             "Paste automatically: \(snapshot.pasteAutomatically ? "on" : "off")",

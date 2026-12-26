@@ -48,7 +48,7 @@ actor SyncConnection {
 
     /// The next message, or nil once the peer has gone.
     ///
-    /// Pinned peers can skip malformed bodies and read the diagnostics. On a
+    /// A pinned connection skips a malformed body. On a
     /// pairing connection the frame decoder closes the channel on a malformed
     /// body, even while the responder waits for user approval.
     ///
@@ -69,6 +69,9 @@ actor SyncConnection {
     /// ``SyncTransportError/inboundQueueOverflow(capacity:)`` is recorded, so
     /// this method drains what was already queued and then throws it in place of
     /// the nil that would otherwise read as an ordinary hang-up.
+    ///
+    /// - Returns: The message, or nil at the end of the stream.
+    /// - Throws: The refusal or the failure that ended the connection.
     func receive() async throws -> SyncMessage? {
         if let refusal = diagnostics.pairingRefusal { throw refusal }
         if policy == .pairing, let failure = diagnostics.failure { throw failure }
@@ -77,8 +80,7 @@ actor SyncConnection {
             let message: SyncMessage
             do {
                 message = try FrameCodec.message(from: frame)
-            } catch FrameError.malformedBody(let reason) {
-                diagnostics.recordMalformedBody(reason)
+            } catch FrameError.malformedBody {
                 continue
             }
             guard policy.permits(message.type) else {
@@ -134,40 +136,14 @@ actor SyncConnection {
         try? await channel.closeFuture.get()
     }
 
-    /// What this connection tolerated rather than failed on: frame types it did
-    /// not recognise, and bodies it could not decode.
-    func diagnosticsSnapshot() -> SyncConnectionDiagnostics.Snapshot {
-        diagnostics.snapshot()
-    }
 }
 
-/// The counters a ``SyncConnection`` keeps for the frames it survived.
+/// Why a ``SyncConnection`` ended, where the channel or this side knows.
 ///
 /// A class shared with the channel handlers, which run on an event loop and
-/// cannot await the actor. Exposed rather than logged because `SkrepkaSync`
-/// builds on Linux and has no logger of its own; the app target reads these and
-/// logs them through whichever facility its platform has.
+/// cannot await the actor.
 final class SyncConnectionDiagnostics: Sendable {
-    struct Snapshot: Sendable, Hashable {
-        /// Type bytes this build does not know, in arrival order.
-        let unknownFrameTypes: [UInt8]
-        /// Why each undecodable body was rejected, in arrival order.
-        let malformedBodies: [String]
-        /// Messages the peer sent that ``SyncConnection/policy`` does not carry,
-        /// in arrival order.
-        ///
-        /// Inbound only. The outbound half of the same rule never reaches a wire
-        /// and is thrown straight at the caller that broke it, so recording it
-        /// here would put this device's own bug in a list of things a peer did.
-        ///
-        /// At most one, since the first ends the connection — a list rather than
-        /// an optional so it reads like the two counters above it.
-        let refusedOutsidePairing: [SyncMessageType]
-    }
-
     private struct State: Sendable {
-        var unknownFrameTypes: [UInt8] = []
-        var malformedBodies: [String] = []
         var refusedOutsidePairing: [SyncMessageType] = []
         var failure: (any Error)?
     }
@@ -179,22 +155,9 @@ final class SyncConnectionDiagnostics: Sendable {
     /// The error that ended the stream, if one did.
     var failure: (any Error)? { state.withLockedValue { $0.failure } }
 
-    /// Records a skipped type byte while there is room in the diagnostic log.
-    func recordUnknownFrame(_ rawValue: UInt8) {
-        state.withLockedValue {
-            if $0.unknownFrameTypes.count < SyncServer.refusalLogLimit {
-                $0.unknownFrameTypes.append(rawValue)
-            }
-        }
-    }
-
-    /// Records a rejected body while there is room in the diagnostic log.
-    func recordMalformedBody(_ reason: String) {
-        state.withLockedValue {
-            if $0.malformedBodies.count < SyncServer.refusalLogLimit { $0.malformedBodies.append(reason) }
-        }
-    }
-
+    /// Keeps the first error that ended the stream.
+    ///
+    /// - Parameter error: What the channel reported.
     func recordFailure(_ error: any Error) {
         state.withLockedValue { if $0.failure == nil { $0.failure = error } }
     }
@@ -213,19 +176,12 @@ final class SyncConnectionDiagnostics: Sendable {
     }
 
     /// Records the first message refused by the pairing policy.
+    ///
+    /// - Parameter type: The message the peer had no right to send.
     func recordRefusalOutsidePairing(_ type: SyncMessageType) {
         state.withLockedValue {
             if $0.refusedOutsidePairing.isEmpty { $0.refusedOutsidePairing.append(type) }
         }
     }
 
-    func snapshot() -> Snapshot {
-        state.withLockedValue {
-            Snapshot(
-                unknownFrameTypes: $0.unknownFrameTypes,
-                malformedBodies: $0.malformedBodies,
-                refusedOutsidePairing: $0.refusedOutsidePairing
-            )
-        }
-    }
 }

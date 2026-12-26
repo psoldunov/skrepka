@@ -105,7 +105,7 @@ extension AvahiDiscovery {
         let path = try await newServiceBrowser()
         browserPath = path
         isBrowseReady = true
-        recordBrowseWorking()
+        browseRecovery.recordWorking()
         emit(.ready)
 
         browseTasks.append(consumeBrowserSignals(messages))

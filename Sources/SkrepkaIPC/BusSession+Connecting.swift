@@ -2,10 +2,6 @@ import DBUS
 import Logging
 
 /// Which bus a session opens, how it opens one, and what that can fail with.
-///
-/// Split out of `BusSession.swift` so the lifetime machinery — the parked task,
-/// the epoch, the invalidation — reads as one thing rather than as the larger
-/// half of a file that also parses addresses.
 extension BusSession {
     /// Which bus to open.
     public enum Bus: Sendable {
@@ -22,9 +18,10 @@ extension BusSession {
         case cannotConnect(reason: String)
         /// The task ended without reporting either way.
         ///
-        /// Reached when ``BusSession/stop()`` or ``BusSession/invalidate()``
-        /// tears down the readiness stream while a connect is still in flight —
-        /// not by cancelling the task that is awaiting `connection()`. Awaiting
+        /// Reached when ``BusSession/stop()`` tears down the readiness stream
+        /// while a connect is still in flight. ``BusSession/invalidate()`` does
+        /// the same, but `connection()` answers that by opening the
+        /// replacement. Not reached by cancelling the task that is awaiting `connection()`. Awaiting
         /// a `Task`'s value neither throws on the awaiting task's own
         /// cancellation nor cancels the awaited task, so a caller that cancels
         /// stays suspended until the handshake finishes either way. Reword this

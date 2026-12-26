@@ -25,15 +25,6 @@ struct PictureFilePreviewTests {
     static let gif =
         Data(base64Encoded: "R0lGODlhAwACAPAAAP8AAAAAACH5BAAAAAAALAAAAAADAAIAAAIChF8AOw==") ?? Data()
 
-    /// Submits a file and waits until its row is stored.
-    /// - Parameters:
-    ///   - file: The copied file's URL.
-    ///   - daemon: The daemon that stores the copy.
-    /// - Returns: Whether the submission was accepted.
-    static func submitCopy(of file: URL, to daemon: Daemon) async -> Bool {
-        await submitCopy(of: [file], to: daemon)
-    }
-
     /// Submits ordered files as one copy and waits until its row is stored.
     /// - Parameters:
     ///   - files: The copied file URLs, in clipboard order.
@@ -146,7 +137,7 @@ struct PictureFilePreviewTests {
         let (daemon, directory) = try ForeignFileWriteTests.daemon()
         let file = directory.appending(path: "shot.png")
         try Self.png.write(to: file)
-        #expect(await Self.submitCopy(of: file, to: daemon))
+        #expect(await Self.submitCopy(of: [file], to: daemon))
 
         let clip = try #require(await daemon.historyDocument(limit: 0).clips.first)
         #expect(clip.kind == ClipKind.imageFile.rawValue)
@@ -167,7 +158,7 @@ struct PictureFilePreviewTests {
         #expect(await daemon.applySettings(SettingsPatch(maximumFileSyncBytes: 0)).ok)
         let file = directory.appending(path: "loop.gif")
         try Self.gif.write(to: file)
-        #expect(await Self.submitCopy(of: file, to: daemon))
+        #expect(await Self.submitCopy(of: [file], to: daemon))
 
         let entry = try #require(try await daemon.store.listing().first)
         #expect(!entry.localRepresentationTypes.contains(FileBundle.storageType))
@@ -192,7 +183,7 @@ struct PictureFilePreviewTests {
         let (daemon, directory) = try ForeignFileWriteTests.daemon()
         let file = directory.appending(path: "notes.png")
         try Data("a text file wearing a picture's name".utf8).write(to: file)
-        #expect(await Self.submitCopy(of: file, to: daemon))
+        #expect(await Self.submitCopy(of: [file], to: daemon))
 
         let clip = try #require(await daemon.historyDocument(limit: 0).clips.first)
         #expect(clip.kind == ClipKind.file.rawValue)

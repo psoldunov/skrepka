@@ -114,27 +114,10 @@ PICTURES=(
 	"${ASSET_DIR}/history/imac-purple.png"
 )
 
-# Everything the picker shows, oldest first, so the last line is its top row.
-# Shared with scripts/record-demo-macos.sh — the story is one history synced
-# between a Mac and a Deck, so the two halves seed the same nine entries in the
-# same order, character for character, and this is not the place to improve one
-# of them. The Mac seeds the first eight and copies the ninth on camera, out of
-# Finder; this half seeds all nine, because the file has to be in the history
+# All nine entries of HISTORY are seeded: the file has to be in the history
 # before the picker opens.
-#
-# Nine is what the picker shows before it runs out of height, which is what
-# keeps the operator's own clipboard out of the shot.
-HISTORY=(
-	$'text\tgit rebase --onto master feature~3 feature'
-	$'text\tdocs/linux-sync/phase-7-linux-gui.md'
-	$'image\tradial-sky-blue.png'
-	$'text\tswift test --parallel'
-	$'text\tShip the Linux tarball before Friday'
-	$'text\t#3A86FF'
-	$'image\timac-purple.png'
-	$'text\thttps://github.com/psoldunov/skrepka'
-	$'file\tSonoma.heic'
-)
+# shellcheck source=scripts/lib/demo-history.sh
+source scripts/lib/demo-history.sh
 
 mkdir -p "${RUN_DIR}"/{input/assets,logs,shots,steps} "${REPO}/build/demo"
 
@@ -169,6 +152,7 @@ for asset in "${WALLPAPER}" "${PICTURES[@]}"; do
 done
 
 cp "${SOURCE}" "${RUN_DIR}/input/${ASSET}"
+cp scripts/kde-restart-app.sh "${RUN_DIR}/input/"
 [[ -f "${SOURCE}.sha256" ]] && cp "${SOURCE}.sha256" "${RUN_DIR}/input/${ASSET}.sha256"
 cp "${WALLPAPER}" "${PICTURES[@]}" "${RUN_DIR}/input/assets/"
 printf '%s\n' "${HISTORY[@]}" > "${RUN_DIR}/input/history.tsv"
@@ -453,22 +437,8 @@ mkdir -p ~/Downloads ~/Pictures
 cp "${RUN}/input/assets/Sonoma.heic" ~/Downloads/
 echo "staged: $(du -h ~/Downloads/Sonoma.heic | cut -f1) at ~/Downloads/Sonoma.heic"
 
-# No systemd user manager in the container, so the unit install.sh wrote cannot
-# run. The daemon and the app are started the way the unit and the autostart
-# entry would, in that order, so each one's stderr is kept rather than landing
-# in dbus-daemon's.
-pkill -x skrepka-gui || true
-pkill -x skrepkad || true
-for _ in $(seq 40); do
-	pgrep -x 'skrepka-gui|skrepkad' > /dev/null || break
-	sleep 0.25
-done
-nohup ~/.local/bin/skrepkad > "${RUN}/logs/skrepkad.log" 2>&1 &
-for _ in $(seq 40); do
-	busctl --user status dev.soldunov.Skrepka > /dev/null 2>&1 && break
-	sleep 0.25
-done
-nohup ~/.local/bin/skrepka-gui --background > "${RUN}/logs/skrepka-gui.log" 2>&1 &
+source "${RUN}/input/kde-restart-app.sh"
+restart_skrepka "${RUN}/logs"
 STEP
 
 # ---------------------------------------------------------------------------

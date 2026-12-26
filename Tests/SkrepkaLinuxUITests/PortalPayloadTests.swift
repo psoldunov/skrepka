@@ -52,15 +52,36 @@ struct PortalPayloadTests {
         )
     }
 
-    @Test("Preferred trigger follows the XDG Shortcuts grammar")
-    func trigger() {
-        #expect(GlobalShortcutTrigger.showPicker == "LOGO+SHIFT+v")
-    }
-
     @Test("Request path is predictable before the portal method call")
     func requestPath() {
         #expect(
             PortalRequestPath.make(uniqueName: ":1.42", token: "skrepka_123")
                 == "/org/freedesktop/portal/desktop/request/1_42/skrepka_123")
+    }
+
+    /// The answer arrives at a path made from the token the call carries, so a
+    /// token read wrongly is an answer never heard.
+    @Test("a call's own token is the one its answer is awaited under")
+    func handleToken() {
+        let options = RemoteDesktopPortalPayload.createOptions(request: "request_1", session: "session_1")
+        #expect(PortalRequest.handleToken(in: [options]) == "request_1")
+        let shortcut = DBusValue.tuple([
+            .string("show-picker"), .dictionary(["handle_token": .string("other")]),
+        ])
+        #expect(
+            PortalRequest.handleToken(in: [
+                .objectPath("/session"),
+                .array(elementSignature: "(sa{sv})", values: [shortcut]),
+                .string(""),
+                .dictionary(["handle_token": .string("request_2")]),
+            ]) == "request_2")
+        #expect(PortalRequest.handleToken(in: [.objectPath("/session")]) == nil)
+    }
+
+    @Test("tokens are unique and fit in an object path")
+    func tokens() {
+        let token = PortalRequest.makeToken("request")
+        #expect(token.wholeMatch(of: /request_[0-9A-F]{32}/) != nil)
+        #expect(token != PortalRequest.makeToken("request"))
     }
 }

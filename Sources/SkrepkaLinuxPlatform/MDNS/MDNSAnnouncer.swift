@@ -1,6 +1,5 @@
 import Foundation
 import Logging
-import NIOCore
 import NIOPosix
 import SkrepkaSync
 
@@ -45,7 +44,10 @@ actor MDNSAnnouncer {
     static let recentMulticastWindow: Duration = .seconds(30)
 
     let logger: Logger
-    let eventLoops: any EventLoopGroup
+    /// Lists the interfaces to answer on.
+    let currentInterfaces: @Sendable () throws -> [MDNSInterface]
+    /// Opens the socket for one of them.
+    let openSocket: @Sendable (MDNSInterface) async throws -> MDNSSocket
 
     var phase = Phase.idle
     var descriptor: ServiceDescriptor?
@@ -76,24 +78,29 @@ actor MDNSAnnouncer {
     var interfaceWatch: Task<Void, Never>?
     var announcing: Task<Void, Never>?
 
+    /// An idle responder.
+    ///
+    /// - Parameters:
+    ///   - logger: Where it reports.
+    ///   - currentInterfaces: Lists the interfaces to answer on.
+    ///   - openSocket: Opens the socket for one of them.
     init(
         logger: Logger = Logger(label: "skrepka.mdns"),
-        eventLoops: any EventLoopGroup = MultiThreadedEventLoopGroup.singleton
+        currentInterfaces: @escaping @Sendable () throws -> [MDNSInterface] = { try MDNSInterface.current() },
+        openSocket: @escaping @Sendable (MDNSInterface) async throws -> MDNSSocket = {
+            try await MDNSSocket.open(on: $0, group: MultiThreadedEventLoopGroup.singleton)
+        }
     ) {
         self.logger = logger
-        self.eventLoops = eventLoops
+        self.currentInterfaces = currentInterfaces
+        self.openSocket = openSocket
         (losses, lossSink) = AsyncStream<MDNSAnnouncerError>.makeStream()
     }
 
-    /// The name and port being answered for, once the probe has settled.
+    /// The name being answered for, once the probe has settled.
     var registration: ServiceRegistration? {
         guard phase == .established, let descriptor else { return nil }
-        return ServiceRegistration(
-            name: instanceLabel(for: descriptor),
-            serviceType: ServiceDescriptor.serviceType,
-            domain: "local",
-            port: descriptor.port
-        )
+        return ServiceRegistration(name: instanceLabel(for: descriptor))
     }
 
     /// Opens the sockets, claims the names and announces them.
@@ -101,13 +108,20 @@ actor MDNSAnnouncer {
     /// Returns once announcing has begun. Throws when the port cannot be
     /// shared or every name was taken; a machine with no network yet is not
     /// an error — the interface watch announces when one appears.
+    ///
+    /// Throws `CancellationError` when a stop or another start overtook it, and
+    /// leaves nothing open or running then.
+    ///
+    /// - Parameter descriptor: What to publish.
+    /// - Returns: The name it is published under.
     func start(_ descriptor: ServiceDescriptor) async throws -> ServiceRegistration {
-        await stop()
+        let run = await beginRun()
+        guard run == generation else { throw CancellationError() }
         txt = try Self.wireRecord(descriptor)
         self.descriptor = descriptor
         attempt = 1
-        try await openSockets()
-        startInterfaceWatch()
+        try await openSockets(for: run)
+        startInterfaceWatch(for: run)
         try await claimNames()
         announceEverywhere()
         guard let registration else { throw MDNSAnnouncerError.notEstablished }
@@ -130,7 +144,20 @@ actor MDNSAnnouncer {
 
     /// Says goodbye (§10.1) and closes every socket. Idempotent.
     func stop() async {
+        _ = await beginRun()
+    }
+
+    /// Ends the run in progress, goodbyes included, and claims the next one.
+    ///
+    /// Everything the old run holds is taken out of the announcer before the
+    /// first suspension, so a start or stop that comes in while its sockets
+    /// close finds none of them, and what that one opens is not closed here.
+    ///
+    /// - Returns: The ``generation`` claimed, which is no longer the current one
+    ///   when another start or stop came in meanwhile.
+    private func beginRun() async -> Int {
         generation += 1
+        let run = generation
         interfaceWatch?.cancel()
         interfaceWatch = nil
         announcing?.cancel()
@@ -139,13 +166,17 @@ actor MDNSAnnouncer {
         reprobe = nil
         for round in linkRounds.values { round.cancel() }
         linkRounds = [:]
-        if phase == .established { await sendEverywhere { $0.goodbye() } }
-        phase = .idle
         for reader in readers.values { reader.cancel() }
         readers = [:]
-        for socket in sockets.values { await socket.close() }
+        let outgoing = sockets.values.map { socket in
+            (socket, goodbye: phase == .established ? records(on: socket.interface)?.goodbye() : nil)
+        }
+        phase = .idle
         sockets = [:]
         lastMulticast = [:]
+        for case (let socket, let goodbye?) in outgoing { _ = await send(goodbye, through: socket) }
+        for (socket, _) in outgoing { await socket.close() }
+        return run
     }
 
     // MARK: - Records

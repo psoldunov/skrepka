@@ -45,16 +45,9 @@ Documentation=https://github.com/psoldunov/skrepka
 # display from the user manager's Environment property until one appears (see
 # Sources/SkrepkaDaemon/Daemon+DisplayWait.swift).
 #
-# The pair below reads as a mismatch — PartOf= naming a target that no
-# WantedBy= names — and it is deliberate rather than an oversight. PartOf=
-# needs no matching WantedBy= to do its job: it propagates stop and restart and
-# nothing else, so it says "go down with the graphical session" and says
-# nothing at all about coming up. WantedBy=default.target is the whole of what
-# brings this unit up, and it is chosen over WantedBy=graphical-session.target
-# because a headless machine with lingering enabled never reaches that target
-# and the daemon is genuinely useful there: it still syncs with a paired Mac
-# and still answers `skrepka list`. Hanging it off graphical-session.target
-# would leave that install enabled and never started, with no error anywhere.
+# PartOf= naming a target that no WantedBy= names is deliberate: a headless
+# machine with lingering never reaches graphical-session.target, and sync and
+# `skrepka list` still work there.
 #
 # The cost, accepted knowingly: a graphical session ending stops the daemon,
 # and it comes back when the next login starts a fresh user manager. Within one
@@ -112,9 +105,7 @@ ExecStart=%h/.local/bin/skrepkad
 # $XDG_BIN_HOME points somewhere other than ~/.local/bin.
 
 # on-failure is the documented recommendation for long-running services. It
-# covers a crash and a failed ExecStartPre — systemd.service(5) is explicit
-# that the restarted process "may also be one of the processes specified with
-# ExecStartPre=" — and deliberately does not cover a clean exit, so a daemon
+# covers a crash and deliberately does not cover a clean exit, so a daemon
 # that decides to shut down stays down.
 Restart=on-failure
 

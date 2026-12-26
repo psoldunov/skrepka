@@ -21,7 +21,7 @@ struct LivePushMemberTests {
 
     @Test("a choice is recorded against the device it names, and its row shows it")
     func choiceIsStoredAndShown() async throws {
-        let daemon = try DaemonLifecycleTests.daemon()
+        let daemon = try SubmitLimitTests.daemon()
         let peer = Self.peer(seed: 11)
         try await daemon.trust.savePairedPeer(peer)
         let before = try #require(await daemon.peersDocument().peers.first)
@@ -44,7 +44,7 @@ struct LivePushMemberTests {
         arguments: ["", "  ", "no-such-device"]
     )
     func unknownDeviceIsRefused(_ selector: String) async throws {
-        let daemon = try DaemonLifecycleTests.daemon()
+        let daemon = try SubmitLimitTests.daemon()
         let peer = Self.peer(seed: 12)
         try await daemon.trust.savePairedPeer(peer)
 
@@ -65,17 +65,5 @@ struct LivePushMemberTests {
             PeerDocument.LivePushChoiceName.off,
         ]
         #expect(choices == Set(LivePushChoice.allCases.map(\.rawValue)))
-    }
-
-    @Test("a peer from a version-1 daemon still decodes, with no live-push detail")
-    func olderDocumentDecodes() throws {
-        let json = """
-            {"deviceID":"ab","fingerprint":"AB","isAcceptingPairing":false,"isPaired":true,\
-            "isSighted":true,"linkState":"synced","livePush":true,"name":"mac","platform":"macos"}
-            """
-        let decoded = try SkrepkaDocumentCoding.decoder().decode(PeerDocument.self, from: Data(json.utf8))
-        #expect(decoded.livePush)
-        #expect(decoded.livePushChoice == nil)
-        #expect(decoded.livePushDefault == nil)
     }
 }

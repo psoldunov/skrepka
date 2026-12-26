@@ -27,18 +27,18 @@
         @Test("A row written before representationIndex existed is backfilled, not skipped")
         func backfillsRowsWrittenBeforeTheIndexExisted() async throws {
             let store = try SyncFixtures.makeStore()
-            #expect(await store.capture(SyncFixtures.item("legacy", at: at(1))))
+            #expect(await store.capture(EngineFixtures.item("legacy", at: at(1))))
 
             // What a pre-sync row looks like: payload present, index absent.
             let record = try #require(
-                try store.recordMatching(contentHash: SyncFixtures.contentHash("legacy"))
+                try store.recordMatching(contentHash: EngineFixtures.contentHash("legacy"))
             )
             record.representationIndex = nil
             record.heldRepresentationIndex = nil
             try store.context.save()
 
             let entry = try #require(try store.syncIndex(since: nil).first)
-            #expect(entry.representations == [SyncFixtures.plainTextDescriptor(byteCount: 6)])
+            #expect(entry.representations == [EngineFixtures.plainTextDescriptor(byteCount: 6)])
             // Backfilled rather than recomputed on every index: the answer is
             // written back, so the external-storage read is paid once per row.
             #expect(record.representationIndex != nil)

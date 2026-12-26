@@ -27,26 +27,19 @@ enum MDNSNaming {
     /// An empty display name asks the responder to choose (see
     /// ``SkrepkaSync/ServiceDescriptor/displayName``), and the host label is
     /// this responder's choice.
+    ///
+    /// - Parameters:
+    ///   - descriptor: The service being named.
+    ///   - attempt: Which name the probe is on; 1 is the unadorned one.
+    /// - Returns: The instance label, within the DNS label limit once
+    ///   suffixed.
     static func instanceLabel(for descriptor: ServiceDescriptor, attempt: Int) -> String {
         let base =
             descriptor.displayName.isEmpty
             ? hostLabel(for: descriptor.deviceID, attempt: 1) : descriptor.displayName
         guard attempt > 1 else { return base }
         let suffix = " #\(attempt)"
-        return clamped(base, toBytes: DNSName.maximumLabelBytes - suffix.utf8.count) + suffix
-    }
-
-    /// Truncated on a character boundary, so a rename never splits a
-    /// character into bytes that are not text.
-    static func clamped(_ text: String, toBytes limit: Int) -> String {
-        var kept = ""
-        var bytes = 0
-        for character in text {
-            let size = String(character).utf8.count
-            guard bytes + size <= limit else { break }
-            kept.append(character)
-            bytes += size
-        }
-        return kept
+        return ServiceDescriptor.clamped(base, toBytes: DNSName.maximumLabelBytes - suffix.utf8.count)
+            + suffix
     }
 }

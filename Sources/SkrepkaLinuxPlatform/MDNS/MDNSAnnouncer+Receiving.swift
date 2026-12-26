@@ -75,6 +75,16 @@ extension MDNSAnnouncer {
         }
     }
 
+    /// Answers a query on the interface it came in on.
+    ///
+    /// Sends nothing once its reader is cancelled: a stop says goodbye without
+    /// waiting for the reader, and an answer after that would publish the
+    /// service again.
+    ///
+    /// - Parameters:
+    ///   - query: What was asked.
+    ///   - source: Who asked, for a unicast answer.
+    ///   - index: The interface to answer on.
     private func answer(_ query: DNSMessage, from source: SocketAddress, on index: Int) async {
         guard let socket = sockets[index], let records = records(on: socket.interface) else { return }
         let recent = lastMulticast[index].map { .now - $0 < Self.recentMulticastWindow } ?? false
@@ -82,10 +92,10 @@ extension MDNSAnnouncer {
             to: query, fromPort: source.port ?? 0, records: records, multicastRecently: recent)
         for reply in replies {
             if reply.message.answers.contains(where: { !$0.cacheFlush }) {
-                // Cancelled only when the announcer is stopping, and then an
-                // answer sent a little early is harmless.
+                // Throws only when cancelled, which the guard below acts on.
                 try? await Task.sleep(for: .milliseconds(Int.random(in: Self.sharedAnswerDelay)))
             }
+            guard !Task.isCancelled else { return }
             await deliver(reply, to: source, over: socket, index: index)
         }
     }

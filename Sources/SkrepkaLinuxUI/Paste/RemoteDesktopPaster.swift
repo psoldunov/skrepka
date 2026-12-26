@@ -1,5 +1,3 @@
-import Foundation
-
 final class RemoteDesktopPaster {
     typealias Completion = (Result<Void, any Error>) -> Void
     typealias Requester = (String, [DBusValue], @escaping PortalRequest.Completion) -> Void
@@ -41,17 +39,19 @@ final class RemoteDesktopPaster {
         self.closer = closer
     }
 
+    /// Sends the paste through the portal session, starting one if there is none.
+    ///
+    /// - Parameter completion: told whether the keystroke went out.
     func paste(completion: @escaping Completion) {
         guard !refusedThisRun else {
             completion(.failure(PasteFailure.consentRefused))
             return
         }
+        cancelPendingPaste()
         if let session {
-            cancelPendingPaste()
             inject(session: session, closeAfter: false, completion: completion)
             return
         }
-        cancelPendingPaste()
         pending = completion
         guard !isStarting else { return }
         isStarting = true
@@ -67,13 +67,14 @@ final class RemoteDesktopPaster {
         cancelPendingPaste()
     }
 
+    /// Opens a portal session, the first of the three steps to a grant.
     private func createSession() {
-        let sessionToken = token("session")
+        let sessionToken = PortalRequest.makeToken("session")
         request(
             method: "CreateSession",
             values: [
                 RemoteDesktopPortalPayload.createOptions(
-                    request: token("request"), session: sessionToken)
+                    request: PortalRequest.makeToken("request"), session: sessionToken)
             ]
         ) { [weak self] result in
             guard let self else { return }
@@ -84,6 +85,9 @@ final class RemoteDesktopPaster {
         }
     }
 
+    /// Asks for the keyboard, with the last grant's token when one was kept.
+    ///
+    /// - Parameter session: The session's object path.
     private func selectDevices(session: String) {
         let restoreToken = tokenStore.load()
         request(
@@ -91,7 +95,7 @@ final class RemoteDesktopPaster {
             values: [
                 .objectPath(session),
                 RemoteDesktopPortalPayload.selectOptions(
-                    request: token("request"), restoreToken: restoreToken),
+                    request: PortalRequest.makeToken("request"), restoreToken: restoreToken),
             ]
         ) { [weak self] result in
             guard let self else { return }
@@ -103,12 +107,18 @@ final class RemoteDesktopPaster {
         }
     }
 
+    /// Starts the session, which is when the desktop asks the user.
+    ///
+    /// - Parameters:
+    ///   - session: The session's object path.
+    ///   - usedRestoreToken: Whether an earlier grant was offered, so no
+    ///     consent dialog is expected to take focus.
     private func start(session: String, usedRestoreToken: Bool) {
         request(
             method: "Start",
             values: [
                 .objectPath(session), .string(""),
-                RemoteDesktopPortalPayload.startOptions(request: token("request")),
+                RemoteDesktopPortalPayload.startOptions(request: PortalRequest.makeToken("request")),
             ]
         ) { [weak self] result in
             guard let self else { return }
@@ -177,10 +187,6 @@ final class RemoteDesktopPaster {
         pendingInjectionSession = nil
         takePending()?(.failure(PasteFailure.superseded))
         if let delayedSession, delayedSession != session { close(delayedSession) }
-    }
-
-    private func token(_ prefix: String) -> String {
-        "\(prefix)_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
     }
 
     private static func error(

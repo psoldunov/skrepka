@@ -59,6 +59,12 @@
             }
         }
 
+        /// Binds one parameter. Text is bound with its length, or SQLite would
+        /// stop at a NUL inside it.
+        ///
+        /// - Parameter value: The value to bind.
+        /// - Parameter index: The parameter's position, from 1.
+        /// - Throws: SQLite's error, or ``SQLiteStoreError/blobTooLarge(byteCount:)``.
         private func bind(_ value: SQLiteValue, at index: Int32) throws {
             switch value {
             case .null:
@@ -68,7 +74,10 @@
             case .double(let number):
                 try check(sqlite3_bind_double(handle, index, number))
             case .text(let string):
-                try check(sqlite3_bind_text(handle, index, string, -1, sqliteTransient))
+                let length = sqlite3_uint64(string.utf8.count)
+                try check(
+                    sqlite3_bind_text64(
+                        handle, index, string, length, sqliteTransient, UInt8(SQLITE_UTF8)))
             case .blob(let data):
                 try check(try bindBlob(data, at: index))
             }
@@ -124,9 +133,19 @@
             sqlite3_column_type(handle, index) == SQLITE_NULL
         }
 
+        /// The column's text, NULs inside it included.
+        ///
+        /// The length is asked for after the text: `sqlite3_column_text` may
+        /// convert the value, and the length is the converted one's. Bytes that
+        /// are not UTF-8 are repaired up to the first NUL, not refused: a nil here
+        /// would hide the row.
+        ///
+        /// - Parameter index: The column's position, from 0.
+        /// - Returns: The text, or nil for `NULL`.
         func text(_ index: Int32) -> String? {
             guard !isNull(index), let bytes = sqlite3_column_text(handle, index) else { return nil }
-            return String(cString: bytes)
+            let whole = UnsafeBufferPointer(start: bytes, count: Int(sqlite3_column_bytes(handle, index)))
+            return String(validating: whole, as: UTF8.self) ?? String(cString: bytes)
         }
 
         func integer(_ index: Int32) -> Int? {

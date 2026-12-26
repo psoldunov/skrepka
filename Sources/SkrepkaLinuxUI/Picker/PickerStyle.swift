@@ -30,14 +30,15 @@ enum PickerStyle {
     /// The overlay needs no margin at all, having the whole output to fade in.
     static let plainInset: Int32 = 32
 
-    /// The macOS-blue default, for a desktop that names no accent.
-    static let defaultAccent = SkrepkaPalette.defaultAccent
-
-    /// Installs the stylesheet for `appearance` at `scale` on the default
-    /// display.
+    /// Installs the stylesheet on the default display.
+    ///
+    /// - Parameters:
+    ///   - appearance: The desktop's look, for its accent.
+    ///   - isDark: Which mode's colours.
+    ///   - scale: The interface size.
     static func apply(_ appearance: AppearancePreference, isDark: Bool, scale: InterfaceScale) {
         CssInstaller.install(
-            css(isDark: isDark, accent: appearance.accent?.cssValue ?? defaultAccent, scale: scale),
+            css(isDark: isDark, accent: appearance.accentCSS, scale: scale),
             slot: .picker)
     }
 

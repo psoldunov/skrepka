@@ -171,27 +171,15 @@
             #expect(try #require(store.items.first).imageSize == ClipItem.ImageSize(width: 3, height: 2))
         }
 
-        @Test("Text learned from a peer draws no picture")
-        func drawsNoThumbnailForText() async throws {
-            let store = try SyncFixtures.makeStore()
-
-            try await store.capture(
-                SyncFixtures.meta("plain words"),
-                payloads: [Self.plainTextKey: Data("plain words".utf8)]
-            )
-
-            #expect(try #require(store.items.first).hasThumbnail == false)
-        }
-
         /// Bytes arriving for a row that holds none, where none of them is a
         /// picture: the fill has to land and the row has to stay a text row.
         @Test("Text bytes fetched later fill the row and draw nothing")
         func fillsATextRowWithoutDrawingAnything() async throws {
             let store = try SyncFixtures.makeStore()
-            let meta = SyncFixtures.meta("plain words")
+            let meta = EngineFixtures.meta("plain words")
 
             try await store.capture(meta, payloads: [:])
-            try await store.capture(meta, payloads: [Self.plainTextKey: Data("plain words".utf8)])
+            try await store.capture(meta, payloads: [EngineFixtures.plainTextKey: Data("plain words".utf8)])
 
             let summary = try #require(store.items.first)
             #expect(summary.hasThumbnail == false)
@@ -215,10 +203,6 @@
         private static let richTextKey = RepresentationKey(
             canonical: "text/rtf",
             origin: PasteboardType.rtf
-        )
-        private static let plainTextKey = RepresentationKey(
-            canonical: "text/plain;charset=utf-8",
-            origin: PasteboardType.string
         )
         private static let epoch = Date(timeIntervalSince1970: 1_000_000)
 
@@ -264,11 +248,11 @@
                 isPinned: LWWRegister(
                     value: false,
                     timestamp: epoch,
-                    deviceID: SyncFixtures.peerDevice
+                    deviceID: EngineFixtures.peerDevice
                 ),
                 imageWidth: width,
                 imageHeight: height,
-                originDeviceID: SyncFixtures.peerDevice,
+                originDeviceID: EngineFixtures.peerDevice,
                 representations: representations
             )
         }

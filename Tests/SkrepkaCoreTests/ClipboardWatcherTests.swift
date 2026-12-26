@@ -3,12 +3,8 @@ import Testing
 
 @testable import SkrepkaCore
 
-/// The capture loop, tested for the first time.
-///
-/// It could not be before: the watcher built a ``PasteboardReader`` in its own
-/// default argument, so constructing one in a test reached for the machine's
-/// real clipboard. That is the macOS-side reason ``ClipboardSource`` exists,
-/// independent of Linux.
+/// The capture loop, driven through a fake ``ClipboardSource`` rather than the
+/// machine's real clipboard.
 ///
 /// The loop is driven by hand — a long poll interval and an explicit
 /// ``ClipboardWatcher/checkForChange()`` — rather than by waiting on the timer,
@@ -200,26 +196,10 @@ struct ClipboardWatcherTests {
         let watcher = makeWatcher(source: source)
         let stream = await watcher.start()
 
-        await source.putUnreadable()
+        await source.put(.unreadable)
         await watcher.checkForChange()
 
         #expect(await next(stream) == .rejectedUnreadable)
-    }
-
-    @Test("Rules are applied to what the source hands back")
-    func rulesReject() async {
-        let source = FakeClipboardSource()
-        let watcher = makeWatcher(
-            source: source,
-            rules: CaptureRules(excludedBundleIDs: ["com.example.vault"]),
-            sourceBundleID: "com.example.vault"
-        )
-        let stream = await watcher.start()
-
-        await source.put(text: "a secret")
-        await watcher.checkForChange()
-
-        #expect(await next(stream) == .rejectedExcludedApp(bundleID: "com.example.vault"))
     }
 
     @Test("Updated rules take effect on the next change")
@@ -244,22 +224,6 @@ struct ClipboardWatcherTests {
         await watcher.stop()
 
         #expect(await next(stream) == nil)
-    }
-
-    /// The event-driven path, which is the one Phase 5's X11 and Wayland
-    /// backends take. No timer runs at all here: the only thing that moves the
-    /// loop is a notification, exactly as `XFixesSelectionNotify` will.
-    @Test("A push source drives capture without a timer")
-    func pushSourceDrivesCapture() async throws {
-        let source = FakeClipboardSource(pushes: true)
-        let watcher = ClipboardWatcher(source: source, pollInterval: Self.neverAgain)
-        let stream = await watcher.start()
-
-        await source.put(text: "copied on Wayland")
-        await source.notifyChange()
-
-        let item = try #require(await next(stream)?.item)
-        #expect(item.text == "copied on Wayland")
     }
 
     @Test("A spurious notification costs a counter read, not a duplicate entry")

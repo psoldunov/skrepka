@@ -55,12 +55,6 @@ struct StylesheetTests {
         #expect(css.contains("margin: \(PickerStyle.plainInset)px;"))
         #expect(css.contains("window.skrepka-overlay .skrepka-panel {\n  margin: 0;"))
         #expect(css.contains("background: \(SkrepkaPalette.dark.panel);"))
-        #expect(PickerStyle.defaultAccent == SkrepkaPalette.defaultAccent)
-    }
-
-    @Test("the two stylesheets live in different slots")
-    func slots() {
-        #expect(CssInstaller.Slot.picker.rawValue != CssInstaller.Slot.settings.rawValue)
     }
 
     @Test("every section has a title and an icon chain, in the Mac's order")

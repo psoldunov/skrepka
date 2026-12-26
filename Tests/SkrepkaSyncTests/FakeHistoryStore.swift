@@ -51,10 +51,10 @@ actor FakeHistoryStore: HistoryStoring {
             now: now)
     }
 
-    /// Strictly after the cursor, which is what `HistoryStoring` states and
-    /// what all three real engines do. This fake was inclusive until
-    /// ``HistoryStoringContractTests`` ran the same assertion against it and the
-    /// probe store — which is exactly what a shared suite is for.
+    /// The visible items strictly after the cursor, as `HistoryStoring` states.
+    ///
+    /// - Parameter cursor: The creation date to start after, or nil for all.
+    /// - Returns: The items, ordered by content hash.
     func syncIndex(since cursor: Date?) -> [SyncClipMeta] {
         items.values
             .filter { item in !item.isConcealed && (cursor.map { item.createdAt > $0 } ?? true) }
@@ -139,52 +139,29 @@ actor FakeHistoryStore: HistoryStoring {
         }
     }
 
+    /// Carries out one planned write.
+    ///
+    /// A dropped tombstone is pruned, not merely ignored: a store that keeps
+    /// expired rows reads them back into every later merge only to discard them
+    /// again.
+    ///
+    /// - Parameter action: The write to apply.
     private func apply(_ action: MergeAction) {
         switch action {
         case .insert(let meta):
             items[meta.contentHash] = items[meta.contentHash]?.combining(meta) ?? meta
         case .bumpCreatedAt(let contentHash, let date):
-            items[contentHash] = items[contentHash].map { bumped($0, to: date) }
+            items[contentHash] = items[contentHash].map { MergeReplica.copy($0, createdAt: date) }
         case .applyPin(let contentHash, let register):
-            items[contentHash] = items[contentHash].map { pinned($0, register) }
+            items[contentHash] = items[contentHash].map { MergeReplica.copy($0, isPinned: register) }
         case .deleteLocally(let contentHash), .evictLocally(let contentHash, _):
             items[contentHash] = nil
             payloads[contentHash] = nil
         case .recordTombstone(let tombstone):
             recordTombstone(tombstone)
         case .dropTombstone(let contentHash):
-            // The graveyard is pruned, not merely ignored: a store that keeps
-            // expired rows reads them back into every later merge only to
-            // discard them again.
             deletions[contentHash] = nil
         }
     }
 
-    private func bumped(_ meta: SyncClipMeta, to createdAt: Date) -> SyncClipMeta {
-        rebuilt(meta, createdAt: createdAt, isPinned: meta.isPinned)
-    }
-
-    private func pinned(_ meta: SyncClipMeta, _ register: LWWRegister<Bool>) -> SyncClipMeta {
-        rebuilt(meta, createdAt: meta.createdAt, isPinned: register)
-    }
-
-    private func rebuilt(
-        _ meta: SyncClipMeta,
-        createdAt: Date,
-        isPinned: LWWRegister<Bool>
-    ) -> SyncClipMeta {
-        SyncClipMeta(
-            contentHash: meta.contentHash,
-            kind: meta.kind,
-            preview: meta.preview,
-            createdAt: createdAt,
-            isPinned: isPinned,
-            isConcealed: meta.isConcealed,
-            imageWidth: meta.imageWidth,
-            imageHeight: meta.imageHeight,
-            sourceBundleID: meta.sourceBundleID,
-            originDeviceID: meta.originDeviceID,
-            representations: meta.representations
-        )
-    }
 }

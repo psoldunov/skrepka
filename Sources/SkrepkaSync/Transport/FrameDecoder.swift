@@ -21,15 +21,20 @@ struct FrameDecoder: ByteToMessageDecoder {
     /// A pairing frame holds a handshake, a small certificate and a device name.
     private static let maximumPairingBodyBytes = 64 * 1024
 
-    /// Called with the type byte of a frame this build does not recognise.
-    ///
-    /// Not optional and with no default, because the alternative shapes are a
-    /// silently discarded frame and a connection killed by a peer running a
-    /// newer protocol — and ``FrameError`` exists precisely to keep those two
-    /// apart.
-    let onUnknownFrame: @Sendable (UInt8) -> Void
-
     /// Reads one frame from the inbound buffer, checking pairing bodies before delivery.
+    ///
+    /// A frame of a type this build does not know is consumed and skipped: the
+    /// stream is still on a boundary, and a peer speaking a newer protocol is one
+    /// worth carrying on with. A length that cannot hold the type byte means the
+    /// stream is off a boundary, with nothing to resynchronise against. The
+    /// ceiling is added with `&+` for the reason `FrameCodec.decode` gives: the
+    /// clamp pins at `UInt32.max`, and `+ 1` on a pinned maximum traps.
+    ///
+    /// - Parameters:
+    ///   - context: The channel the decoded frame is fired on.
+    ///   - buffer: The bytes received and not yet consumed.
+    /// - Returns: Whether a frame was consumed or more bytes are needed.
+    /// - Throws: ``FrameError`` when the stream cannot be read further.
     mutating func decode(context: ChannelHandlerContext, buffer: inout ByteBuffer) throws -> DecodingState {
         guard
             let declared = buffer.getInteger(
@@ -39,12 +44,8 @@ struct FrameDecoder: ByteToMessageDecoder {
             )
         else { return .needMoreData }
 
-        // A length that cannot hold even the type byte means the stream is not
-        // on a frame boundary, and there is nothing to resynchronise against.
         guard declared >= 1 else { throw FrameError.truncated }
 
-        // `&+` for the reason `FrameCodec.decode` gives: the clamp pins at
-        // `UInt32.max`, and `+ 1` on a pinned maximum traps.
         let maximumBodyBytes =
             policy == .pairing ? Self.maximumPairingBodyBytes : SyncLimits.maximumFrameBodyBytes
         let ceiling = UInt32(clamping: maximumBodyBytes) &+ 1
@@ -58,30 +59,15 @@ struct FrameDecoder: ByteToMessageDecoder {
         var frameData = Data(frameBody)
 
         do {
-            // Handed exactly one frame's worth of bytes, so a nil return would
-            // mean the two length checks disagree. It cannot happen, and if it
-            // ever did, a stream this handler no longer understands is fatal.
             guard let frame = try FrameCodec.decode(from: &frameData) else {
                 throw FrameError.truncated
             }
             if policy == .pairing { _ = try FrameCodec.message(from: frame) }
             context.fireChannelRead(wrapInboundOut(frame))
-        } catch FrameError.unknownMessageType(let rawValue) {
-            // The frame was consumed above, so the stream is still on a
-            // boundary and the next one is readable. A peer speaking a newer
-            // protocol version is a peer worth carrying on with.
-            onUnknownFrame(rawValue)
+        } catch FrameError.unknownMessageType {
+            return .continue
         }
         return .continue
     }
 
-    mutating func decodeLast(
-        context: ChannelHandlerContext,
-        buffer: inout ByteBuffer,
-        seenEOF: Bool
-    ) throws -> DecodingState {
-        // A whole frame can arrive in the same read as the close, so this runs
-        // the same decode rather than discarding what is left.
-        try decode(context: context, buffer: &buffer)
-    }
 }

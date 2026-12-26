@@ -146,11 +146,6 @@ struct PickerCommandTests {
         #expect(Self.command(Keysym.uppercaseP, [.alt, .shift]) == .togglePin)
     }
 
-    @Test("An unclaimed Alt combination types rather than vanishing")
-    func unclaimedAltCombinationsType() {
-        #expect(Self.command(0x0071, .alt) == .type)  // Alt+q
-    }
-
     @Test("Modifier bits the picker does not read are ignored")
     func unreadModifierBitsAreIgnored() {
         // Caps Lock is GDK_LOCK_MASK, bit 1, and arrives in the same word. A

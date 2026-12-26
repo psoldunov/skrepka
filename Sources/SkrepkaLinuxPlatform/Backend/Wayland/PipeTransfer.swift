@@ -10,8 +10,7 @@ enum LinuxClipboardLimits {
     /// Largest payload accepted for one representation.
     ///
     /// The protocol's own ceiling rather than a second number: an item too
-    /// large to sync is too large to capture, and `SyncLimitsTests` already
-    /// pins that to `CaptureRules.defaultMaximumItemBytes`.
+    /// large to sync is too large to capture.
     static let maximumRepresentationBytes = SyncLimits.maximumPayloadBytes
 
     /// How long one transfer may take before it is abandoned.
@@ -40,17 +39,10 @@ final class InboundTransfer {
     let target: String
     let fileDescriptor: Int32
     private(set) var bytes = Data()
-    private(set) var outcome: Outcome?
-
-    enum Outcome: Equatable {
-        case complete
-        /// Over ``LinuxClipboardLimits/maximumRepresentationBytes``. The bytes
-        /// read so far are discarded rather than stored truncated — half an
-        /// image is not a smaller image.
-        case tooLarge
-        case timedOut
-        case failed(errno: Int32)
-    }
+    /// Whether the transfer has ended, however it ended.
+    private(set) var isFinished = false
+    /// Whether the owner sent everything, so ``bytes`` is the whole payload.
+    private(set) var isComplete = false
 
     private let deadline: ContinuousClock.Instant
     private var scratch = [UInt8](repeating: 0, count: LinuxClipboardLimits.chunkBytes)
@@ -61,23 +53,25 @@ final class InboundTransfer {
         deadline = now.advanced(by: LinuxClipboardLimits.transferTimeout)
     }
 
-    var isFinished: Bool { outcome != nil }
-
     /// Reads whatever is available right now.
     ///
     /// Called only when `poll` has said the descriptor is readable, so a single
     /// `EAGAIN` means the writer got there first and there is nothing to do —
-    /// not an error.
+    /// not an error. The end of the file is the owner closing its end, which is
+    /// how the protocol says a transfer ends.
+    ///
+    /// A payload over ``LinuxClipboardLimits/maximumRepresentationBytes`` is
+    /// discarded rather than stored truncated — half an image is not a smaller
+    /// image.
     func readAvailable() {
-        guard outcome == nil else { return }
+        guard !isFinished else { return }
         while true {
             let read = scratch.withUnsafeMutableBytes { buffer in
                 Glibc.read(fileDescriptor, buffer.baseAddress, buffer.count)
             }
             if read == 0 {
-                // EOF. The owner closed its end, which is how the protocol says
-                // a transfer ends.
-                finish(.complete)
+                isComplete = true
+                finish()
                 return
             }
             if read < 0 {
@@ -87,7 +81,7 @@ final class InboundTransfer {
             bytes.append(contentsOf: scratch[0..<read])
             guard bytes.count <= LinuxClipboardLimits.maximumRepresentationBytes else {
                 bytes.removeAll(keepingCapacity: false)
-                finish(.tooLarge)
+                finish()
                 return
             }
         }
@@ -98,39 +92,43 @@ final class InboundTransfer {
     /// `EINTR` is a signal that arrived mid-call and nothing more. `EAGAIN` and
     /// `EWOULDBLOCK` mean the writer has not caught up, which is not an error
     /// and not a reason to stop waiting. Anything else ends the transfer.
+    ///
+    /// - Returns: True after `EINTR` alone.
     private func handleReadError() -> Bool {
         switch errno {
         case EINTR: return true
         case EAGAIN, EWOULDBLOCK: return false
         default:
-            finish(.failed(errno: errno))
+            finish()
             return false
         }
     }
 
     /// Abandons the transfer if it has run out of time.
+    ///
+    /// - Parameter now: The time to hold the deadline against.
     func expireIfOverdue(now: ContinuousClock.Instant = .now) {
-        guard outcome == nil, now >= deadline else { return }
+        guard !isFinished, now >= deadline else { return }
         bytes.removeAll(keepingCapacity: false)
-        finish(.timedOut)
+        finish()
     }
 
-    /// Closes the descriptor and records why.
+    /// Ends the transfer and closes the descriptor.
     ///
     /// Closing here rather than at the call site is what makes every exit from
     /// a transfer — EOF, overflow, timeout, error — release the descriptor. A
     /// backend that leaks one per clipboard change runs out of them in an
     /// afternoon of ordinary use.
-    private func finish(_ outcome: Outcome) {
-        self.outcome = outcome
+    private func finish() {
+        isFinished = true
         close(fileDescriptor)
     }
 
     /// Releases the descriptor for a transfer abandoned without finishing —
     /// the event loop shutting down under it.
     func cancel() {
-        guard outcome == nil else { return }
-        finish(.failed(errno: ECANCELED))
+        guard !isFinished else { return }
+        finish()
     }
 }
 

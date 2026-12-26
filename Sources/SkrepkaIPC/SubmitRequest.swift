@@ -8,11 +8,6 @@ import Foundation
 /// compositor, where it can see a copy happen, and this is how it hands one
 /// over. Nothing else should call it: a client that submits what the daemon can
 /// already see records every copy twice.
-///
-/// Designing it now rather than with the extension is the phase plan's own
-/// instruction, and the reason is that the extension ships through a review
-/// queue — an interface retrofitted around a JavaScript client written later is
-/// one the daemon cannot change afterwards.
 public struct SubmitRequest: SkrepkaDocument, Hashable {
     public let version: UInt32
 
@@ -119,10 +114,7 @@ public struct SubmitRequest: SkrepkaDocument, Hashable {
     /// decoded.
     ///
     /// Checked before ``decodedRepresentations()`` so a hostile caller cannot
-    /// force the decode allocation it is meant to be refused for. Base64 is 4
-    /// output bytes per 3 input, so the encoded length is a sound upper bound
-    /// on the decoded one; this is deliberately generous rather than exact —
-    /// the precise check still runs on the decoded bytes afterwards.
+    /// force the decode allocation it is meant to be refused for.
     ///
     /// Deliberately not folded into ``decodedRepresentations()``: nil there
     /// already means "not valid base64", and a value that meant two things

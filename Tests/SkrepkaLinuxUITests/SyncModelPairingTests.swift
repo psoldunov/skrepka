@@ -194,6 +194,25 @@ struct SyncModelPairingTests {
         #expect(again.effects.isEmpty)
     }
 
+    @Test("a peer dialling while the yes to this device's own dial is on its way is left to that answer")
+    func crossingWhileAnswering() {
+        let dial = SyncAction.pair(deviceID: Fixture.deckID)
+        let outgoing = Fixture.proposal(direction: PairingProposalDocument.Direction.outgoing)
+        let accept = SyncAction.answer(deviceID: Fixture.deckID, accept: true)
+        let answering = Self.withDeckInSight.sending(dial)
+            .applying(.finished(dial, .proposed(outgoing), refreshed: nil), now: Fixture.now).model
+            .sending(accept)
+        let again = answering.applying(.pairingRequested(Fixture.proposal()), now: Fixture.now)
+        #expect(again.model.prompt == answering.prompt)
+        #expect(again.effects.isEmpty)
+
+        let paired = again.model.applying(
+            .finished(accept, .answered(.succeeded("paired", subject: Fixture.deckID)), refreshed: nil),
+            now: Fixture.now)
+        #expect(paired.model.prompt == nil)
+        #expect(paired.model.notice != nil)
+    }
+
     @Test("an outgoing proposal on the signal is ignored — it answers a dial, not a request")
     func outgoingSignalIgnored() {
         let model = Self.withDeckInSight.applying(

@@ -1,9 +1,9 @@
 import Foundation
-import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaTestSupport
 import Testing
 
+@testable import SkrepkaCore
 @testable import SkrepkaDaemon
 
 /// `Settings` and `SetSettings`: what the Settings window and `skrepka config`
@@ -23,15 +23,6 @@ struct DaemonSettingsMemberTests {
         return options
     }
 
-    static func item(_ text: String, age: TimeInterval) -> ClipItem {
-        ClipItem(
-            kind: .text,
-            text: text,
-            payload: ClipPayload(representations: ["public.utf8-plain-text": Data(text.utf8)]),
-            createdAt: Date().addingTimeInterval(-age)
-        )
-    }
-
     @Test("with no file the document is today's defaults, and --no-sync locks sync off")
     func defaultsAndLock() async throws {
         let daemon = try Daemon(options: Self.options(), environment: [:])
@@ -45,13 +36,25 @@ struct DaemonSettingsMemberTests {
         #expect(document.protectedMarkers.contains("org.nspasteboard.TransientType"))
     }
 
+    @Test("a history that cannot be read is said to be unreadable, and the settings still are")
+    func unreadableHistory() async throws {
+        let daemon = try Daemon(options: Self.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
+        try await daemon.store.dropHistoryTable()
+        let document = await daemon.settingsDocument()
+        #expect(document.history.problem == "the history could not be read")
+        #expect(document.retention.maximumItems == 500)
+    }
+
     @Test("a lowered cap is saved, evicts at once, writes no tombstones, and announces it")
     func loweredCapEvicts() async throws {
         let options = Self.options()
         let daemon = try Daemon(options: options, environment: [:])
         TemporaryFolders.atEnd { await daemon.stop() }
         for index in 0..<4 {
-            _ = await daemon.store.capture(Self.item("entry \(index)", age: Double(10 - index)))
+            _ = await daemon.store.capture(
+                DaemonHistoryTests.item(
+                    "entry \(index)", createdAt: Date().addingTimeInterval(-Double(10 - index))))
         }
         let changes = await daemon.historyChanges()
 
@@ -107,12 +110,22 @@ struct DaemonSettingsMemberTests {
     func sweepAgesOut() async throws {
         let daemon = try Daemon(options: Self.options(), environment: [:])
         TemporaryFolders.atEnd { await daemon.stop() }
-        _ = await daemon.store.capture(Self.item("fresh", age: 60))
+        _ = await daemon.store.capture(
+            DaemonHistoryTests.item("fresh", createdAt: Date().addingTimeInterval(-60)))
         #expect(await daemon.applySettings(SettingsPatch(maximumAgeDays: 1)).ok)
         // A minute old passes a one-day limit today; two days from now it
         // does not, with nothing captured in between.
         let evicted = try await daemon.store.sweepRetention(now: Date().addingTimeInterval(2 * 86_400))
         #expect(evicted == 1)
         #expect(await daemon.settingsDocument().history.entries == 0)
+    }
+}
+
+extension SQLiteHistoryStore {
+    /// Removes the history table, so that every read of it fails.
+    ///
+    /// - Throws: What the database throws.
+    fileprivate func dropHistoryTable() throws {
+        try database.run("DROP TABLE clip")
     }
 }

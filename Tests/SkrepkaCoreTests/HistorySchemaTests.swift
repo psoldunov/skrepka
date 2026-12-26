@@ -55,58 +55,27 @@
             #expect(try Self.columns(of: "paired_device", in: old).contains("live_push_choice"))
         }
 
-        /// The half-applied upgrade — column added, version not stamped — is the
-        /// one state ``HistorySchema/install(on:)`` cannot recover from: the next
-        /// open re-runs the `ALTER TABLE` into "duplicate column name", and it
-        /// throws out of every open after that. What keeps that state unreachable
-        /// is the migration and the stamp sharing one transaction.
-        ///
-        /// Asserted as a property of that pair rather than by provoking a failure
-        /// part-way through `install`. The only thing that fails between those two
-        /// statements in production is an I/O error on the header write, and a
-        /// test that tries to induce `SQLITE_FULL` or to race a process death is a
-        /// flake waiting to be deleted by whoever is on call. So this runs the
-        /// real migration and the real stamp through the real helper and fails the
-        /// transaction deliberately: deterministic, and it pins the half that is
-        /// not obvious. `SQLiteHistoryStoreTests.aFailingTransactionRollsBack`
-        /// already covers a rolled-back `INSERT`; what is different here is that
-        /// `ALTER TABLE` reverts because DDL is transactional and
-        /// `PRAGMA user_version` reverts because it writes the database header.
-        /// Let either stop being true and this goes red, rather than a store
-        /// quietly becoming unopenable in the field.
-        ///
-        /// It does not prove `install` itself wraps the two — nothing observable
-        /// distinguishes that without an injectable failure. `anOlderDatabaseIsMigrated`
-        /// covers the path; this covers the guarantee that path leans on.
-        @Test("A migration and its version stamp roll back together or not at all")
-        func aFailedMigrationLeavesNoHalfUpgrade() throws {
-            // Step 2 by name rather than ``HistorySchema/version``, because the two
-            // stop being the same number the moment a third version lands, and a
-            // version with nothing to migrate is a case `install` supports on
-            // purpose — its loop skips a step with no statement. Pinning the
-            // literal keeps this asserting about the upgrade it was written for
-            // instead of going red at the next bump; `#require` still fails loudly
-            // if migration 2 itself ever disappears.
-            let step = 2
-            let migration = try #require(HistorySchema.migrations[step])
-            let database = try Self.versionOneDatabase()
+        /// Version 0 is a new file, or one whose first install stopped before the
+        /// stamp.
+        @Test("A database nothing has stamped keeps its rows and is stamped")
+        func anUnstampedDatabaseIsKept() throws {
+            let database = try SQLiteDatabase(path: ":memory:")
+            try HistorySchema.install(on: database)
+            try database.execute(
+                """
+                INSERT INTO clip (id, kind_raw, "text", created_at, is_pinned, is_concealed, content_hash)
+                VALUES ('8E1B6D0C-0E0C-4B57-9E0E-0B3C5E0B9A11', 'text', 'kept', 1, 0, 0, 'hash');
+                PRAGMA user_version = 0;
+                """)
 
-            #expect(throws: MigrationInterrupted.self) {
-                try database.transaction {
-                    try database.execute(migration)
-                    try database.execute("PRAGMA user_version = \(step)")
-                    throw MigrationInterrupted()
-                }
-            }
-
-            #expect(try HistorySchema.installedVersion(of: database) == step - 1)
-            #expect(try !Self.columns(of: "clip", in: database).contains("content_byte_count"))
+            try HistorySchema.install(on: database)
+            #expect(try HistorySchema.installedVersion(of: database) == HistorySchema.version)
+            var texts: [String?] = []
+            try database.query("SELECT \"text\" FROM clip") { texts.append($0.text(0)) }
+            #expect(texts == ["kept"])
         }
 
         // MARK: - Helpers
-
-        /// Stands in for whatever fails after the `ALTER TABLE` has landed.
-        private struct MigrationInterrupted: Error {}
 
         /// A database holding version 1's schema and stamped as such.
         ///

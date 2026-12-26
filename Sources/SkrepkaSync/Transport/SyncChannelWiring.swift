@@ -47,6 +47,8 @@ struct SyncChannelWiring: Sendable {
     /// ``IdleTimeoutHandler`` sits downstream of it and acts on the event. In
     /// the other order the event would travel away from the handler that has to
     /// see it, and the pipeline would have a timer and no timeout.
+    ///
+    /// - Returns: The handlers, head first.
     func inboundHandlers() -> [any ChannelHandler] {
         let diagnostics = diagnostics
         let frames = frames
@@ -54,17 +56,12 @@ struct SyncChannelWiring: Sendable {
             IdleStateHandler(readTimeout: readTimeout),
             IdleTimeoutHandler(),
             ByteToMessageHandler(
-                FrameDecoder(policy: policy, onUnknownFrame: { diagnostics.recordUnknownFrame($0) })
+                FrameDecoder(policy: policy)
             ),
             FrameSink(
                 deliver: { frames.deliver($0) },
                 finish: { frames.finish() },
-                fail: { error in
-                    if let frameError = error as? FrameError, case .malformedBody(let reason) = frameError {
-                        diagnostics.recordMalformedBody(reason)
-                    }
-                    diagnostics.recordFailure(error)
-                }
+                fail: { diagnostics.recordFailure($0) }
             ),
         ]
     }

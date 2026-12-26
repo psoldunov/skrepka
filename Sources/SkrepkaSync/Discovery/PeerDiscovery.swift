@@ -2,35 +2,14 @@ import Foundation
 
 /// Publishing this device on the local network, and finding the others.
 ///
-/// Three conformances across the project's life, and the shape below is what
-/// all three can honestly implement rather than what any one of them makes
-/// easiest:
-///
-/// - **`BonjourDiscovery`** (this phase, macOS). Browses with `NWBrowser`,
-///   publishes with `DNSServiceRegister` and resolves with
-///   `DNSServiceResolve`. Publishing cannot use `NWListener`: an `NWListener`
-///   binds a socket of its own, so it cannot advertise the port swift-nio is
-///   already listening on — measured, not assumed, and recorded in
-///   ``BonjourDiscovery``.
-/// - **`AvahiDiscovery`** (Phase 6, Linux, where `avahi-daemon` runs). Talks to
-///   `org.freedesktop.Avahi` over D-Bus. ``updateAdvertisement(_:)`` becomes
-///   `Server.EntryGroupNew` then `EntryGroup.AddService` and `Commit`;
-///   ``startBrowsing()`` becomes `ServiceBrowserNew` and its `ItemNew` /
-///   `ItemRemove` signals; ``resolve(_:timeout:)`` becomes
-///   `ServiceResolverNew`. Two things about it shaped this protocol: avahi's
-///   browse signals carry no TXT record, which is why ``DiscoveredPeer`` has an
-///   ``DiscoveredPeer/AdvertisementState/unread`` state rather than an
-///   optional advertisement; and `AddService` takes `txt` as `aay`, raw
-///   `key=value` byte arrays, which is why ``TXTRecord`` is ordered byte pairs
-///   with ``TXTRecord/avahiEntries`` rather than a `[String: String]`.
-/// - **`EmbeddedMDNSDiscovery`** (Phase 6, Linux, where it does not). A
-///   vendored mDNS responder owning its own multicast socket. It needs exactly
-///   what avahi needs — no TXT until a resolve, an interface index to send
-///   queries on, and an event stream rather than a snapshot — plus the ability
-///   to fail at construction, which ``DiscoveryError/responderUnavailable``
-///   covers: co-binding UDP 5353 works for multicast but only one process
-///   receives unicast replies, so this conformance is the fallback and must be
-///   able to say it cannot run.
+/// The shape is what every responder can honestly implement. Browse signals can
+/// arrive with no TXT record until a peer is resolved, which is why
+/// ``DiscoveredPeer`` has an ``DiscoveredPeer/AdvertisementState/unread`` state
+/// rather than an optional advertisement. TXT entries are raw `key=value` byte
+/// arrays in order (avahi's `AddService` takes `aay`), which is why
+/// ``TXTRecord`` is ordered byte pairs with ``TXTRecord/avahiEntries`` rather
+/// than a `[String: String]`. A responder can also fail to start, which
+/// ``DiscoveryError/responderUnavailable`` covers.
 ///
 /// Constrained to `Actor` rather than `Sendable`. Every conformance owns
 /// mutable machinery that callbacks from another thread write into — a

@@ -1,5 +1,4 @@
 import Foundation
-import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -7,7 +6,7 @@ import Testing
 /// Launch at login as the text of `~/.config/autostart/…desktop`: off is
 /// `Hidden=true` in the entry, per the freedesktop Autostart spec, not a
 /// deleted file an upgrade would put back.
-@Suite("Settings: the autostart entry", .temporaryFolders)
+@Suite("Settings: the autostart entry")
 struct AutostartFileTests {
     static let installed = """
         [Desktop Entry]
@@ -80,20 +79,15 @@ struct AutostartFileTests {
     func quoting() {
         #expect(AutostartFile.execQuoted("/home/deck/bin/skrepka-gui") == "/home/deck/bin/skrepka-gui")
         #expect(AutostartFile.execQuoted("/home/my deck/skrepka-gui") == "\"/home/my deck/skrepka-gui\"")
-        #expect(AutostartFile.execQuoted("/a$b") == "\"/a\\$b\"")
+        #expect(AutostartFile.execQuoted("/a$b") == #""/a\\$b""#)
+        #expect(AutostartFile.execQuoted("/a`b\"c") == #""/a\\`b\\"c""#)
+        #expect(AutostartFile.execQuoted(#"/a\b"#) == #""/a\\\\b""#)
     }
 
-    @Test("the entry on disk round-trips through the switch")
-    func onDisk() throws {
-        let directory = TemporaryFolders.path("autostart")
-        let entry = AutostartEntry(
-            file: directory.appendingPathComponent("autostart").appendingPathComponent(
-                AutostartFile.fileName),
-            executable: "/usr/bin/skrepka-gui")
-        #expect(!entry.status.isEnabled)
-        #expect(entry.setEnabled(true) == AutostartStatus(isEnabled: true))
-        #expect(entry.setEnabled(false) == AutostartStatus(isEnabled: false))
-        let text = try String(contentsOf: entry.file, encoding: .utf8)
-        #expect(text.contains("Hidden=true"))
+    @Test("a percent sign is doubled, or a launcher reads it as a field code")
+    func percentSign() {
+        #expect(AutostartFile.execQuoted("/home/100%dir/skrepka-gui") == "/home/100%%dir/skrepka-gui")
+        #expect(AutostartFile.execQuoted("/my 100%/skrepka-gui") == "\"/my 100%%/skrepka-gui\"")
     }
+
 }

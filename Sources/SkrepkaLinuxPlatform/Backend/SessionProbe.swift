@@ -128,6 +128,18 @@ public struct SessionProbe: Sendable {
     /// opened and closed here rather than handed on: the backend that gets
     /// chosen opens its own, and a probe that leaked a display connection into
     /// the chosen backend would make the two impossible to test apart.
+    ///
+    /// With a `DISPLAY` set, the clipboard session's I/O error handler goes in
+    /// for good before the X11 check. ``XDisplayProbe`` puts back the handler it
+    /// found, and Xlib's default there would undo the one a session on another
+    /// thread had installed meanwhile. Only for a process that lets Skrepka own
+    /// that process-wide handler, as `skrepkad` and `skrepka-clip-probe` do: GTK
+    /// needs its own, so the app must not run this.
+    ///
+    /// - Parameter environment: Supplies the Wayland and X11 display names and
+    ///   the desktop's name.
+    /// - Returns: The backend this session can use, what it was chosen from, and
+    ///   any problem that keeps the clipboard from being captured.
     public func run(environment: [String: String] = ProcessInfo.processInfo.environment) -> Report {
         let waylandDisplay = environment["WAYLAND_DISPLAY"]
         let globals = waylandDisplay.map { WaylandGlobals.enumerate(displayName: $0) } ?? []

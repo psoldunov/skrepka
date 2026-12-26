@@ -13,6 +13,14 @@ struct TrayPixmap: Sendable, Equatable {
         ])
     }
 
+    /// Draws the tray icon for a host that cannot find `skrepka-tray` in the icon
+    /// theme.
+    ///
+    /// The themed SVG follows the panel's text colour, and this cannot know it. So
+    /// it is a light mark with a dark edge, which reads on a dark panel and on a
+    /// light one. The inset matches the SVG's: (1 - 0.76 × 0.8) / 2.
+    /// - Parameter size: The width and height, in pixels.
+    /// - Returns: The picture, or nil when Cairo cannot draw it.
     static func render(size: Int32) -> TrayPixmap? {
         guard let surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, size, size) else { return nil }
         defer { cairo_surface_destroy(surface) }
@@ -23,14 +31,7 @@ struct TrayPixmap: Sendable, Equatable {
         cairo_set_operator(cairo, CAIRO_OPERATOR_CLEAR)
         cairo_paint(cairo)
         cairo_set_operator(cairo, CAIRO_OPERATOR_OVER)
-        // 80% of the 0.76-wide mark the 0.12 inset used to leave, to match the
-        // tray SVG: (1 - 0.76 × 0.8) / 2.
         let inset = Double(size) * 0.196
-        // Only drawn when the host cannot find `skrepka-tray` in the icon
-        // theme — the SVG follows the panel's text colour, and this cannot know
-        // it. So a light mark with a dark edge, which reads on either: the
-        // near-black mark 0.2.1 drew vanished on a dark panel, SteamOS's
-        // default, and a plain light one would vanish on Breeze's light one.
         MarkRenderer.outlinedMark(
             cairo,
             in: .init(

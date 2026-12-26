@@ -71,11 +71,6 @@ public struct DaemonProxy: Sendable {
         try await invoke(SkrepkaInterface.Member.copy, selector)
     }
 
-    /// Records the clipboard change observed by a client.
-    public func submit(_ request: SubmitRequest) async throws -> ActionDocument {
-        try await invoke(SkrepkaInterface.Member.submit, request)
-    }
-
     /// Requests an immediate index exchange and reports the outcome.
     public func syncNow() async throws -> ActionDocument {
         try await invoke(SkrepkaInterface.Member.syncNow, ())
@@ -242,10 +237,16 @@ public struct DaemonProxy: Sendable {
     /// Every request goes out with ``timeout`` on it, and the library's
     /// deadline error becomes one the CLI can give advice about — `DBusError`
     /// reaching the user as `String(describing:)` says nothing they can act on.
+    ///
+    /// - Parameters:
+    ///   - request: The method call.
+    ///   - member: The member called, for the error.
+    /// - Returns: The reply, or nil when the bus gave none.
+    /// - Throws: ``IPCError/timedOut(member:after:)``, or what the connection throws.
     private func send(_ request: DBusRequest, member: String) async throws -> DBusMessage? {
         do {
             return try await connection.send(
-                request, timeoutNanoseconds: SkrepkaBus.nanoseconds(timeout))
+                request, timeoutNanoseconds: timeout.wholeNanoseconds)
         } catch DBusError.timeout {
             throw IPCError.timedOut(member: member, after: timeout)
         }
@@ -254,18 +255,27 @@ public struct DaemonProxy: Sendable {
 
 extension DBusMessage {
     /// The `errorName` header, which the library carries but exposes no
-    /// accessor for.
-    var errorName: String? {
-        guard
-            case .string(let name) = headerFields.first(where: { $0.code == .errorName })?
-                .variant.value
+    /// accessor for; nil when the message has none.
+    public var errorName: String? {
+        Self.errorName(in: headerFields.map { (code: $0.code, value: $0.variant.value) })
+    }
+
+    /// Reads the error name from header values, so that captured headers can
+    /// be checked without a live bus.
+    ///
+    /// - Parameter fields: Each header's code and value.
+    /// - Returns: The name, or nil when there is no string-valued one.
+    public static func errorName(
+        in fields: [(code: HeaderField.Code, value: DBusValue)]
+    ) -> String? {
+        guard case .string(let name) = fields.first(where: { $0.code == .errorName })?.value
         else { return nil }
         return name
     }
 
     /// The human half of an error reply. D-Bus convention puts it first in the
     /// body as a string; a service that omits it is within its rights.
-    var errorDetail: String {
+    public var errorDetail: String {
         guard case .string(let detail) = body.first else { return "" }
         return detail
     }

@@ -25,6 +25,8 @@ extension HistoryStoringTests {
         #expect(try await store.pairedPeer(peer.deviceID) == nil)
     }
 
+    /// Re-pairing under a new name must reset neither the mark, or forcing one
+    /// re-pair would be enough to erase it, nor the user's live-push refusal.
     @Test("The protocol high-water mark only ever rises", arguments: HistoryStoreEngine.all)
     func protocolMarkOnlyRises(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(engine)
@@ -43,11 +45,17 @@ extension HistoryStoringTests {
         try await store.recordProtocolVersion(.v1, for: peer.deviceID)
         #expect(try await store.highestProtocolVersion(for: peer.deviceID) == v2)
 
-        // Re-pairing must not reset it either, or forcing one re-pair would be
-        // enough to erase the mark.
-        try await store.savePairedPeer(peer.renamed("Peer, renamed"))
+        try await store.setLivePushChoice(.off, for: peer.deviceID)
+        try await store.savePairedPeer(
+            PairedPeer(
+                certificateDER: peer.certificateDER,
+                deviceName: "Peer, renamed",
+                platform: peer.platform,
+                pairedAt: peer.pairedAt
+            ))
         #expect(try await store.pairedPeer(peer.deviceID)?.deviceName == "Peer, renamed")
         #expect(try await store.highestProtocolVersion(for: peer.deviceID) == v2)
+        #expect(try await store.livePushChoice(for: peer.deviceID) == .off)
 
         // Forgetting a peer forgets its mark: a forgotten device is a stranger
         // again, which is what makes re-pairing mean anything.
@@ -163,7 +171,7 @@ extension HistoryStoringTests {
 
         // Re-pairing does not reset a choice the user made about this machine.
         try await store.setLivePushChoice(.off, for: peer.deviceID)
-        try await store.savePairedPeer(peer.renamed("Peer, renamed"))
+        try await store.savePairedPeer(peer)
         #expect(try await store.livePushChoice(for: peer.deviceID) == .off)
 
         // Forgetting it does, because a forgotten device is a stranger again.

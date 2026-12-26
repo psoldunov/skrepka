@@ -12,7 +12,9 @@ struct PeerRecordWatch: Sendable, Hashable {
     /// One cache entry; identical bytes on another interface expire independently.
     struct Record: Sendable, Hashable {
         let rdata: [UInt8]
+        // periphery:ignore - read by the synthesized Hashable, which keeps equal bytes on two interfaces apart
         let interfaceIndex: Int32
+        // periphery:ignore - read by the synthesized Hashable, which keeps IPv4 and IPv6 reports apart
         let networkProtocol: Int32
     }
 

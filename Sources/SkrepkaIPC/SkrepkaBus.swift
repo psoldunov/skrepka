@@ -32,22 +32,6 @@ public enum SkrepkaBus {
     /// the daemon's bound by `SkrepkaBusClientTests`.
     public static let pairingCallTimeout: Duration = .seconds(45)
 
-    /// A `Duration` as whole nanoseconds, which is the unit
-    /// `DBusClient.Connection.send(_:timeoutNanoseconds:)` takes.
-    ///
-    /// Saturating rather than trapping: a negative or absurd `Duration` would
-    /// be a programming error, and crashing the CLI over one is a worse answer
-    /// than waiting.
-    public static func nanoseconds(_ duration: Duration) -> UInt64 {
-        let (seconds, attoseconds) = duration.components
-        guard seconds >= 0 else { return 0 }
-        let whole = UInt64(seconds).multipliedReportingOverflow(by: 1_000_000_000)
-        guard !whole.overflow else { return .max }
-        let fraction = UInt64(max(0, attoseconds) / 1_000_000_000)
-        let total = whole.partialValue.addingReportingOverflow(fraction)
-        return total.overflow ? .max : total.partialValue
-    }
-
     /// EXTERNAL authentication, which on a Unix socket is the only mechanism a
     /// session bus accepts and needs no cookie file.
     ///

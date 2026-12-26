@@ -38,7 +38,6 @@ extension XClipboardSession {
         readDetectedAt = detectedAt
         payloads = [:]
         advertisedNames = []
-        remainingTargets = []
         readDeadline = ContinuousClock.now.advanced(by: LinuxClipboardLimits.transferTimeout)
         phase = .targets
         XDeleteProperty(display, window, atoms.transferProperty)
@@ -55,11 +54,17 @@ extension XClipboardSession {
     }
 
     /// A reply to one of our own conversions.
+    ///
+    /// A property of `None` is the only refusal signal the protocol has
+    /// (ICCCM §2.2). ``phase`` alone decides what a reply is for, so a data reply
+    /// that arrives while none is awaited is dropped. A late reply to a
+    /// conversion abandoned for a newer selection is not told apart: while the
+    /// newer read is waiting, data or a refusal counts as its answer.
+    ///
+    /// - Parameter event: The server's `SelectionNotify`.
     func handle(selectionNotify event: XSelectionEvent) {
         note(time: event.time)
         guard let display, let atoms, event.selection == atoms.clipboard else { return }
-        // ICCCM §2.2: a property of `None` is the only refusal signal the
-        // protocol has. There is no error code to read.
         guard event.property != 0 else {
             refusedConversion()
             return
@@ -67,11 +72,7 @@ extension XClipboardSession {
 
         switch phase {
         case .targets:
-            guard
-                let value = XProperty.read(
-                    display: display, window: window, property: atoms.transferProperty, delete: true
-                )
-            else {
+            guard let value = takeTransfer() else {
                 finishRead()
                 return
             }
@@ -79,9 +80,6 @@ extension XClipboardSession {
         case .data(let target):
             readOneTarget(target)
         case .idle, .incremental, .discarding:
-            // A reply to a conversion that has already been abandoned — a
-            // newer selection arrived while this one was in flight. Dropped
-            // rather than merged: its bytes belong to a clipboard that is gone.
             XDeleteProperty(display, window, atoms.transferProperty)
         }
     }
@@ -133,26 +131,22 @@ extension XClipboardSession {
     }
 
     /// Reads the reply for one target, or starts draining it incrementally.
+    ///
+    /// Deleting an `INCR` property starts the transfer (ICCCM §2.7.2), and
+    /// ``takeTransfer()`` has just done so. From that moment the owner may write
+    /// its first chunk there, so a second delete here could erase it, and
+    /// `PropertyChangeMask` is selected at connect because selecting late races it.
+    ///
+    /// - Parameter target: The target the reply answers.
     private func readOneTarget(_ target: Atom) {
-        guard let display, let atoms else { return }
-        guard
-            let value = XProperty.read(
-                display: display, window: window, property: atoms.transferProperty, delete: true
-            )
-        else {
+        guard let atoms else { return }
+        guard let value = takeTransfer() else {
             fetchNextTarget()
             return
         }
 
         guard value.type != atoms.incr else {
-            // ICCCM §2.7.2: deleting the INCR property is what starts the
-            // transfer. `PropertyChangeMask` is already selected on our window
-            // — set at connect rather than here, because the owner may begin
-            // appending the moment the delete lands and selecting late races
-            // it.
             phase = .incremental(target)
-            incrementalBytes = Data()
-            XDeleteProperty(display, window, atoms.transferProperty)
             return
         }
 
@@ -180,22 +174,25 @@ extension XClipboardSession {
     }
 
     /// Appends one `INCR` chunk, or completes the transfer on the terminator.
+    ///
+    /// A zero-length property, not a count, is how the owner says it is done.
+    ///
+    /// Over ``LinuxClipboardLimits/maximumRepresentationBytes`` the partial
+    /// bytes are dropped rather than stored truncated, which leaves the target
+    /// absent from `payloads` but listed in `advertisedNames`. The rest is
+    /// drained before the next conversion: the owner is still appending to the
+    /// transfer property, so a later chunk would be read as the next target's
+    /// reply or clobber it.
+    ///
+    /// - Parameter target: The target being transferred.
     private func accumulateChunk(for target: Atom) {
-        guard let display, let atoms else { return }
-        guard
-            let value = XProperty.read(
-                display: display, window: window, property: atoms.transferProperty, delete: true
-            )
-        else {
+        guard let value = takeTransfer() else {
             fetchNextTarget()
             return
         }
 
-        // ICCCM: "waits until the property named by the PropertyNotify event is
-        // zero-length" — that, not a count, is how the owner says it is done.
         guard !value.bytes.isEmpty else {
             store(bytes: incrementalBytes, for: target)
-            incrementalBytes = Data()
             fetchNextTarget()
             return
         }
@@ -205,16 +202,6 @@ extension XClipboardSession {
             return
         }
 
-        // Over the ceiling. The partial bytes go rather than being stored
-        // truncated — half an image is not a smaller image — which leaves this
-        // target unread, exactly as one the owner refused to convert: absent
-        // from `payloads`, still listed in `advertisedNames`.
-        //
-        // Converting the next target here would be an ICCCM violation as well
-        // as a race: the owner is still appending chunks to
-        // `atoms.transferProperty`, so a chunk written after the next
-        // `XConvertSelection` would either be read as that target's reply or
-        // clobber it. Drain to the terminator first.
         incrementalBytes = Data()
         phase = .discarding
     }
@@ -226,12 +213,7 @@ extension XClipboardSession {
     /// Nothing accumulates; the zero-length terminator ends it and frees the
     /// property for the next target.
     private func discardChunk() {
-        guard let display, let atoms else { return }
-        guard
-            let value = XProperty.read(
-                display: display, window: window, property: atoms.transferProperty, delete: true
-            )
-        else {
+        guard let value = takeTransfer() else {
             fetchNextTarget()
             return
         }
@@ -239,6 +221,24 @@ extension XClipboardSession {
         fetchNextTarget()
     }
 
+    /// Reads and deletes the transfer property, which is also the owner's cue
+    /// to go on with an `INCR` transfer.
+    ///
+    /// - Returns: The property's value, or nil when it cannot be read or the
+    ///   connection is not open.
+    private func takeTransfer() -> XProperty.Value? {
+        guard let display, let atoms else { return nil }
+        return XProperty.read(
+            display: display, window: window, property: atoms.transferProperty, delete: true
+        )
+    }
+
+    /// Keeps one target's bytes, unless they are empty, over the size ceiling
+    /// or filed under an atom the server cannot name.
+    ///
+    /// - Parameters:
+    ///   - bytes: The target's whole body.
+    ///   - target: The target it was read from.
     private func store(bytes: Data, for target: Atom) {
         guard let display, !bytes.isEmpty,
             bytes.count <= LinuxClipboardLimits.maximumRepresentationBytes,
@@ -293,8 +293,8 @@ extension XClipboardSession {
     ///
     /// An owner that stops replying mid-transfer would otherwise hold the read
     /// state machine open forever, and with it every later clipboard change.
-    func expireOverdueRead(now: ContinuousClock.Instant = .now) {
-        guard let deadline = readDeadline, now >= deadline else { return }
+    func expireOverdueRead() {
+        guard let deadline = readDeadline, ContinuousClock.now >= deadline else { return }
         finishRead()
     }
 }

@@ -118,11 +118,14 @@ final class SettingsWindow {
         return min(wanted, max(design, screen * 5 / 6))
     }
 
+    /// Gives `window` a header bar titled "Settings", in place of the desktop's.
+    ///
+    /// - Parameter window: The window.
+    /// - Throws: ``SettingsError/widgetCreationFailed`` when GTK refuses a widget.
     private static func installTitlebar(on window: UnsafeMutablePointer<GtkWindow>) throws {
         guard let bar = gtk_header_bar_new(),
             let title = GtkBuild.label("Settings")
         else { throw SettingsError.widgetCreationFailed }
-        gtk_widget_add_css_class(bar, SettingsStyle.titlebar)
         gtk_widget_add_css_class(title, "title")
         gtk_header_bar_set_title_widget(skrepka_as_header_bar(bar), title)
         gtk_window_set_titlebar(window, bar)

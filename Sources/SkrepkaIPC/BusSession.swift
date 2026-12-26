@@ -67,6 +67,8 @@ public actor BusSession {
     /// ``generation``: this counts state transitions, including the failures a
     /// caller has no use for.
     private var epoch = 0
+    /// How often ``stop()`` ran, which tells one from an ``invalidate()``.
+    private var stops = 0
 
     /// A change-token for the connection this session hands out.
     ///
@@ -124,8 +126,14 @@ public actor BusSession {
     /// What this session can see a connection end *from* is narrower than it
     /// should be — see the note in ``beginConnecting(epoch:)`` — which is what
     /// ``invalidate()`` is for. A call that lands while one is in flight opens
-    /// the replacement rather than returning the connection just dropped.
+    /// the replacement rather than returning the connection just dropped, or
+    /// failing because its handshake was. Only another ``invalidate()`` sends it
+    /// round again.
+    ///
+    /// - Returns: The connection, for this call alone.
+    /// - Throws: ``SessionError``, also when ``stop()`` runs during the wait.
     public func connection() async throws -> DBusClient.Connection {
+        let stopsBefore = stops
         while true {
             let opening: Task<DBusClient.Connection, any Error>
             if let connecting {
@@ -138,19 +146,14 @@ public actor BusSession {
             let attempt = epoch
             do {
                 let opened = try await opening.value
-                // An ``invalidate()`` that landed while this call was suspended
-                // dropped exactly the connection this attempt resolved to, so
-                // handing it back would defeat the invalidation it raced. Go
-                // round and open the replacement instead. Only another
-                // invalidation can send it round again, so this terminates.
                 if epoch == attempt { return opened }
+                guard stops == stopsBefore else { throw SessionError.cancelled }
             } catch {
-                // Unwind the failed attempt so the next caller opens a fresh
-                // one rather than awaiting a task that can only rethrow —
-                // unless somebody else has already moved on, which the epoch
-                // says.
-                if epoch == attempt { await stop() }
-                throw error
+                guard epoch != attempt else {
+                    await drop()
+                    throw error
+                }
+                guard case SessionError.cancelled = error, stops == stopsBefore else { throw error }
             }
         }
     }
@@ -160,6 +163,7 @@ public actor BusSession {
     /// The end of the session, as opposed to ``invalidate()``, which says only
     /// that the current connection is dead.
     public func stop() async {
+        stops += 1
         await drop()
     }
 

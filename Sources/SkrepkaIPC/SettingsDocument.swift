@@ -41,11 +41,21 @@ public struct SettingsDocument: SkrepkaDocument, Hashable {
         public let entries: Int
         public let pinned: Int
         public let images: Int
+        /// Why the figures could not be read, for a person. The three are then
+        /// 0 and mean nothing. Nil when they were read, and from a daemon
+        /// before interface version 8, which never says.
+        public let problem: String?
 
-        public init(entries: Int, pinned: Int, images: Int) {
+        /// - Parameters:
+        ///   - entries: How many entries the history holds.
+        ///   - pinned: How many of them are pinned.
+        ///   - images: How many of them are pictures.
+        ///   - problem: Why the figures could not be read, or nil.
+        public init(entries: Int, pinned: Int, images: Int, problem: String? = nil) {
             self.entries = entries
             self.pinned = pinned
             self.images = images
+            self.problem = problem
         }
     }
 
@@ -59,12 +69,11 @@ public struct SettingsDocument: SkrepkaDocument, Hashable {
     public let protectedMarkers: [String]
 
     /// How large a copy of files may be and still sync its contents. Since
-    /// interface version 5; a document from an older daemon reads as
-    /// ``FileSync/default``.
+    /// interface version 5.
     public let fileSync: FileSync
 
     /// Whether choosing an entry in the picker pastes it. Since interface
-    /// version 5; a document from an older daemon reads as ``Paste/default``.
+    /// version 5.
     public let paste: Paste
 
     public init(
@@ -83,24 +92,6 @@ public struct SettingsDocument: SkrepkaDocument, Hashable {
         self.protectedMarkers = protectedMarkers
         self.fileSync = fileSync
         self.paste = paste
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case version, retention, sync, history, protectedMarkers, fileSync, paste
-    }
-
-    /// Tolerates a document without the version-5 members, so a client
-    /// updated before the daemon it talks to still reads the settings rather
-    /// than calling the whole answer malformed.
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        version = try container.decode(UInt32.self, forKey: .version)
-        retention = try container.decode(Retention.self, forKey: .retention)
-        sync = try container.decode(Sync.self, forKey: .sync)
-        history = try container.decode(HistoryCounts.self, forKey: .history)
-        protectedMarkers = try container.decode([String].self, forKey: .protectedMarkers)
-        fileSync = try container.decodeIfPresent(FileSync.self, forKey: .fileSync) ?? .default
-        paste = try container.decodeIfPresent(Paste.self, forKey: .paste) ?? .default
     }
 }
 

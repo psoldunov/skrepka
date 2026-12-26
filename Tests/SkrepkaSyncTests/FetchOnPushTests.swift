@@ -15,10 +15,7 @@ struct FetchOnPushTests {
     func responderAsksForAFetch() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let requests = PushRequests()
         let responder = harness.responder(for: pair.serverSide, onPushWithoutBytes: requests.record)
         async let served: Void = try responder.serve()
@@ -59,17 +56,14 @@ struct FetchOnPushTests {
         let (meta, png, jpeg) = Self.twoPictures(harness: harness)
         await harness.serverStore.capture(meta, payloads: [Self.key: png, Self.jpegKey: jpeg])
 
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
         _ = try await initiator.handshake()
 
         let store = FakeHistoryStore()
-        let runtime = FileCapabilityTests.runtime(harness: harness, store: store)
+        let runtime = FileSyncExchangeTests.runtime(harness: harness, store: store)
         let round = { (fetched: FetchedItems) in
             SyncExchange(
                 runtime: runtime,
@@ -127,7 +121,7 @@ struct FetchOnPushTests {
         let delivered = FetchedItems()
         let link = PeerLink(
             peerDeviceID: harness.serverIdentity.deviceID,
-            runtime: FileCapabilityTests.runtime(harness: harness, store: FakeHistoryStore()),
+            runtime: FileSyncExchangeTests.runtime(harness: harness, store: FakeHistoryStore()),
             resolve: { try Self.resolved(harness: harness, port: server.port) },
             onEvent: { event in await events.record(event) },
             onPushFetched: delivered.record
@@ -160,10 +154,7 @@ struct FetchOnPushTests {
         into store: any HistoryStoring,
         priority: String
     ) async throws -> FetchedItems {
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
@@ -171,7 +162,7 @@ struct FetchOnPushTests {
 
         let fetched = FetchedItems()
         let exchange = SyncExchange(
-            runtime: FileCapabilityTests.runtime(harness: harness, store: store),
+            runtime: FileSyncExchangeTests.runtime(harness: harness, store: store),
             initiator: initiator,
             priority: priority,
             onFetched: fetched.record

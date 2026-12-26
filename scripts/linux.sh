@@ -14,9 +14,7 @@
 # every switch.
 #
 # SKREPKA_LINUX_IMAGE overrides the image. Pinned to 6.4, the minor Xcode 27
-# ships, so the two gates compile with the same language. The image stayed on
-# 6.3 from 2026-09-18 until `swift:6.4-noble` was published on Docker Hub; the
-# move to 6.4 landed with Swift 6.4.3.
+# ships, so the two gates compile with the same language.
 #
 # SKREPKA_LINUX_ARCH — arm64 or amd64 — runs the command in that variant of the
 # image, skrepka-linux:6.4-<arch>, with a matching `--platform`, emulated when it
@@ -31,28 +29,14 @@ REPO="$(pwd)"
 # skrepka-linux:6.4 is the stock image plus libsqlite3-dev and SwiftLint — see
 # docker/Dockerfile.linux, built by scripts/linux-image.sh.
 #
-# There is no falling back to the stock image, and this comment used to claim
-# there was: it said a fresh clone "gets a gate with two more skips in it and no
-# SQLite". That is not a state the gate can reach. `doctor-linux.sh` runs
-# `swift build --product SkrepkaLinux` as a mandatory check, SkrepkaLinux pulls
-# in SkrepkaCore, and SkrepkaCore depends on CSQLite `.when(platforms:
-# [.linux])`. Confirmed by running it:
-#
-#     $ docker run --rm swift:6.3-noble sh -c 'pkg-config --exists sqlite3 || echo NO'
-#     NO
-#
-# so the fallback produced a pkg-config resolution failure that reads as a
-# broken repository. Saying "build the image first" is the smaller surprise.
+# There is no falling back to the stock image: SkrepkaCore needs CSQLite, and
+# the stock image has no libsqlite3-dev.
 #
 # Docker's reachability is asked first: with the daemon down, `docker image
 # inspect` fails too, and the message would blame a missing image.
-if ! docker info > /dev/null 2>&1; then
-	echo "docker is not reachable." >&2
-	echo "On Linux: start the daemon (systemctl start docker) and be in the docker group." >&2
-	echo "On macOS: OrbStack exposes its socket at ~/.orbstack/run/docker.sock; under a" >&2
-	echo "sandbox that path has to be granted before this script can run." >&2
-	exit 1
-fi
+# shellcheck source=scripts/lib/shell.sh
+source scripts/lib/shell.sh
+require_docker
 
 SWIFT_VERSION="${SKREPKA_SWIFT_VERSION:-6.4}"
 PLATFORM_ARGS=()

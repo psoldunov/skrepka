@@ -1,5 +1,3 @@
-// The sync surface of the SwiftData store, kept out of the main file. Linux gets
-// a separate SQLite conformance of HistoryStoring in Phase 4 storage work (D-9).
 #if canImport(SwiftData)
 
     import Foundation
@@ -98,14 +96,35 @@
         /// returned is correct, and the only cost is recomputing it next time. So
         /// it is logged rather than thrown, which would fail a sync over a cache
         /// write.
+        /// - Parameter count: How many rows were backfilled; 0 saves nothing.
         private func saveBackfill(count: Int) {
             guard count > 0 else { return }
             do {
-                try context.save()
+                try saveOrRollBack()
             } catch {
                 SkrepkaLog.store.error(
                     "Failed to store backfilled representation indexes: \(error.localizedDescription)"
                 )
+            }
+        }
+    }
+
+    // MARK: - Saving
+
+    extension HistoryStore {
+        /// Saves what is staged, or discards all of it.
+        ///
+        /// `mainContext` autosaves and its fetches see staged changes, so a
+        /// refused change left there could still take effect after its caller
+        /// reported a failure. For a write with no change to the list: one that
+        /// has some publishes it, or reloads, itself.
+        /// - Throws: The error of the save, after the rollback.
+        func saveOrRollBack() throws {
+            do {
+                try context.save()
+            } catch {
+                context.rollback()
+                throw error
             }
         }
     }
@@ -145,10 +164,12 @@
         }
 
         /// Records a deletion, folding it into one this store already holds.
+        /// - Parameter tombstone: The deletion to record.
+        /// - Throws: When the store refuses, in which case nothing is recorded.
         public func recordTombstone(_ tombstone: Tombstone) throws {
             var delta = MergeDelta()
             try stage([.recordTombstone(tombstone)], into: &delta)
-            try context.save()
+            try saveOrRollBack()
         }
 
         /// Writes the tombstones ``HistoryRules/tombstone(deleting:createdAt:isConcealed:by:now:)``
@@ -190,13 +211,15 @@
         /// with opposite rules. Deletion is where these rows come from, so deletion
         /// is where they are cleared.
         ///
+        /// The fetch is a narrowing hint, not the rule: see
+        /// `Tombstone.expiryCutoff(at:)`. Ordinarily it selects nothing, which is
+        /// what keeps this cheap enough to run on every deletion.
+        ///
         /// - Parameter now: the instant expiry is measured against, for the same
         ///   reason `MergeInput` carries one — a ninety-day window is untestable
         ///   otherwise.
+        /// - Throws: When the store refuses, in which case every row stays.
         func pruneExpiredTombstones(asOf now: Date) throws {
-            // A narrowing hint, not the rule: see `Tombstone.expiryCutoff(at:)`. Ordinarily it
-            // selects nothing, which is what keeps this cheap enough to run on
-            // every deletion.
             let cutoff = Tombstone.expiryCutoff(at: now)
             let candidates = try context.fetch(
                 FetchDescriptor<TombstoneRecord>(predicate: #Predicate { $0.deletedAt <= cutoff })
@@ -208,7 +231,7 @@
                 pruned += 1
             }
             guard pruned > 0 else { return }
-            try context.save()
+            try saveOrRollBack()
         }
 
         /// ``pruneExpiredTombstones(asOf:)`` against the clock, logged rather than

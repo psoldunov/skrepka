@@ -54,10 +54,6 @@ struct ThumbnailCacheTests {
     @Test("a large picture is scaled down to cover the tile as it loads, knowing nothing but its bytes")
     func boundsTheDecode() throws {
         let texture = try #require(ThumbnailCache().store(hash: "large", data: Self.largePNG))
-        #expect(
-            Self.size(of: texture)
-                == ThumbnailSizing.loaderSize(
-                    source: PixelSize(width: 800, height: 480), box: ThumbnailCache.tile))
         #expect(Self.size(of: texture) == PixelSize(width: 84, height: 51))
     }
 

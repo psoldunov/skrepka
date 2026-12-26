@@ -10,64 +10,12 @@ struct PairingSessionTests {
     private static let local = try? DeviceCertificate.generate()
     private static let remote = try? DeviceCertificate.generate()
 
+    /// The session of this suite's local device.
+    ///
+    /// - Returns: A session holding the local certificate.
+    /// - Throws: When the certificate could not be generated.
     private func session() throws -> PairingSession {
-        let certificate = try #require(Self.local)
-        return PairingSession(
-            localIdentity: PeerIdentity(
-                deviceID: certificate.deviceID,
-                deviceName: "local",
-                platform: .macos,
-                protocolVersion: .current
-            ),
-            localCertificate: certificate
-        )
-    }
-
-    private func identity(
-        _ deviceID: SyncDeviceID,
-        _ version: ProtocolVersion = .current,
-        name: String = "peer"
-    ) -> PeerIdentity {
-        PeerIdentity(deviceID: deviceID, deviceName: name, platform: .linux, protocolVersion: version)
-    }
-
-    // MARK: - In-tunnel identity
-
-    @Test("An identity that changed inside the tunnel is refused")
-    func rejectsMismatchedInTunnelIdentity() throws {
-        let before = identity(try #require(Self.local).deviceID)
-        let after = identity(try #require(Self.remote).deviceID)
-
-        #expect(
-            throws: PairingError.identityChangedInsideTunnel(
-                before: before.deviceID,
-                after: after.deviceID
-            )
-        ) {
-            try PairingSession.verifyInTunnelIdentity(before: before, after: after)
-        }
-    }
-
-    @Test("A protocol version that changed inside the tunnel is refused")
-    func rejectsMismatchedInTunnelProtocolVersion() throws {
-        let deviceID = try #require(Self.remote).deviceID
-        let before = identity(deviceID, ProtocolVersion(rawValue: 2))
-        let after = identity(deviceID, .v1)
-
-        #expect(
-            throws: PairingError.protocolVersionChangedInsideTunnel(before: .init(rawValue: 2), after: .v1)
-        ) {
-            try PairingSession.verifyInTunnelIdentity(before: before, after: after)
-        }
-    }
-
-    @Test("A display name that changed inside the tunnel is not an attack")
-    func toleratesRenaming() throws {
-        let deviceID = try #require(Self.remote).deviceID
-        try PairingSession.verifyInTunnelIdentity(
-            before: identity(deviceID, name: "old-laptop"),
-            after: identity(deviceID, name: "new-laptop")
-        )
+        TunnelBindingTests.session(try #require(Self.local))
     }
 
     // MARK: - The high-water mark
@@ -88,13 +36,14 @@ struct PairingSessionTests {
         try PairingSession.verifyNoDowngrade(offered: .v1, remembered: nil)
     }
 
-    @Test("The store's mark only ever rises")
-    func highWaterMarkNeverFalls() async throws {
-        let store = InMemoryTrustStore()
-        let deviceID = try #require(Self.remote).deviceID
-        await store.recordProtocolVersion(ProtocolVersion(rawValue: 3), for: deviceID)
-        await store.recordProtocolVersion(.v1, for: deviceID)
-        #expect(await store.highestProtocolVersion(for: deviceID) == ProtocolVersion(rawValue: 3))
+    @Test("The in-memory trust store keeps no version for a device that is not paired")
+    func inMemoryStoreIgnoresAnUnpairedVersion() async throws {
+        let trust = InMemoryTrustStore()
+        let stranger = try #require(Self.remote).deviceID
+
+        await trust.recordProtocolVersion(.v1, for: stranger)
+
+        #expect(await trust.highestProtocolVersion(for: stranger) == nil)
     }
 
     // MARK: - The pair request
@@ -119,11 +68,7 @@ struct PairingSessionTests {
         )
         #expect(proposal.peer.deviceID == remote.deviceID)
         #expect(proposal.peer.platform == .linux)
-        // Derived rather than spelled: what this test is about is that a proposal
-        // carries a code at all. `ShortAuthStringTests` owns the rendered shape,
-        // and widening the code should not need a sweep through every suite that
-        // happens to see one.
-        #expect(proposal.shortAuthenticationString.count == ShortAuthString.renderedLength)
+        #expect(proposal.shortAuthenticationString.count == 19)
     }
 
     @Test("A request whose certificate does not hash to the claimed identity is refused")

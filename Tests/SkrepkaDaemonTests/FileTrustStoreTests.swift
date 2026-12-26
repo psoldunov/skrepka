@@ -1,10 +1,10 @@
 import Foundation
 import SkrepkaCore
-import SkrepkaSync
 import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
+@testable import SkrepkaSync
 
 /// The device identity file.
 ///
@@ -78,6 +78,33 @@ struct FileTrustStoreTests {
         #expect(first.certificateDER == second.certificateDER)
     }
 
+    /// The names in this file are the ones every release has written. A build
+    /// that read other names would refuse the key a machine already has.
+    @Test("a key file from an earlier release is read, and a new one has the same shape")
+    func keepsTheStoredShape() async throws {
+        let directory = try Self.temporaryDirectory()
+        let store = try SQLiteHistoryStore(location: nil)
+        let identity = try DeviceCertificate.generate()
+        let held = directory.appending(path: "held.key", directoryHint: .notDirectory)
+        let pem = identity.privateKeyPEM.replacingOccurrences(of: "\n", with: "\\n")
+        try Data(
+            """
+            {"certificateDER":"\(identity.certificateDER.base64EncodedString())","privateKeyPEM":"\(pem)"}
+            """.utf8
+        ).write(to: held)
+
+        #expect(try await FileTrustStore(url: held, peers: store).localIdentity() == identity)
+
+        let written = directory.appending(path: "written.key", directoryHint: .notDirectory)
+        let generated = try await FileTrustStore(url: written, peers: store).localIdentity()
+        let fields = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: written))
+        #expect(
+            fields == [
+                "certificateDER": generated.certificateDER.base64EncodedString(),
+                "privateKeyPEM": generated.privateKeyPEM,
+            ])
+    }
+
     /// **Never regenerates on a read failure.**
     ///
     /// A conformance that regenerated here would turn a transient read error —
@@ -121,6 +148,23 @@ struct FileTrustStoreTests {
         // one table, two views of it.
         #expect(try await store.pairedPeers().count == 1)
         #expect(try await trust.pairedPeer(peer.deviceID)?.deviceName == "peer")
+
+        try await trust.recordProtocolVersion(.v1, for: peer.deviceID)
+        try await trust.setLivePushChoice(.on, for: peer.deviceID)
+        try await trust.refreshPeerIdentity(
+            PeerIdentity(
+                deviceID: peer.deviceID,
+                deviceName: "renamed",
+                platform: .linux,
+                protocolVersion: .v1,
+                capabilities: []
+            ))
+        #expect(try await store.highestProtocolVersion(for: peer.deviceID) == .v1)
+        #expect(try await trust.highestProtocolVersion(for: peer.deviceID) == .v1)
+        #expect(try await store.livePushChoice(for: peer.deviceID) == .on)
+        #expect(try await trust.livePushChoice(for: peer.deviceID) == .on)
+        #expect(try await store.pairedPeer(peer.deviceID)?.platform == .linux)
+        #expect(try await trust.pairedPeers().map(\.deviceName) == ["renamed"])
 
         try await trust.forgetPairedPeer(peer.deviceID)
         #expect(try await store.pairedPeers().isEmpty)

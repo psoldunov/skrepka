@@ -21,7 +21,11 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+	export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+else
+	unset DEVELOPER_DIR
+fi
 
 BIN="${BIN:-.build/debug/skrepka-sync-probe}"
 SCENARIO="${1:-all}"
@@ -65,6 +69,8 @@ start_peers() {
 	A_PAIR=$(grep -o 'pairing  port [0-9]*' "${WORK}/a.out" | head -1 | awk '{print $3}')
 	A_SYNC=$(grep -o 'sync     port [0-9]*' "${WORK}/a.out" | head -1 | awk '{print $3}')
 	A_DEVICE=$(grep -o '^device   [0-9a-f]*' "${WORK}/a.out" | head -1 | awk '{print $2}')
+	B_SYNC=$(grep -o 'sync     port [0-9]*' "${WORK}/b.out" | head -1 | awk '{print $3}')
+	B_DEVICE=$(grep -o '^device   [0-9a-f]*' "${WORK}/b.out" | head -1 | awk '{print $2}')
 }
 
 # stop_peers [keep]
@@ -84,6 +90,16 @@ stop_peers() {
 	else
 		rm -r "${WORK}"
 	fi
+}
+
+# point_a_at_b
+#
+# Tells alpha where beta listens, once the two are paired. `connect` gives beta
+# alpha's address, but there is no mDNS here to give alpha beta's: without this
+# alpha's own link stays down, and its pushes and `sync` reach nobody.
+point_a_at_b() {
+	say_a "address ${B_DEVICE} 127.0.0.1 ${B_SYNC}"
+	sleep 2
 }
 
 say_a() { printf '%s\n' "$*" >&3; }
@@ -137,6 +153,23 @@ poll_for() {
 
 # MARK: - Cross-platform: the pair live push exists for
 
+# scenario_cross
+#
+# Drives a Linux and a macOS peer through pairing, history, live push, pins, a
+# deletion and a relaunch. Takes no arguments. Each check prints its result, and
+# one that fails adds to FAILED; the scenario itself always runs to the end.
+#
+# Steps 6 and 7 look for a row that has to stay as well as for what has to go:
+# an entry lost altogether, or a list that could not be read, would otherwise
+# pass as an unpin or a deletion that worked.
+#
+# The relaunch runs against the same two stores, so it is about what survived
+# being written down: the device identity, the pin and the history. It truncates
+# the logs, so an equal `device` line means the certificate came back off disk,
+# and a different one that every peer which pinned it now meets a stranger.
+#
+# The platform arrives in `hello`, which a pairing connection may not carry, so
+# beta knows it only once the first handshake has replaced what pairing recorded.
 scenario_cross() {
 	bold "cross-platform pair — linux ↔ macos"
 	start_peers linux macos
@@ -149,9 +182,7 @@ scenario_cross() {
 	sleep 4
 	expect "step 1 — the code the initiator saw is the same one" b.out "code was ${CODE}"
 	expect "step 1 — the initiator pinned the peer" b.out "paired with"
-	# The platform arrives in `hello`, which a pairing connection may not carry,
-	# so this is only true once the first handshake has replaced what pairing
-	# recorded — which is the whole point of the check.
+	point_a_at_b
 	say_b peers
 	sleep 2
 	expect "the handshake replaces the unknown platform pairing recorded" b.out "alpha (linux)"
@@ -184,8 +215,6 @@ scenario_cross() {
 	sleep 4
 	say_a list
 	sleep 2
-	# The row has to still be there as well as unpinned: an unpin that dropped
-	# the entry would otherwise pass as an unpin that worked.
 	if ! latest_list a.out | grep '^  b4b7[0-9a-f]\{8\}  ' > /dev/null; then
 		fail "step 6 — an unpin propagates (alpha no longer lists b4b7)"
 	elif latest_list a.out | grep '^  [0-9a-f]\{12\}  pinned' > /dev/null; then
@@ -203,14 +232,14 @@ scenario_cross() {
 	sleep 4
 	say_b list
 	sleep 2
-	if [[ $(grep -c 'hello from alpha' "${WORK}/b.out") -le 3 ]]; then
-		pass "step 7 — a deletion is not resurrected by a later sync"
-	else
+	if ! latest_list b.out | grep '^  b4b7[0-9a-f]\{8\}  ' > /dev/null; then
+		fail "step 7 — a deletion is not resurrected by a later sync (beta no longer lists b4b7)"
+	elif latest_list b.out | grep '^  a3a3[0-9a-f]\{8\}  ' > /dev/null; then
 		fail "step 7 — the deleted item came back"
+	else
+		pass "step 7 — a deletion is not resurrected by a later sync"
 	fi
 
-	# Relaunched against the same two stores, so this is about what survived
-	# being written down: the device identity, the pin, and the history.
 	local kept="${WORK}"
 	local identity
 	identity=$(grep -o '^device   [0-9a-f]*' "${WORK}/a.out" | head -1 | awk '{print $2}')
@@ -221,10 +250,6 @@ scenario_cross() {
 	say_b peers
 	say_a list
 	sleep 3
-	# The log is truncated by the relaunch, so what this reads is the new run's
-	# own `device` line. Equal to the old one means the certificate came back off
-	# disk; a different one means it was regenerated, and every peer that pinned
-	# the old one is now talking to a stranger.
 	expect "step 1 — the identity survives a relaunch" a.out "^device   ${identity}"
 	expect "step 1 — the pin survives, and no sheet is raised again" b.out "^  paired  "
 	refute "step 1 — nothing asked to pair a second time" b.out "pairing request"
@@ -235,6 +260,17 @@ scenario_cross() {
 
 # MARK: - Two Apple devices: the pair live push must stay out of
 
+# scenario_apple
+#
+# Drives two macOS peers through a refused pairing, an accepted one, history
+# without live push, and unpairing. Takes no arguments. Each check prints its
+# result, and one that fails adds to FAILED; the scenario itself always runs to
+# the end.
+#
+# `peers` prints a `paired` row only once a pairing is accepted, which is what
+# the refutes of step 2 rely on. After the unpair, the ex-peer's handshake is
+# refused at TLS at a moment of its own choosing, so that check asks until it
+# has happened.
 scenario_apple() {
 	bold "two Apple devices — macos ↔ macos"
 	start_peers macos macos
@@ -254,6 +290,7 @@ scenario_apple() {
 	sleep 3
 	say_a accept
 	sleep 4
+	point_a_at_b
 	say_b "add hello from beta"
 	sleep 3
 	say_a sync
@@ -263,9 +300,6 @@ scenario_apple() {
 	expect "step 11 — history still crosses between two Macs" a.out "hello from beta"
 	refute "step 11 — live push does not, because Universal Clipboard does" a.out "^live push  "
 
-	# Prints the paired row this reads the fingerprint out of. Before the
-	# pairing was accepted there is no such row, which is what the two `refute`s
-	# above rely on.
 	say_a peers
 	sleep 2
 	expect "step 11 — the row says the default is being followed" a.out "live push: followsPlatformDefault"
@@ -273,8 +307,6 @@ scenario_apple() {
 	say_a "unpair ${PEER}"
 	sleep 3
 	expect "step 12 — the pin is forgotten" a.out "forgot "
-	# The ex-peer keeps trying and its handshake is now refused at TLS. When that
-	# lands is its own business, so this asks until it has happened.
 	say_b sync
 	poll_for "step 12 — the ex-peer's certificate is no longer accepted" \
 		b peers b.out "sslError\|handshakeIncomplete\|closed before the TLS handshake completed"

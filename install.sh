@@ -24,31 +24,8 @@
 # one with --from-dir. So there is exactly one copy of the rules about where
 # files go and how the unit is started, and it is this file.
 #
-# By default everything lands under $HOME; an absolute $XDG_BIN_HOME,
-# $XDG_CONFIG_HOME or $XDG_DATA_HOME moves its part to wherever it points:
-#
-#   ~/.local/bin/skrepkad            the daemon      ($XDG_BIN_HOME is honoured)
-#   ~/.local/bin/skrepka             the CLI
-#   ~/.local/bin/skrepka-gui         the desktop app: tray, picker, Settings
-#                                    (optional)
-#   ~/.local/lib/skrepka/libgtk4-layer-shell.so.0
-#                                    a private copy of that library, only from a
-#                                    build that bundles one (the release tarball)
-#   ~/.local/share/applications/dev.soldunov.Skrepka.App.desktop
-#                                    the launcher entry ($XDG_DATA_HOME is
-#                                    honoured)
-#   ~/.local/share/icons/hicolor/…/dev.soldunov.Skrepka.App.png
-#                                    the app icon — the macOS one — and the
-#                                    tray's skrepka-tray.svg
-#   ~/.local/share/dbus-1/services/dev.soldunov.Skrepka.service
-#                                    D-Bus activation: the bus starts skrepkad
-#                                    for any client that calls it
-#   ~/.local/share/gnome-shell/extensions/skrepka@dev.soldunov/
-#                                    captures native Wayland copies on GNOME;
-#                                    enabled for the next GNOME login
-#   ~/.config/autostart/dev.soldunov.Skrepka.App.desktop
-#                                    starts the app in the tray at login
-#   ~/.config/systemd/user/skrepkad.service          ($XDG_CONFIG_HOME too)
+# By default everything lands under $HOME; usage() below, which --help prints,
+# lists each destination and the XDG variables that move it.
 #
 # skrepka-gui is optional because it is the one piece that needs GTK4 and
 # gtk4-layer-shell. A headless build with only the daemon and the CLI is a
@@ -220,6 +197,11 @@ USAGE
 # Arguments and paths
 # ---------------------------------------------------------------------------
 
+# parse_arguments [ARGUMENT...]
+#
+# Reads the installer's own arguments into MODE, VERSION, TARBALL and FROM_DIR.
+# --help prints the usage and exits 0. An unknown argument, an option without a
+# value, two sources at once, or --uninstall with a source exits 1 with an error.
 parse_arguments() {
 	while (($#)); do
 		case "$1" in
@@ -232,10 +214,7 @@ parse_arguments() {
 				shift
 				;;
 			--version | --tarball | --from-dir)
-				if [[ -z "${2:-}" ]]; then
-					fail "$1 needs a value."
-				fi
-				set_option "$1" "$2"
+				set_option "$1" "${2:-}"
 				shift 2
 				;;
 			--version=* | --tarball=* | --from-dir=*)
@@ -261,7 +240,13 @@ parse_arguments() {
 	fi
 }
 
+# set_option NAME VALUE — records --version, --tarball or --from-dir. Fails on
+# an empty value, which would otherwise read as the option not being given and
+# install the latest release instead.
 set_option() {
+	if [[ -z "$2" ]]; then
+		fail "$1 needs a value."
+	fi
 	case "$1" in
 		--version)
 			# Tags are v-prefixed; accept 0.2.0 as well as v0.2.0.
@@ -479,6 +464,8 @@ systemd_exec_quote() {
 # Uninstall
 # ---------------------------------------------------------------------------
 
+# uninstall — removes everything this script installed, leaving the history and
+# the device key. Takes no arguments; prints each file it removes.
 uninstall() {
 	bold "Removing Skrepka"
 
@@ -517,9 +504,7 @@ uninstall() {
 	# nothing is left in it, so a file the user put there survives and so does
 	# every other directory. Failing because the directory is absent or not
 	# empty is the expected outcome, hence `|| true`.
-	if [[ -d "${PRIVATE_LIB_DIR}" ]]; then
-		rmdir "${PRIVATE_LIB_DIR}" 2> /dev/null || true
-	fi
+	rmdir "${PRIVATE_LIB_DIR}" 2> /dev/null || true
 	refresh_desktop_database
 	refresh_icon_cache
 	reload_session_bus
@@ -805,17 +790,12 @@ set_gnome_extension_list() {
 	gsettings set org.gnome.shell "${key}" "${output}" > /dev/null 2>&1
 }
 
+# set_gnome_extension_enabled yes|no — adds the extension to GNOME's enabled
+# list, or removes it, and takes it off the disabled list either way: after an
+# uninstall it owns no preference. Returns 1 when gsettings cannot do it.
 set_gnome_extension_enabled() {
-	local wanted="$1"
-	command -v gsettings > /dev/null 2>&1 || return 1
-	if [[ "${wanted}" == "yes" ]]; then
-		set_gnome_extension_list enabled-extensions yes \
-			&& set_gnome_extension_list disabled-extensions no
-	else
-		# Uninstall owns no extension preference after it removes the directory.
-		set_gnome_extension_list enabled-extensions no \
-			&& set_gnome_extension_list disabled-extensions no
-	fi
+	set_gnome_extension_list enabled-extensions "$1" \
+		&& set_gnome_extension_list disabled-extensions no
 }
 
 # A running Shell knows only the extension directories it scanned at login.

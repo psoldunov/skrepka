@@ -28,10 +28,7 @@ struct FileSyncExchangeTests {
             representations: []
         )
         let clientStore = FakeHistoryStore(items: [held])
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide)
         let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
         let runtime = Self.runtime(harness: harness, store: clientStore, fileSync: FileSyncPolicy())
@@ -83,10 +80,7 @@ struct FileSyncExchangeTests {
         let item = FileSyncFixtures.fileItem(
             Self.fileHash, bundle: bundle, deviceID: harness.serverIdentity.deviceID, at: harness.now)
         await harness.serverStore.capture(item.meta, payloads: item.payloads)
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide, capabilities: SyncCapability.local)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(
@@ -124,10 +118,7 @@ struct FileSyncExchangeTests {
             Self.fileHash, bundle: bundle, deviceID: harness.serverIdentity.deviceID, at: harness.now)
         await harness.serverStore.capture(item.meta, payloads: item.payloads)
 
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(
             for: pair.serverSide,
             capabilities: SyncCapability.local,
@@ -153,10 +144,17 @@ struct FileSyncExchangeTests {
         return fetched
     }
 
+    /// The client side of an exchange against the harness.
+    ///
+    /// - Parameters:
+    ///   - harness: Supplies the identity, trust store and event loops.
+    ///   - store: The client's history.
+    ///   - fileSync: The client's file-sync policy.
+    /// - Returns: The runtime.
     static func runtime(
         harness: LoopbackHarness,
         store: any HistoryStoring,
-        fileSync: FileSyncPolicy
+        fileSync: FileSyncPolicy = FileSyncPolicy()
     ) -> SyncRuntime {
         SyncRuntime(
             certificate: harness.clientIdentity,

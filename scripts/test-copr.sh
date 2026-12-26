@@ -34,7 +34,7 @@ COPR_RPMS="${COPR_BUILD}/rpms"
 read -r -a TEST_IMAGES <<< "${SKREPKA_COPR_TEST_IMAGES:-fedora:43 fedora:44 fedora:45 fedora:rawhide}"
 UPGRADE_IMAGE="fedora:44"
 
-copr_require_docker
+require_docker
 
 VERSION="$(spec_version)"
 fetch_sources "${VERSION}" "${TARBALL}"
@@ -44,7 +44,7 @@ SRPM="$(build_srpm "${VERSION}")"
 # Rebuild, as COPR does, and lint
 # --------------------------------------------------------------------------
 
-copr_bold "Rebuilding the binary RPM from $(basename "${SRPM}") in ${COPR_BUILD_IMAGE}"
+bold "Rebuilding the binary RPM from $(basename "${SRPM}") in ${COPR_BUILD_IMAGE}"
 rm -rf "${COPR_RPMS}"
 mkdir -p "${COPR_RPMS}"
 in_build_image "
@@ -60,7 +60,7 @@ grep -Eq ' 0 errors' /tmp/rpmlint.log
 chown -R \"\${HOST_UID}:\${HOST_GID}\" '${COPR_RPMS}'"
 
 RPM_PATH="$(find "${COPR_RPMS}/x86_64" -name "skrepka-${VERSION}-*.x86_64.rpm" | head -1)"
-[[ -s "${RPM_PATH}" ]] || copr_fail "rpmbuild wrote no binary RPM under ${COPR_RPMS}/x86_64."
+[[ -s "${RPM_PATH}" ]] || fail "rpmbuild wrote no binary RPM under ${COPR_RPMS}/x86_64."
 RPM_NAME="$(basename "${RPM_PATH}")"
 
 # --------------------------------------------------------------------------
@@ -72,7 +72,8 @@ RPM_NAME="$(basename "${RPM_PATH}")"
 # RPM_NAME upgrades it.
 check_installed() {
 	local image="$1" github_rpm="${2:-}"
-	local mounts=(-v "${REPO}/${COPR_RPMS}/x86_64:/rpms:ro")
+	local mounts=(-v "${REPO}/${COPR_RPMS}/x86_64:/rpms:ro"
+		-v "${REPO}/scripts/lib/installed-check.sh:/installed-check.sh:ro")
 	[[ -n "${github_rpm}" ]] && mounts+=(-v "${github_rpm}:/github.rpm:ro")
 	docker run -i --rm --platform linux/amd64 "${mounts[@]}" "${image}" \
 		bash -s -- "${VERSION}" "${RPM_NAME}" "${github_rpm:+/github.rpm}" << 'CHECK'
@@ -103,15 +104,8 @@ if [[ -n "${github_rpm}" ]]; then
 	echo "  upgraded ${before} → ${installed}"
 fi
 
-[[ "$(skrepkad --version)" == "skrepkad ${version}"* ]] || fail "skrepkad --version printed '$(skrepkad --version)'."
-# The CLI has no --version; help exercises the same startup. skrepka-gui's
-# --help prints its usage before GTK is touched, so it needs no display.
-skrepka help > /dev/null || fail "skrepka help failed."
-skrepka-gui --help > /dev/null || fail "skrepka-gui --help failed."
-
-missing="$(ldd /usr/bin/skrepkad /usr/bin/skrepka /usr/bin/skrepka-gui | grep 'not found' || true)"
-[[ -z "${missing}" ]] || fail "unresolved libraries:
-${missing}"
+source /installed-check.sh
+check_skrepka_install "${version}" /usr/share/licenses/skrepka/LICENSE
 # ldd names it by the path the loader searched — /lib64 on Fedora, a symlink
 # to /usr/lib64 — so the owning package, not the path, is the check.
 layer_shell="$(ldd /usr/bin/skrepka-gui | awk '$1 == "libgtk4-layer-shell.so.0" { print $3 }')"
@@ -119,19 +113,6 @@ owner="$(rpm -qf --qf '%{NAME}\n' "$(readlink -f "${layer_shell}")" 2>&1 || true
 [[ "${owner}" == "gtk4-layer-shell" ]] \
 	|| fail "skrepka-gui loads libgtk4-layer-shell from '${layer_shell}', owned by '${owner}', not Fedora's gtk4-layer-shell."
 
-grep -Fxq 'ExecStart=/usr/bin/skrepkad' /usr/lib/systemd/user/skrepkad.service \
-	|| fail "the user unit does not start /usr/bin/skrepkad."
-grep -Fxq 'Exec=/usr/bin/skrepkad' /usr/share/dbus-1/services/dev.soldunov.Skrepka.service \
-	|| fail "the D-Bus activation file does not start /usr/bin/skrepkad."
-for path in \
-	/usr/share/applications/dev.soldunov.Skrepka.App.desktop \
-	/etc/xdg/autostart/dev.soldunov.Skrepka.App.desktop \
-	/usr/share/icons/hicolor/256x256/apps/dev.soldunov.Skrepka.App.png \
-	/usr/share/icons/hicolor/scalable/status/skrepka-tray.svg \
-	/usr/share/gnome-shell/extensions/skrepka@dev.soldunov/metadata.json \
-	/usr/share/licenses/skrepka/LICENSE; do
-	[[ -s "${path}" ]] || fail "${path} is missing."
-done
 rpm -V skrepka || fail "rpm -V skrepka reports modified files."
 
 echo "✓ ${fedora}: ${installed}, $(skrepkad --version)"
@@ -139,7 +120,7 @@ CHECK
 }
 
 for image in "${TEST_IMAGES[@]}"; do
-	copr_bold "Installing ${RPM_NAME} in ${image}"
+	bold "Installing ${RPM_NAME} in ${image}"
 	check_installed "${image}"
 done
 
@@ -156,10 +137,10 @@ else
 	fi
 fi
 if [[ -n "${GITHUB_RPM}" ]]; then
-	copr_bold "Upgrading the GitHub .rpm to ${RPM_NAME} in ${UPGRADE_IMAGE}"
+	bold "Upgrading the GitHub .rpm to ${RPM_NAME} in ${UPGRADE_IMAGE}"
 	check_installed "${UPGRADE_IMAGE}" "${GITHUB_RPM}"
 else
 	echo "No GitHub .rpm for v${VERSION} to upgrade from; skipped the upgrade check."
 fi
 
-copr_green "✓ ${RPM_NAME} installs and runs on ${TEST_IMAGES[*]}"
+green "✓ ${RPM_NAME} installs and runs on ${TEST_IMAGES[*]}"

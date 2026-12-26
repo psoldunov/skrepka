@@ -7,16 +7,28 @@ import Foundation
 /// An actor, so the two connections of a loopback test can share one without a
 /// lock.
 actor InMemoryTrustStore: TrustStore {
+    /// The write a store built with `failsOnSave` refuses with.
+    enum Failure: Error {
+        case cannotWrite
+    }
+
     private var identity: DeviceCertificate?
     private var peers: [SyncDeviceID: PairedPeer] = [:]
     private var protocolMarks: [SyncDeviceID: ProtocolVersion] = [:]
     private var livePushChoices: [SyncDeviceID: LivePushChoice] = [:]
 
-    /// - Parameter identity: an identity to start with. Passing one is what
-    ///   lets a test use a fixture certificate instead of paying for key
-    ///   generation; passing nil generates on first use, like a real store.
-    init(identity: DeviceCertificate? = nil) {
+    private let failsOnSave: Bool
+    /// How many pins were written.
+    private(set) var saveCount = 0
+
+    /// - Parameters:
+    ///   - identity: An identity to start with. Passing one is what lets a test
+    ///     use a fixture certificate instead of paying for key generation;
+    ///     passing nil generates on first use, like a real store.
+    ///   - failsOnSave: Whether every pin write throws.
+    init(identity: DeviceCertificate? = nil, failsOnSave: Bool = false) {
         self.identity = identity
+        self.failsOnSave = failsOnSave
     }
 
     func localIdentity() throws -> DeviceCertificate {
@@ -34,8 +46,14 @@ actor InMemoryTrustStore: TrustStore {
         peers[deviceID]
     }
 
-    func savePairedPeer(_ peer: PairedPeer) {
+    /// Writes a pin.
+    ///
+    /// - Parameter peer: The peer to pin.
+    /// - Throws: ``Failure/cannotWrite`` when the store was built to fail.
+    func savePairedPeer(_ peer: PairedPeer) throws {
+        guard !failsOnSave else { throw Failure.cannotWrite }
         peers[peer.deviceID] = peer
+        saveCount += 1
     }
 
     func refreshPeerIdentity(_ identity: PeerIdentity) {
@@ -58,7 +76,14 @@ actor InMemoryTrustStore: TrustStore {
         protocolMarks[deviceID]
     }
 
+    /// Raises the version mark of a paired device, and does nothing for one that
+    /// is not paired, the way the persistent stores do.
+    ///
+    /// - Parameters:
+    ///   - version: The version the device offered.
+    ///   - deviceID: The device that offered it.
     func recordProtocolVersion(_ version: ProtocolVersion, for deviceID: SyncDeviceID) {
+        guard peers[deviceID] != nil else { return }
         protocolMarks[deviceID] = max(protocolMarks[deviceID] ?? version, version)
     }
 

@@ -19,11 +19,10 @@ import SkrepkaSync
 /// thing that *can* push, since a push needs the connection it dialled.
 public struct ProbeCommands: Sendable {
     let peer: ProbePeer
-    let store: ProbeStore
 
-    public init(peer: ProbePeer, store: ProbeStore) {
+    /// - Parameter peer: The running peer the commands act on.
+    public init(peer: ProbePeer) {
         self.peer = peer
-        self.store = store
     }
 
     /// Reads until end of input or `quit`.
@@ -56,11 +55,19 @@ public struct ProbeCommands: Sendable {
     /// history does, and what the peers do. One switch over fourteen verbs is
     /// past the complexity this repo allows, and the split is where a reader
     /// would draw it anyway.
-    private func handle(_ verb: String, arguments: [String], rest: String) async throws -> String {
+    ///
+    /// - Parameters:
+    ///   - verb: The command.
+    ///   - arguments: What followed it, split at spaces.
+    ///   - rest: The whole line, for a command that takes text.
+    /// - Returns: What to print.
+    /// - Throws: ``ProbeError`` for a command that cannot run as typed, or what
+    ///   the peer or its store threw.
+    func handle(_ verb: String, arguments: [String], rest: String) async throws -> String {
         switch verb {
         case "add": try await add(text(after: "add", in: rest))
-        case "list": render(await store.syncIndex(since: nil), title: "syncable")
-        case "dump": render(await store.everything(), title: "everything")
+        case "list": Self.render(await peer.store.syncIndex(since: nil), title: "syncable")
+        case "dump": Self.render(await peer.store.everything(), title: "everything")
         case "pin": try await setPin(true, arguments)
         case "unpin": try await setPin(false, arguments)
         case "delete": try await delete(arguments)
@@ -82,10 +89,17 @@ public struct ProbeCommands: Sendable {
     }
 
     /// What changes who this peer trusts.
+    ///
+    /// - Parameters:
+    ///   - verb: The command.
+    ///   - arguments: What followed it.
+    /// - Returns: What to print.
+    /// - Throws: ``ProbeError`` for an unknown command or a missing argument, or
+    ///   what the peer threw.
     private func handleTrustCommand(_ verb: String, arguments: [String]) async throws -> String {
         switch verb {
-        case "pair": try await peer.pair(with: try device(in: arguments, for: verb))
-        case "unpair": try await peer.unpair(try device(in: arguments, for: verb))
+        case "pair": try await peer.pair(with: try first(of: arguments, for: verb, expected: "a device code"))
+        case "unpair": try await peer.unpair(try first(of: arguments, for: verb, expected: "a device code"))
         case "accept": try await peer.answerPairing(true)
         case "reject": try await peer.answerPairing(false)
         default: throw ProbeError.unknownCommand(verb)
@@ -94,8 +108,13 @@ public struct ProbeCommands: Sendable {
 
     /// Everything after the verb, unsplit, so `add hello there` records one
     /// clipping rather than two words.
-    private func text(after verb: String, in line: String) -> String {
-        String(line.dropFirst(verb.count)).trimmingCharacters(in: .whitespaces)
+    ///
+    /// - Parameters:
+    ///   - verb: The command the line starts with, after any spaces.
+    ///   - line: The line as it was typed.
+    /// - Returns: The rest of the line, without the spaces around it.
+    func text(after verb: String, in line: String) -> String {
+        String(line.drop { $0 == " " }.dropFirst(verb.count)).trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: - History
@@ -119,7 +138,13 @@ public struct ProbeCommands: Sendable {
         return "\(isNew ? "added" : "updated")  \(meta.contentHash)"
     }
 
-    private func render(_ items: [SyncClipMeta], title: String) -> String {
+    /// The rows of a list or a dump, under a line that counts them.
+    ///
+    /// - Parameters:
+    ///   - items: The rows to print.
+    ///   - title: What the list is of.
+    /// - Returns: One line per row, with its hash prefix, flags and preview.
+    public static func render(_ items: [SyncClipMeta], title: String) -> String {
         guard !items.isEmpty else { return "\(title): nothing held" }
         let rows = items.map { meta in
             let flags = [
@@ -133,25 +158,33 @@ public struct ProbeCommands: Sendable {
         return (["\(title): \(items.count) item(s)"] + rows).joined(separator: "\n")
     }
 
+    /// Pins or unpins one row.
+    ///
+    /// - Parameters:
+    ///   - isPinned: Whether to pin.
+    ///   - arguments: The row's hash, or a prefix of it.
+    /// - Returns: What to print.
+    /// - Throws: ``ProbeError`` when no single row is named, or the store's error.
     private func setPin(_ isPinned: Bool, _ arguments: [String]) async throws -> String {
         let verb = isPinned ? "pin" : "unpin"
-        guard let prefix = arguments.first else {
-            throw ProbeError.missingArgument(command: verb, expected: "a content hash")
-        }
-        let hash = try await resolveHash(prefix)
+        let hash = try await resolveHash(
+            try first(of: arguments, for: verb, expected: "a content hash"))
         let deviceID = try await peer.localDeviceID()
-        let changed = try await store.setPin(
+        let changed = try await peer.store.setPin(
             isPinned, contentHash: hash, deviceID: deviceID, at: Date())
         return changed ? "\(verb)ned \(hash.prefix(12))" : "no such item"
     }
 
+    /// Deletes one row.
+    ///
+    /// - Parameter arguments: The row's hash, or a prefix of it.
+    /// - Returns: What to print.
+    /// - Throws: ``ProbeError`` when no single row is named, or the store's error.
     private func delete(_ arguments: [String]) async throws -> String {
-        guard let prefix = arguments.first else {
-            throw ProbeError.missingArgument(command: "delete", expected: "a content hash")
-        }
-        let hash = try await resolveHash(prefix)
+        let hash = try await resolveHash(
+            try first(of: arguments, for: "delete", expected: "a content hash"))
         let deviceID = try await peer.localDeviceID()
-        let deleted = try await store.delete(contentHash: hash, deviceID: deviceID, at: Date())
+        let deleted = try await peer.store.delete(contentHash: hash, deviceID: deviceID, at: Date())
         return deleted ? "deleted \(hash.prefix(12)), tombstone written" : "no such item"
     }
 
@@ -162,7 +195,7 @@ public struct ProbeCommands: Sendable {
     /// is exactly the sort of thing that would make a runbook step read as a
     /// protocol bug.
     private func resolveHash(_ prefix: String) async throws -> String {
-        let matches = await store.everything().map(\.contentHash).filter { $0.hasPrefix(prefix) }
+        let matches = await peer.store.everything().map(\.contentHash).filter { $0.hasPrefix(prefix) }
         switch matches.count {
         case 1: return matches[0]
         case 0:
@@ -207,11 +240,21 @@ public struct ProbeCommands: Sendable {
         return try await peer.setAddress(of: arguments[0], host: arguments[1], port: port)
     }
 
-    private func device(in arguments: [String], for verb: String) throws -> String {
-        guard let prefix = arguments.first else {
-            throw ProbeError.missingArgument(command: verb, expected: "a device code")
+    /// The argument a command cannot do without.
+    ///
+    /// - Parameters:
+    ///   - arguments: What followed the verb.
+    ///   - verb: The command, for the error.
+    ///   - expected: What the argument should be, for the error.
+    /// - Returns: The first argument.
+    /// - Throws: ``ProbeError/missingArgument(command:expected:)`` when there is none.
+    private func first(
+        of arguments: [String], for verb: String, expected: String
+    ) throws -> String {
+        guard let argument = arguments.first else {
+            throw ProbeError.missingArgument(command: verb, expected: expected)
         }
-        return prefix
+        return argument
     }
 }
 

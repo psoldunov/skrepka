@@ -64,13 +64,33 @@ words.
   open also closed it, and after that a click outside the picker no longer
   closed the picker.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**
+- **A file of just under a megabyte reads "1 MB" in the Linux picker**, not
+  "1000 KB".
+- **A copy of several files shows the right icon in the Linux picker** when the
+  first file's name has a comma in it.
 - **On GNOME, clicking the empty desktop closes the picker.** It used to stay
   open.
+- **The Linux picker and Settings are dark under a theme such as `Breeze-Dark`**
+  when the desktop states no light or dark preference. A capital D in the
+  theme's name used to make them light.
 - **On GNOME, the shortcut and the tray give the picker the keyboard even when
   GNOME is set not to focus new windows.**
 - **Closing Settings on Linux no longer refuses a pairing made with
   `skrepka pair`** with a device whose earlier pairing request had ended.
+- **Launch at login works on Linux from a folder whose name has a `$`, a `%`, a
+  quote, a backtick or a backslash in it.** If you already turned it on from
+  such a folder, turn it off, delete
+  `~/.config/autostart/dev.soldunov.Skrepka.App.desktop`, and turn it on again.
+- **Screen readers hear when the Linux shortcut stops connecting.** They kept
+  announcing "Connecting…" after Settings had changed to "Not set" or
+  "Unavailable".
 - **`skrepka` no longer prints D-Bus library warnings into your terminal.**
+- **A history limit of one reads "1 item" in Settings**, not "1 items".
+- **On Linux, a history that cannot be read no longer looks empty** in Settings
+  and `skrepka config`. The figures show as unknown, and you can still change the
+  settings.
+- **The Linux app no longer fails an action because its connection to the daemon
+  was being replaced at that moment.**
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.
 - **A Mac that nobody copies on still removes old entries.** The age limit was
@@ -98,6 +118,8 @@ words.
   no longer relabel a folder as an image.
 - **Closing the pairing window ends the pairings still waiting in it**, and a
   pairing on the Mac now times out.
+- **Settings on Linux no longer reports a pairing you accepted as failed**
+  because the other device tried to pair at the same moment.
 - **Skrepka says when only the other device may have recorded a pairing**, so
   you can pair again or remove it.
 - **On Linux, a device on two networks no longer disappears when one of them
@@ -112,6 +134,9 @@ words.
   stay out of sight until you turned sync off and on.
 - **Copying the same large text or picture again puts it back on the paired
   device's clipboard.** Only that device's history noticed the second copy.
+- **Automatic paste on Linux keeps its permission in one place** when
+  `XDG_STATE_HOME` is empty or not an absolute path. It was saved in whatever
+  folder Skrepka had been started from.
 - **On X11, text pasted from Skrepka reaches terminals, Emacs and `xclip`**,
   which ask for it under an older name. Wayland apps that ask for plain
   `text/plain` get it too.
@@ -121,6 +146,39 @@ words.
 - **A device you unpair while it is connecting stays unpaired.** It could come
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
+- **`install.sh` refuses an empty `--tarball=`, `--from-dir=` or `--version=`.**
+  `--tarball=` or `--from-dir=` with nothing after the `=` used to install the
+  latest release instead.
+- **A copy or a pin the Mac could not save no longer stays in the list.** It used
+  to show up although storing it had failed, on a full disk for example.
+- **A pairing or an unpairing the Mac could not save no longer takes effect
+  later.** Skrepka reported the failure, but the next thing it saved could carry
+  the change along with it.
+- **The Mac history no longer looks empty when it cannot be read again after a
+  failed change.** The entries were still stored, but the list hid them until
+  Skrepka was restarted.
+- **The Mac diagnostics report says capture is blocked when clipboard access is
+  denied.** It said "Capturing: yes" until several reads had failed.
+- **Synced files arrive even when one has an unusable name.** A name whose first
+  character alone was too long for the file system kept every file of that copy
+  from being written.
+- **Copied text with a NUL character in it is kept whole on Linux.** The picker
+  and search saw only the part before it. Entries already stored that way keep
+  their short preview, and they paste in full as before.
+- **Open Skrepka in the Mac menu bar shows its shortcut from launch.** The hint
+  used to appear only after you changed a setting.
+- **Escape cancels recording a shortcut on the Mac while Caps Lock is on.** It
+  used to become the shortcut.
+- **The Mac no longer accepts a single letter, Tab, Space or Return as the
+  shortcut.** That key then stopped working in every other app. Hold ⌘, ⌥ or ⌃
+  with it, or use a function key.
+- **The Linux app no longer quits when an X server it has just connected to goes
+  away** while the app is checking how it can paste.
+- **Turning sharing off while a Linux device is still becoming visible hides
+  it.** Where Avahi may not publish, the device could announce itself anyway and
+  stay listed.
+- **A large copy on X11 no longer loses its beginning.** The start of a long
+  text or a big picture could be missing from the history.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 

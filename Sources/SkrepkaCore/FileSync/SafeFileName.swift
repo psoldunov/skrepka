@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaSync
 
 /// File names a peer sent, made safe to create inside one directory.
 ///
@@ -34,7 +35,11 @@ public enum SafeFileName {
     }
 
     /// The last path component of `name`, whichever separator the sender
-    /// used, with control characters removed and `.`/`..` refused.
+    /// used, with control characters removed and `.`/`..` refused, as is a
+    /// name whose first character alone is over ``maximumBytes``.
+    ///
+    /// - Parameter name: A file name as the sender spelled it.
+    /// - Returns: A safe name of at most ``maximumBytes`` UTF-8 bytes.
     public static func sanitized(_ name: String) -> String {
         let component =
             name
@@ -48,7 +53,8 @@ public enum SafeFileName {
         )
         .trimmingCharacters(in: .whitespaces)
         guard !cleaned.isEmpty, cleaned != ".", cleaned != ".." else { return fallback }
-        return truncated(cleaned)
+        let clamped = ServiceDescriptor.clamped(cleaned, toBytes: maximumBytes)
+        return clamped.isEmpty ? fallback : clamped
     }
 
     /// `report.pdf` → `report 2.pdf`, the way Finder numbers a duplicate.
@@ -58,6 +64,10 @@ public enum SafeFileName {
     /// cut back off: a name already at ``maximumBytes`` would otherwise come
     /// back unchanged and collide for ever. An extension too long to keep
     /// beside a number is treated as part of the stem.
+    ///
+    /// - Parameter name: A sanitized name.
+    /// - Parameter counter: The number to add.
+    /// - Returns: The numbered name, at most ``maximumBytes`` UTF-8 bytes.
     static func numbered(_ name: String, _ counter: Int) -> String {
         let number = " \(counter)"
         var stem = Substring(name)
@@ -70,17 +80,6 @@ public enum SafeFileName {
             suffix = String(name[dot...])
         }
         let room = maximumBytes - number.utf8.count - suffix.utf8.count
-        return truncated(String(stem), toBytes: room) + number + suffix
-    }
-
-    /// Cut on a character boundary to `limit` UTF-8 bytes.
-    private static func truncated(_ name: String, toBytes limit: Int = maximumBytes) -> String {
-        guard name.utf8.count > limit else { return name }
-        var kept = ""
-        for character in name {
-            guard kept.utf8.count + String(character).utf8.count <= limit else { break }
-            kept.append(character)
-        }
-        return kept
+        return ServiceDescriptor.clamped(String(stem), toBytes: room) + number + suffix
     }
 }

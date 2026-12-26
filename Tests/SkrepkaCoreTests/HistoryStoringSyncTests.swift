@@ -42,8 +42,8 @@ extension HistoryStoringTests {
         try #require(await store.capture(plainRepeat))
         try #require(await store.capture(visible))
 
-        #expect(await store.livePushCreatedAt(for: plainRepeat) == nil)
-        #expect(await store.livePushCreatedAt(for: visible) != nil)
+        #expect(await store.livePushSummary(for: plainRepeat) == nil)
+        #expect(await store.livePushSummary(for: visible) != nil)
     }
 
     /// The hash ignores concealment, so a secret copied plainly once and later

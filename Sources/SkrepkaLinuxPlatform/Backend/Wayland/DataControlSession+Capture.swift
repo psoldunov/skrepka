@@ -164,7 +164,7 @@ extension DataControlSession {
         isCapturing = false
 
         var payloads: [String: Data] = [:]
-        for transfer in inbound where transfer.outcome == .complete {
+        for transfer in inbound where transfer.isComplete {
             payloads[transfer.target] = transfer.bytes
         }
         let concealed = LinuxRepresentationMap.isConcealed(

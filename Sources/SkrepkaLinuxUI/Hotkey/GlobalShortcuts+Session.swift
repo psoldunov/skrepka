@@ -1,5 +1,3 @@
-import Foundation
-
 // The portal session: create it, bind `show-picker` — every session, see
 // `ShortcutStep.opening` — list what is bound when the bind's answer does not
 // say, and listen for the shortcut firing. Every request answers
@@ -7,13 +5,14 @@ import Foundation
 extension GlobalShortcuts {
     static let pickerShortcutID = "show-picker"
 
+    /// Creates a portal session, then binds the shortcut in it.
     func beginSession() {
-        let sessionToken = nextToken(prefix: "session")
+        let sessionToken = PortalRequest.makeToken("session")
         request(
             method: "CreateSession",
             values: [
                 .dictionary([
-                    "handle_token": .string(nextToken(prefix: "request")),
+                    "handle_token": .string(PortalRequest.makeToken("request")),
                     "session_handle_token": .string(sessionToken),
                 ])
             ]
@@ -105,12 +104,15 @@ extension GlobalShortcuts {
         apply(shortcuts: PortalShortcut.parseList(values.dropFirst().first))
     }
 
+    /// Takes the shortcuts the portal says it now has.
+    ///
+    /// - Parameter shortcuts: The session's whole list.
     private func apply(shortcuts: [PortalShortcut]) {
-        guard let shortcut = shortcuts.first(where: { $0.identifier == Self.pickerShortcutID }) else {
+        guard let trigger = ShortcutStep.trigger(in: shortcuts) else {
             setState(.unbound(ShortcutStep.noKey))
             return
         }
-        setState(.bound(shortcut.triggerDescription ?? GlobalShortcutTrigger.showPicker))
+        setState(.bound(trigger))
     }
 
     /// A request's outcome in words, for the state and the journal.
@@ -121,36 +123,32 @@ extension GlobalShortcuts {
         }
     }
 
+    /// - Returns: The options every request takes: a token of its own.
     private func requestOptions() -> DBusValue {
-        .dictionary(["handle_token": .string(nextToken(prefix: "request"))])
+        .dictionary(["handle_token": .string(PortalRequest.makeToken("request"))])
     }
 
+    /// Asks the shortcuts portal, keeping the request until it is answered.
+    /// Does nothing without a connection.
+    ///
+    /// - Parameters:
+    ///   - method: The method to call.
+    ///   - values: Its arguments.
+    ///   - completion: Called with the answer.
     private func request(
         method: String,
         values: [DBusValue],
         completion: @escaping PortalRequest.Completion
     ) {
         guard let connection else { return }
-        let token = handleToken(in: values) ?? nextToken(prefix: "request")
-        let path = PortalRequestPath.make(uniqueName: connection.uniqueName, token: token)
         let request = PortalRequest(
             connection: connection,
-            token: token,
-            requestPath: path,
             interface: "org.freedesktop.portal.GlobalShortcuts",
             method: method,
-            parameters: .tuple(values),
+            values: values,
             completion: completion,
             remove: { [weak self] token in self?.requests[token] = nil }
         )
-        requests[token] = request
-    }
-
-    private func nextToken(prefix: String) -> String {
-        "\(prefix)_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
-    }
-
-    private func handleToken(in values: [DBusValue]) -> String? {
-        values.reversed().compactMap(\.dictionaryValue).first?["handle_token"]?.stringValue
+        requests[request.token] = request
     }
 }

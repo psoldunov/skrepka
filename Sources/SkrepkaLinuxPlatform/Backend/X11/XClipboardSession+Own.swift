@@ -215,9 +215,10 @@ extension XClipboardSession {
         incomingTransfers.removeAll(where: \.isFinished)
     }
 
-    func expireOverdueSends(now: ContinuousClock.Instant = .now) {
+    /// Abandons every outgoing `INCR` transfer whose deadline has passed.
+    func expireOverdueSends() {
         guard let display else { return }
-        for transfer in incomingTransfers { transfer.expireIfOverdue(display: display, now: now) }
+        for transfer in incomingTransfers { transfer.expireIfOverdue(display: display) }
         incomingTransfers.removeAll(where: \.isFinished)
     }
 

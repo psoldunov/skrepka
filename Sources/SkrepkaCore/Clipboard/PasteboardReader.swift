@@ -1,7 +1,4 @@
 // AppKit-only: this is the `NSPasteboard` conformance of ``ClipboardSource``.
-// Linux gets its own conformances in Phase 5 — two Wayland data-control
-// backends and one X11 XFixes backend — so the file is excluded here rather
-// than abstracted.
 #if canImport(AppKit)
 
     import AppKit

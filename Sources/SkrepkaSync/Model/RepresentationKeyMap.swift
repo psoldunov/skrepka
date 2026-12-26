@@ -2,9 +2,8 @@ import Foundation
 
 /// The representation table of design §8, in one place.
 ///
-/// macOS UTI ↔ canonical media type, and the Linux direction, with the lossy
-/// cases named rather than silently dropped. `com.apple.flat-rtfd` maps to
-/// nothing and ``unmappableUTIs`` says so; flattening it to HTML plus PNG is
+/// macOS UTI ↔ canonical media type, and the Linux direction.
+/// `com.apple.flat-rtfd` maps to nothing; flattening it to HTML plus PNG is
 /// Phase 3's job, not this map's.
 public enum RepresentationKeyMap {
     /// One row of design §8.
@@ -15,9 +14,6 @@ public enum RepresentationKeyMap {
         public let uti: String
         /// Linux clipboard targets for the same content, most standard first.
         public let linuxTargets: [String]
-        /// What crossing this boundary costs, in the words of design §8. `nil`
-        /// where nothing is lost.
-        public let loss: String?
     }
 
     /// Design §8's table, verbatim. `public.url` is deliberately absent: §8
@@ -27,12 +23,11 @@ public enum RepresentationKeyMap {
         Entry(
             canonical: "text/plain;charset=utf-8",
             uti: "public.utf8-plain-text",
-            linuxTargets: ["text/plain;charset=utf-8", "text/plain"],
-            loss: nil
+            linuxTargets: ["text/plain;charset=utf-8", "text/plain"]
         ),
-        Entry(canonical: "text/html", uti: "public.html", linuxTargets: ["text/html"], loss: nil),
-        Entry(canonical: "image/png", uti: "public.png", linuxTargets: ["image/png"], loss: nil),
-        Entry(canonical: "image/tiff", uti: "public.tiff", linuxTargets: ["image/tiff"], loss: nil),
+        Entry(canonical: "text/html", uti: "public.html", linuxTargets: ["text/html"]),
+        Entry(canonical: "image/png", uti: "public.png", linuxTargets: ["image/png"]),
+        Entry(canonical: "image/tiff", uti: "public.tiff", linuxTargets: ["image/tiff"]),
         // Not in design §8's table, added 2026-09-07 for Phase 5. §8 lists
         // `image/jpeg` among GTK4's built-in serializers but gives it no row,
         // which left the one type a Linux app is most likely to offer for a
@@ -43,31 +38,27 @@ public enum RepresentationKeyMap {
         // Lossless on the wire because nothing transcodes it: §8's own rule is
         // that `contentHash` is defined over representation bytes, so a JPEG
         // crosses as the bytes it arrived as.
-        Entry(canonical: "image/jpeg", uti: "public.jpeg", linuxTargets: ["image/jpeg"], loss: nil),
+        Entry(canonical: "image/jpeg", uti: "public.jpeg", linuxTargets: ["image/jpeg"]),
+        // Nothing on Linux puts PDF on the clipboard.
         Entry(
             canonical: "application/pdf",
             uti: "com.adobe.pdf",
-            linuxTargets: ["application/pdf"],
-            loss: "Nothing on Linux puts PDF on the clipboard."
+            linuxTargets: ["application/pdf"]
         ),
+        // GTK4 registers no RTF serializer; only LibreOffice and Qt apps offer
+        // it, so Linux rich text is in practice text/html.
         Entry(
             canonical: "text/rtf",
             uti: "public.rtf",
-            linuxTargets: ["text/rtf"],
-            loss: """
-                Heavy. GTK4 registers no RTF serializer; only LibreOffice and Qt apps offer it. \
-                In practice Linux rich text is text/html.
-                """
+            linuxTargets: ["text/rtf"]
         ),
+        // macOS carries one URL where text/uri-list is a list, the cut-versus-copy
+        // verb has no macOS equivalent, and the path exists only on the origin
+        // machine, so the URI crosses as text and not as a live file reference.
         Entry(
             canonical: "text/uri-list",
             uti: "public.file-url",
-            linuxTargets: ["text/uri-list", "x-special/gnome-copied-files"],
-            loss: """
-                Cardinality mismatch — macOS carries one URL, text/uri-list is a list. \
-                The cut-versus-copy verb has no macOS equivalent, and the path exists only on \
-                the origin machine, so the URI crosses as text and not as a live file reference.
-                """
+            linuxTargets: ["text/uri-list", "x-special/gnome-copied-files"]
         ),
         // Not in design §8's table, added 2026-09-21. The contents of the
         // copied files, which is what a peer can actually paste — see
@@ -77,25 +68,8 @@ public enum RepresentationKeyMap {
         Entry(
             canonical: FileBundle.canonicalKey,
             uti: FileBundle.storageType,
-            linuxTargets: [],
-            loss: """
-                None on the wire. Folders are not carried, and a copy over the payload ceiling \
-                carries no bundle at all; a receiver pastes those as the files' names.
-                """
+            linuxTargets: []
         ),
-    ]
-
-    /// macOS types with no canonical form at all, and why.
-    ///
-    /// Named rather than left as a silent `nil` from ``canonical(forUTI:)``: a
-    /// caller that cannot tell "no mapping exists" from "I spelled the UTI
-    /// wrong" will paper over the first case, and RTFD is exactly the case
-    /// where papering over it loses the user's attachments.
-    static let unmappableUTIs: [String: String] = [
-        "com.apple.flat-rtfd": """
-        Total. RTFD is an Apple bundle — RTF plus embedded attachments. It must be flattened \
-        to HTML plus PNG before it crosses, which is a transformation and not a mapping.
-        """
     ]
 
     public static func canonical(forUTI uti: String) -> String? {
@@ -121,12 +95,6 @@ public enum RepresentationKeyMap {
     public static func key(forUTI uti: String) -> RepresentationKey? {
         guard let canonical = canonical(forUTI: uti) else { return nil }
         return RepresentationKey(canonical: canonical, origin: uti)
-    }
-
-    /// Builds the wire key for a Linux representation.
-    public static func key(forLinuxTarget target: String) -> RepresentationKey? {
-        guard let canonical = canonical(forLinuxTarget: target) else { return nil }
-        return RepresentationKey(canonical: canonical, origin: target)
     }
 
     /// Wire-keyed payload bytes re-keyed by macOS uniform type identifier.
@@ -156,9 +124,10 @@ public enum RepresentationKeyMap {
     /// Describes held representations to a peer.
     ///
     /// A type with no canonical media type is dropped rather than offered under
-    /// a made-up name; see ``unmappableUTIs``.
+    /// a made-up name.
     ///
     /// - Parameter byteCounts: sizes keyed by pasteboard type.
+    /// - Returns: The descriptors, sorted.
     public static func descriptors(from byteCounts: [String: Int]) -> [RepresentationDescriptor] {
         byteCounts.compactMap { uti, byteCount in
             key(forUTI: uti).map { RepresentationDescriptor(key: $0, byteCount: byteCount) }

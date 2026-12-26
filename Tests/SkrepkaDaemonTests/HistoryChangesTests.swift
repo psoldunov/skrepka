@@ -1,6 +1,5 @@
 import Foundation
 import SkrepkaCore
-import SkrepkaIPC
 import SkrepkaTestSupport
 import Testing
 
@@ -36,14 +35,14 @@ struct HistoryChangesTests {
             listener.cancel()
         }
         var heard = reads.makeAsyncIterator()
-        #expect(await store.capture(DaemonSettingsMemberTests.item("first", age: 0)))
+        #expect(await store.capture(DaemonHistoryTests.item("first", createdAt: Date())))
         var last = try #require(await heard.next())
         leadingDeadline.cancel()
         let trailingDeadline = deadline(for: listener)
         defer { trailingDeadline.cancel() }
         var count = 1
         for index in 0..<100 {
-            #expect(await store.capture(DaemonSettingsMemberTests.item("burst \(index)", age: 0)))
+            #expect(await store.capture(DaemonHistoryTests.item("burst \(index)", createdAt: Date())))
         }
         let expected = Set(["first"] + (0..<100).map { "burst \($0)" })
         while last != expected {

@@ -1,5 +1,4 @@
-// AppKit-only, like the PasteboardReader it tests. Linux reads its clipboard
-// through a separate ClipboardSource conformance in Phase 5.
+// AppKit-only, like the PasteboardReader it tests.
 #if canImport(AppKit)
 
     import AppKit

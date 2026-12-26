@@ -2,17 +2,6 @@ import CGtk4
 
 /// The Settings window's small widget recipes, on top of ``GtkBuild``'s.
 enum SettingsWidgets {
-    /// A themed icon drawn from the first name in `names` the theme has.
-    static func icon(_ names: [String], classes: [String] = []) -> GtkWidgetPointer? {
-        guard let widget = gtk_image_new() else { return nil }
-        let third = names.count > 2 ? names[2] : nil
-        skrepka_image_set_icon_names(skrepka_as_image(widget), names.first, names.dropFirst().first, third)
-        for name in classes {
-            gtk_widget_add_css_class(widget, name)
-        }
-        return widget
-    }
-
     static func separator() -> GtkWidgetPointer? {
         gtk_separator_new(GTK_ORIENTATION_HORIZONTAL)
     }

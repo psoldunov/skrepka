@@ -1,6 +1,4 @@
-// SwiftData is the macOS persistence engine and stays that way (D-3, D-9). Linux
-// gets a separate SQLite conformance of HistoryStoring in Phase 4 storage work,
-// not a second @Model.
+// The SwiftData half of paired-peer storage.
 #if canImport(SwiftData)
 
     import Foundation

@@ -5,11 +5,6 @@
     import os
 
     extension HistoryStore {
-        /// Returns the persisted creation time for an item eligible for live push.
-        public func livePushCreatedAt(for item: ClipItem) -> Date? {
-            livePushSummary(for: item)?.createdAt
-        }
-
         /// Returns the persisted version and file details for a live offer of this capture.
         /// Returns nil if either copy is concealed, the row is gone, or the lookup fails.
         public func livePushSummary(for item: ClipItem) -> ClipSummary? {

@@ -21,8 +21,21 @@ import Foundation
 /// the two calls whose behaviour is not in question. `waitpid` with `WNOHANG`
 /// in a bounded loop cannot hang, whatever else the process is doing to
 /// signals.
-struct Subprocess {
+///
+/// A class because the kernel reports a child's exit once: whoever holds the
+/// child has to see that it was reported.
+final class Subprocess {
     let pid: pid_t
+    /// The exit status `waitpid` reported. From then on ``pid`` may belong to
+    /// another process.
+    private var reaped: Int32?
+
+    /// Takes on a child that has been spawned.
+    ///
+    /// - Parameter pid: The child's process ID.
+    private init(pid: pid_t) {
+        self.pid = pid
+    }
 
     enum Failure: Error {
         case notExecutable(String)
@@ -163,14 +176,19 @@ struct Subprocess {
         return (parent: forParent, child: forChild)
     }
 
-    /// The exit status, or nil while the child is still running.
+    /// Reaps the child if it has exited.
+    ///
+    /// `WIFEXITED` and `WEXITSTATUS` are function-like macros, which Swift does
+    /// not import; both are one mask and one shift on the raw status word.
+    ///
+    /// - Returns: The exit status, -1 for a child a signal ended, or nil while
+    ///   the child is still running.
     func status() -> Int32? {
+        if let reaped { return reaped }
         var status: Int32 = 0
-        let result = waitpid(pid, &status, WNOHANG)
-        guard result == pid else { return nil }
-        // WIFEXITED/WEXITSTATUS are function-like macros, which Swift does not
-        // import; both are one mask and one shift on the raw status word.
-        return (status & 0x7F) == 0 ? (status >> 8) & 0xFF : -1
+        guard waitpid(pid, &status, WNOHANG) == pid else { return nil }
+        reaped = (status & 0x7F) == 0 ? (status >> 8) & 0xFF : -1
+        return reaped
     }
 
     /// Waits for the child to exit, to a deadline.
@@ -187,8 +205,10 @@ struct Subprocess {
         return status()
     }
 
-    /// SIGTERM, then SIGKILL if it is ignored, then reap.
+    /// SIGTERM, then SIGKILL if it is ignored, then reap. Does nothing to a child
+    /// that has already exited.
     func terminate() {
+        guard status() == nil else { return }
         kill(pid, SIGTERM)
         if wait(timeout: .seconds(3)) == nil {
             kill(pid, SIGKILL)

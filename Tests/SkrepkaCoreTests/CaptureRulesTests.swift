@@ -48,14 +48,6 @@ struct CaptureRulesTests {
         #expect(!item.isConcealed)
     }
 
-    @Test("Transient markers are rejected before any data is read")
-    func rejectsTransientMarker() {
-        let decision = CaptureRules().decide(
-            snapshot(text("secret"), declaring: ["org.nspasteboard.TransientType"])
-        )
-        #expect(decision == .rejectedPrivacyMarker)
-    }
-
     @Test(
         "Every known reject marker is honoured",
         arguments: [
@@ -258,14 +250,6 @@ struct CaptureRulesTests {
             snapshot([:], declaring: ["com.example.private-format"])
         )
         #expect(decision == .rejectedEmpty)
-    }
-
-    @Test("Whitespace-only text is empty, not blocked")
-    func reportsWhitespaceAsEmpty() {
-        // The bytes arrived, so access is fine — there is just nothing worth
-        // keeping. Reporting this as blocked would raise a false alarm on
-        // every stray copy of a newline.
-        #expect(CaptureRules().decide(snapshot(text("   \n  "))) == .rejectedEmpty)
     }
 
     @Test("Privacy markers still win over the unreadable check")

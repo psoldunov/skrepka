@@ -17,6 +17,16 @@ extension AvahiDiscovery {
     /// moment it is asked for, and callers are told to resolve immediately
     /// before connecting. For the same reason a peer whose interface has gone
     /// is resolved on one it is still reported on.
+    ///
+    /// The deadline has to come from this side: avahi keeps a resolver waiting
+    /// for a peer that has left for as long as the resolver exists.
+    ///
+    /// - Parameters:
+    ///   - peer: The peer a browse reported.
+    ///   - timeout: How long avahi has to answer.
+    /// - Returns: Where the peer is and what it advertises.
+    /// - Throws: ``SkrepkaSync/DiscoveryError``, `CancellationError`, or whatever
+    ///   ended a call to avahi.
     public func resolve(_ peer: DiscoveredPeer, timeout: Duration) async throws -> ResolvedPeer {
         let found = try await signals(
             interface: AvahiNames.Interface.serviceResolver, member: AvahiNames.Resolver.found)
@@ -37,7 +47,8 @@ extension AvahiDiscovery {
             }
         }
 
-        return try await withDeadline(timeout, peer: peer) {
+        let expiry = DiscoveryError.resolutionTimedOut(peer: peer.instanceName)
+        return try await Deadline.run(timeout, expiry: expiry) {
             try await Self.firstAnswer(found: found, failures: failures, at: path, for: peer)
         }
     }
@@ -135,30 +146,5 @@ extension AvahiDiscovery {
             throw AvahiError.unreadableReply(method: AvahiNames.Server.serviceResolverNew)
         }
         return path
-    }
-
-    /// Runs `work` against the caller's deadline.
-    ///
-    /// A resolve is a multicast question and an answer from a machine on the
-    /// same LAN. Avahi will keep a resolver waiting for a peer that has left
-    /// for as long as the resolver exists, so the deadline has to come from
-    /// this side.
-    private nonisolated func withDeadline(
-        _ timeout: Duration,
-        peer: DiscoveredPeer,
-        _ work: @escaping @Sendable () async throws -> ResolvedPeer
-    ) async throws -> ResolvedPeer {
-        try await withThrowingTaskGroup(of: ResolvedPeer.self) { group in
-            group.addTask { try await work() }
-            group.addTask {
-                try await Task.sleep(for: timeout)
-                throw DiscoveryError.resolutionTimedOut(peer: peer.instanceName)
-            }
-            defer { group.cancelAll() }
-            guard let first = try await group.next() else {
-                throw DiscoveryError.resolutionTimedOut(peer: peer.instanceName)
-            }
-            return first
-        }
     }
 }

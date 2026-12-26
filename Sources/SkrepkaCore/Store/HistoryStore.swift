@@ -1,5 +1,4 @@
-// SwiftData is the macOS persistence engine and stays that way (D-3, D-9). Linux
-// gets a separate SQLite conformance of HistoryStoring in Phase 4 storage work.
+// SwiftData is the macOS persistence engine and stays that way (D-3, D-9).
 #if canImport(SwiftData)
 
     import Foundation
@@ -18,9 +17,9 @@
     ///
     /// `Sendable` is spelled out here rather than left implied by the main-actor
     /// isolation: `HistoryStoring` and `PairedDeviceStoring` both refine
-    /// `Sendable`, their conformances live in other files — one in another
-    /// module — and Swift 6.4 refuses a `Sendable` conformance that is implied
-    /// from anywhere but the class's own file.
+    /// `Sendable`, their conformances live in other files, and Swift 6.4 refuses
+    /// a `Sendable` conformance that is implied from anywhere but the class's
+    /// own file.
     @MainActor
     @Observable
     // Not redundant under Swift 6.4, whatever the rule believes; see above.
@@ -30,7 +29,7 @@
         ///
         /// A view of ``projection``, so SwiftUI observes it through that: the
         /// picker's `withObservationTracking` on `items` fires when the store
-        /// publishes a new projection, exactly as it did when this was stored.
+        /// publishes a new projection.
         public var items: [ClipSummary] { projection.items }
 
         /// The same list before the hoist, kept so a mutation can be applied as a
@@ -237,6 +236,14 @@
 
         // MARK: - Internals
 
+        /// Edits one row, saves it and publishes the change.
+        ///
+        /// A failed save rolls back and reloads, for the reason `capture(_:)`
+        /// does: the edit would otherwise stay staged in `mainContext`.
+        ///
+        /// - Parameters:
+        ///   - id: The row to edit. Nothing happens when there is none.
+        ///   - change: The edit to make.
         private func mutate(_ id: UUID, _ change: (ClipRecord) -> Void) {
             do {
                 guard let record = try record(withID: id) else { return }
@@ -244,8 +251,7 @@
                 try context.save()
                 project(upserts: [ClipRecordMapping.summary(from: record)])
             } catch {
-                // Same reason as capture(_:): a delta that never got published
-                // leaves the list describing a store that has moved on.
+                context.rollback()
                 reload()
                 SkrepkaLog.store.error("Failed to update entry: \(error.localizedDescription)")
             }

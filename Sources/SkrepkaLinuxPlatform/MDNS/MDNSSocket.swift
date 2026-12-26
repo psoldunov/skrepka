@@ -96,11 +96,22 @@ struct MDNSSocket: Sendable {
             level: .init(rawValue: CInt(IPPROTO_IP)), name: .init(rawValue: name))
     }
 
-    func sendMulticast(_ bytes: [UInt8]) async throws {
+    /// Sends one message to the mDNS group, queued like ``send(_:to:)``.
+    ///
+    /// - Parameter bytes: The encoded message.
+    nonisolated(nonsending) func sendMulticast(_ bytes: [UInt8]) async throws {
         try await send(bytes, to: try SocketAddress(ipAddress: Self.groupAddress, port: Self.port))
     }
 
-    func send(_ bytes: [UInt8], to destination: SocketAddress) async throws {
+    /// Sends one datagram and returns once it is written.
+    ///
+    /// Runs on the caller's actor, so the write is queued before the caller
+    /// first suspends: two sends from one actor go out in the order it made them.
+    ///
+    /// - Parameters:
+    ///   - bytes: The encoded message.
+    ///   - destination: Where it goes.
+    nonisolated(nonsending) func send(_ bytes: [UInt8], to destination: SocketAddress) async throws {
         let buffer = channel.allocator.buffer(bytes: bytes)
         try await channel.writeAndFlush(AddressedEnvelope(remoteAddress: destination, data: buffer)).get()
     }

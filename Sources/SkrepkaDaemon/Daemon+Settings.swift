@@ -120,6 +120,10 @@ extension Daemon {
 
     // MARK: - Figures
 
+    /// Counts what the history holds.
+    ///
+    /// - Returns: The figures, or zeros carrying a ``SettingsDocument/HistoryCounts/problem``
+    ///   when the store cannot be read, so the settings beside them still answer.
     private func historyCounts() async -> SettingsDocument.HistoryCounts {
         do {
             let counts = try await store.counts()
@@ -129,7 +133,8 @@ extension Daemon {
             logger.error(
                 "could not count the history",
                 metadata: ["error": .string(String(describing: error))])
-            return SettingsDocument.HistoryCounts(entries: 0, pinned: 0, images: 0)
+            return SettingsDocument.HistoryCounts(
+                entries: 0, pinned: 0, images: 0, problem: "the history could not be read")
         }
     }
 

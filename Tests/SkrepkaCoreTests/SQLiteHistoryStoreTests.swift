@@ -56,17 +56,33 @@
             #expect(read["full"] == Data([1, 2, 3]))
         }
 
+        /// SQLite stops at the first NUL of text bound or read without a length.
+        @Test("Text round trips whole", arguments: ["a\u{0}b", "a", "", "\u{0}", "\u{FEFF}né\u{0}\u{0}"])
+        func textKeepsItsNULs(text: String) async throws {
+            let store = try SQLiteHistoryStorePictureTests.store()
+            let item = EngineFixtures.item(text, at: EngineFixtures.at(1))
+            #expect(await store.capture(item))
+
+            let listing = try #require(try await store.listing(hashPrefix: item.contentHash).first)
+            #expect(listing.summary.text == text)
+            #expect(await store.contents(for: listing.summary.id)?.payload == item.payload)
+        }
+
+        @Test("Stored bytes that are not UTF-8 are repaired, not read as NULL")
+        func invalidTextIsRepaired() throws {
+            let database = try SQLiteDatabase(path: ":memory:")
+            var read: [String?] = []
+            try database.query("SELECT CAST(X'61FF' AS TEXT)") { read.append($0.text(0)) }
+            #expect(read == ["a\u{FFFD}"])
+        }
+
         /// The `@Attribute(.externalStorage)` replacement, at the size that made
         /// the attribute worth having. `SyncLimits.maximumPayloadBytes` is the
         /// ceiling anything arriving over the wire is held to, so a payload this
         /// large is a supported case rather than a stress test.
         @Test("A payload at the wire's ceiling round trips")
         func aMaximumSizedPayloadRoundTrips() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             let bytes = Data(repeating: 0x2A, count: SyncLimits.maximumPayloadBytes)
             let item = ClipItem(
                 kind: .image,
@@ -113,11 +129,7 @@
 
         @Test("Setting a pin writes only when its value changes")
         func settingAPinIsIdempotentAndExplicit() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             #expect(await store.capture(EngineFixtures.item("pin", at: EngineFixtures.at(1))))
             let id = try #require(try await store.summaries().first?.id)
 
@@ -136,11 +148,7 @@
 
         @Test("Checked deletion and clearing report removed rows")
         func checkedMutationsRemoveTheRequestedRows() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             #expect(await store.capture(EngineFixtures.item("pinned", at: EngineFixtures.at(1))))
             #expect(await store.capture(EngineFixtures.item("ordinary", at: EngineFixtures.at(2))))
             let pinnedID = try #require(try await store.summaries().first { $0.text == "pinned" }?.id)
@@ -157,11 +165,7 @@
 
         @Test("Deleting a clip takes its payload with it")
         func deletingAClipCascadesToItsRepresentations() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             #expect(await store.capture(EngineFixtures.item("bytes", at: EngineFixtures.at(1))))
             let id = try #require(try await store.summaries().first?.id)
             #expect(try await store.representationRows(clipID: id).count == 1)

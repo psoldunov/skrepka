@@ -103,8 +103,13 @@ final class PreferencesController {
         render()
     }
 
+    /// Passes a flip of the paste switch to the running picker and the daemon.
+    ///
+    /// Reached only from the user's own flips, and the switch is drawn disabled
+    /// unless ``GeneralPaneState/isPasteEditable``.
+    ///
+    /// - Parameter isOn: Whether a chosen entry is pasted.
     private func setPasteAutomatically(_ isOn: Bool) {
-        guard model.document?.version ?? 0 >= 5 else { return }
         pasteAutomaticallyChanged(isOn)
         send(SettingsPatch(pasteAutomatically: isOn))
     }

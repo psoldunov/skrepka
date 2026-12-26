@@ -21,9 +21,7 @@ struct SyncExchangeCancellationTests {
             base: Self.offeredStore(harness: harness, scenario: scenario),
             checkpoint: checkpoint,
             holdingPayload: scenario != .index)
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID]))
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide, store: serverStore)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)

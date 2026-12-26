@@ -62,17 +62,6 @@
             #expect(folderIcon != documentIcon)
         }
 
-        @Test("A deleted file still draws, because the row is drawn after the copy")
-        func missingFileStillDraws() throws {
-            // `NSWorkspace` answers for a path that no longer exists — with the
-            // generic document icon, which is the honest picture of a file we can
-            // no longer look inside. A nil here would leave a gap in the stack.
-            let directory = try Fixtures.makeDirectory()
-            let missing = directory.appending(path: "gone.txt", directoryHint: .notDirectory)
-
-            #expect(FileIconStack.icon(forFileAt: missing) != nil)
-        }
-
         @Test("A file missing from disk does not shorten the stack")
         func missingFileDoesNotShortenTheStack() throws {
             // The stack is every layer or none: depth carries meaning, so a stack

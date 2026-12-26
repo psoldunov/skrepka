@@ -1,5 +1,3 @@
-// Maps the SwiftData TombstoneRecord, so it belongs to that conformance. The
-// Linux SQLite store writes its own mapping in Phase 4 storage work (D-9).
 #if canImport(SwiftData)
 
     import Foundation

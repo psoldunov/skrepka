@@ -25,17 +25,4 @@ public struct PairedPeer: Sendable, Hashable {
         self.platform = platform
         self.pairedAt = WireTimestamp.millisecondPrecision(pairedAt)
     }
-
-    /// The same peer under a new display name.
-    ///
-    /// The certificate is what carries forward, so the identifier does not
-    /// move: a user renaming their laptop must not read as a different device.
-    public func renamed(_ deviceName: String) -> PairedPeer {
-        PairedPeer(
-            certificateDER: certificateDER,
-            deviceName: deviceName,
-            platform: platform,
-            pairedAt: pairedAt
-        )
-    }
 }

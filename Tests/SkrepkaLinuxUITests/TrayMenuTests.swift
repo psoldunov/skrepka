@@ -7,7 +7,7 @@ struct TrayMenuTests {
     private let menu = TrayMenu(items: [
         .init(id: .init(rawValue: 1), label: "Open Skrepka"),
         .init(id: .init(rawValue: 2), label: "", separator: true),
-        .init(id: .init(rawValue: 3), label: "Quit Skrepka", enabled: false),
+        .init(id: .init(rawValue: 3), label: "Quit Skrepka"),
     ])
 
     @Test("Layout is a dbusmenu root with variant-wrapped children")
@@ -42,14 +42,14 @@ struct TrayMenuTests {
                             .int32(3),
                             .dictionary([
                                 "label": .string("Quit Skrepka"),
-                                "enabled": .boolean(false),
+                                "enabled": .boolean(true),
                                 "visible": .boolean(true),
                             ]),
                             .array(elementSignature: "v", values: []),
                         ])),
                 ]),
         ])
-        #expect(menu.layout == expected)
+        #expect(menu.layout(names: []) == expected)
     }
 
     @Test("Property filters return only requested names")

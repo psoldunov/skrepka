@@ -1,25 +1,9 @@
 import Foundation
 import SkrepkaCore
 
-extension DataControlSession.Command: LinuxSessionCommand {}
-
 /// A ``SkrepkaCore/ClipboardSource`` over either Wayland data-control protocol.
 ///
-/// ## One reader, not two
-///
-/// The phase plan named `ExtDataControlReader` and `WlrDataControlReader` as
-/// separate deliverables. They collapsed into this, and the reason is a
-/// measurement rather than a preference: normalising the `ext_data_control_`
-/// and `zwlr_data_control_` prefixes off the two vendored protocol XML files
-/// leaves **37 identical entries each** — every interface, request, event and
-/// argument. `wayland-scanner` emits 665 lines of header from either.
-///
-/// Two readers would therefore be one implementation typed out twice, and the
-/// deprecated spelling is the one with hardware behind it — a bug fixed in the
-/// current one would sit unfixed where it actually bites. What differs between
-/// the protocols is the C symbol names, and that is exactly what
-/// ``DataControlProtocolBinding`` and its two conformers isolate. The two
-/// named readers survive as ``ext`` and ``wlr``.
+/// One reader serves both protocols; ``DataControlProtocolBinding`` says why.
 ///
 /// ## Event driven, so nothing polls
 ///
@@ -32,11 +16,9 @@ extension DataControlSession.Command: LinuxSessionCommand {}
 /// ``LinuxSessionRunner``'s, shared with ``XFixesReader`` for the same reason
 /// the two protocol bindings share this class.
 public actor DataControlReader: ClipboardSource {
-    public typealias StartError = LinuxSessionStartError
-
     private let kind: LinuxClipboardBackendKind
     private let displayName: String?
-    private let runner = LinuxSessionRunner<DataControlSession.Command>()
+    private let runner = LinuxSessionRunner()
 
     /// - Parameter displayName: which compositor to connect to, or nil to let
     ///   libwayland read `WAYLAND_DISPLAY`. An absolute socket path is used
@@ -45,12 +27,6 @@ public actor DataControlReader: ClipboardSource {
         self.kind = kind
         self.displayName = displayName
     }
-
-    /// `ext-data-control-v1`, the current protocol.
-    public static func ext() -> DataControlReader { DataControlReader(.extDataControl) }
-    /// `zwlr-data-control-unstable-v1`, deprecated and still the only one some
-    /// compositors advertise.
-    public static func wlr() -> DataControlReader { DataControlReader(.wlrDataControl) }
 
     /// Connects, and returns once the clipboard's current contents have been
     /// read.
@@ -88,9 +64,6 @@ public actor DataControlReader: ClipboardSource {
     public func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) {
         runner.setSelection(payload, as: write)
     }
-
-    /// Why the session stopped, when it stopped for a reason.
-    public var failure: String? { runner.failure }
 
     /// Detection date of the latest foreign nonempty selection, nil before one.
     ///

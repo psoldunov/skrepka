@@ -18,10 +18,15 @@ import Testing
 @Suite("Capture timestamps", .serialized, .temporaryFolders)
 struct CaptureTimestampTests {
     /// Checks that an existing X11 owner protects its copy before any ownership change.
+    ///
+    /// `xclip` exits before the child it forks has asked for the selection, so
+    /// the copy is pasted back once before the reader starts: a reader that
+    /// connects earlier finds no owner to date.
     @Test("an initial X11 owner dates the foreign copy", .enabled(if: HeadlessSession.isAvailable(.xvfb)))
     func initialX11Owner() async throws {
         try await BackendHarness.withX11("initial-stamp") { session, _ in
             try #require(session.copy("existing copy"))
+            try #require(await BackendHarness.pasteUntil("existing copy", from: session) == "existing copy")
             try await expectInitialStamp(on: XFixesReader(displayName: session.x11Display))
         }
     }
@@ -39,7 +44,7 @@ struct CaptureTimestampTests {
     /// Reads an already-owned clipboard and checks its foreign-copy baseline.
     ///
     /// - Parameter reader: A reader that has not connected to the clipboard yet.
-    private func expectInitialStamp(on reader: some HeadlessReader) async throws {
+    private func expectInitialStamp(on reader: some ClipboardSession) async throws {
         do {
             try await reader.start()
             guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
@@ -225,7 +230,7 @@ struct CaptureTimestampTests {
     ///   - before: Its change count before the copy.
     ///   - limit: A time at which the read was still waiting.
     private func expectStamp(
-        on reader: some HeadlessReader, past before: Int, noLaterThan limit: Date
+        on reader: some ClipboardSession, past before: Int, noLaterThan limit: Date
     ) async throws {
         try #require(await BackendHarness.waitForChange(past: before, on: reader) != nil)
         guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {

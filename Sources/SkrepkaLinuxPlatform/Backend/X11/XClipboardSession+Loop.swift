@@ -14,7 +14,7 @@ extension XClipboardSession {
     /// - Parameters:
     ///   - commands: The source of pending selection and stop commands.
     ///   - wakeup: The pipe signalled when a command arrives.
-    func run(commands: CommandQueue<Command>, wakeup: WakePipe) {
+    func run(commands: CommandQueue<LinuxSessionCommand>, wakeup: WakePipe) {
         XSetErrorHandler { _, _ in 0 }
         _ = Self.installIOErrorHandler
 
@@ -148,7 +148,7 @@ extension XClipboardSession {
     /// - Parameters:
     ///   - commands: The queue drained before each wait.
     ///   - wakeup: The pipe that wakes a blocked wait when a command arrives.
-    private func loop(commands: CommandQueue<Command>, wakeup: WakePipe) {
+    private func loop(commands: CommandQueue<LinuxSessionCommand>, wakeup: WakePipe) {
         guard let display else { return }
         let connection = XConnectionNumber(display)
 
@@ -270,7 +270,7 @@ extension XClipboardSession {
     }
 
     /// Runs queued commands until the display is lost or the batch is exhausted.
-    private func process(commands: [Command]) {
+    private func process(commands: [LinuxSessionCommand]) {
         for command in commands {
             guard !connectionLost else { break }
             switch command {

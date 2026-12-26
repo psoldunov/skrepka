@@ -37,34 +37,26 @@ struct IPCDocumentTests {
         let future = SkrepkaInterface.version + 2
         // `ok` is missing, so this cannot decode at any version.
         let json = #"{"detail":"Copied.","version":\#(future)}"#
-        do {
+        let failure = #expect(throws: SkrepkaDocumentCoding.Failure.self) {
             _ = try SkrepkaDocumentCoding.decode(ActionDocument.self, from: json)
-            Issue.record("a document with no `ok` should not have decoded")
-        } catch let failure as SkrepkaDocumentCoding.Failure {
-            guard case .unsupportedVersion(let found, let supported) = failure else {
-                Issue.record("expected unsupportedVersion, got \(failure)")
-                return
-            }
-            #expect(found == future)
-            #expect(supported == SkrepkaInterface.version)
-        } catch {
-            Issue.record("expected a coding failure, got \(error)")
         }
+        guard case .unsupportedVersion(let found, let supported)? = failure else {
+            Issue.record("expected unsupportedVersion, got \(String(describing: failure))")
+            return
+        }
+        #expect(found == future)
+        #expect(supported == SkrepkaInterface.version)
     }
 
     @Test("malformed JSON is a malformed error, not a crash")
     func malformedJSON() {
         for text in ["", "not json at all", "{", #"{"version":}"#] {
-            do {
+            let failure = #expect(throws: SkrepkaDocumentCoding.Failure.self, "`\(text)`") {
                 _ = try SkrepkaDocumentCoding.decode(ActionDocument.self, from: text)
-                Issue.record("`\(text)` should not have decoded")
-            } catch let failure as SkrepkaDocumentCoding.Failure {
-                guard case .malformed = failure else {
-                    Issue.record("expected malformed for `\(text)`, got \(failure)")
-                    continue
-                }
-            } catch {
-                Issue.record("expected a coding failure for `\(text)`, got \(error)")
+            }
+            guard case .malformed? = failure else {
+                Issue.record("expected malformed for `\(text)`, got \(String(describing: failure))")
+                continue
             }
         }
     }
@@ -74,16 +66,12 @@ struct IPCDocumentTests {
     @Test("a current-version document that will not decode is malformed")
     func currentVersionFailureIsMalformed() {
         let json = #"{"detail":"Copied.","version":\#(SkrepkaInterface.version)}"#
-        do {
+        let failure = #expect(throws: SkrepkaDocumentCoding.Failure.self) {
             _ = try SkrepkaDocumentCoding.decode(ActionDocument.self, from: json)
-            Issue.record("a document with no `ok` should not have decoded")
-        } catch let failure as SkrepkaDocumentCoding.Failure {
-            guard case .malformed = failure else {
-                Issue.record("expected malformed, got \(failure)")
-                return
-            }
-        } catch {
-            Issue.record("expected a coding failure, got \(error)")
+        }
+        guard case .malformed? = failure else {
+            Issue.record("expected malformed, got \(String(describing: failure))")
+            return
         }
     }
 
@@ -118,7 +106,8 @@ struct IPCDocumentTests {
             imageHeight: 10,
             fileCount: 2,
             isConcealed: true,
-            hasPreview: true
+            hasPreview: true,
+            firstFileName: "Report, final.zip"
         )
         let decoded = try JSONDecoder().decode(ClipDocument.self, from: JSONEncoder().encode(document))
         #expect(decoded == document)

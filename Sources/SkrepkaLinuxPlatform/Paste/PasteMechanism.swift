@@ -9,13 +9,18 @@ public enum PasteMechanism: String, Sendable, Hashable {
 
     public static let virtualKeyboardGlobal = "zwp_virtual_keyboard_manager_v1"
 
+    /// Picks the mechanism from what the session offers.
+    ///
+    /// - Parameters:
+    ///   - waylandGlobals: The compositor's globals, empty without one.
+    ///   - x11Connected: Whether an X server answered.
+    /// - Returns: The mechanism to paste with.
     public static func decide(
         waylandGlobals: [String],
-        waylandConnected: Bool,
         x11Connected: Bool
     ) -> PasteMechanism {
         if waylandGlobals.contains(virtualKeyboardGlobal) { return .virtualKeyboard }
-        if waylandConnected { return .remoteDesktopPortal }
+        if !waylandGlobals.isEmpty { return .remoteDesktopPortal }
         if x11Connected { return .xTest }
         return .copyOnly
     }
@@ -42,16 +47,18 @@ public enum PasteMechanism: String, Sendable, Hashable {
         }
     }
 
+    /// Asks the live session which mechanism it offers.
+    ///
+    /// - Parameter environment: Where the display names are read from.
+    /// - Returns: The mechanism to paste with.
     public static func probe(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> PasteMechanism {
         let waylandName = environment["WAYLAND_DISPLAY"]
         let globals = waylandName.map { WaylandGlobals.enumerate(displayName: $0) } ?? []
-        let waylandConnected = waylandName != nil && !globals.isEmpty
         let x11Connected = environment["DISPLAY"].map(XDisplayProbe.canConnect) ?? false
         return decide(
             waylandGlobals: globals,
-            waylandConnected: waylandConnected,
             x11Connected: x11Connected
         )
     }

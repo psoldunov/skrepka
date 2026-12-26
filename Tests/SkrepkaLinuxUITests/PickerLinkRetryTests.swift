@@ -15,7 +15,7 @@ struct PickerLinkRetryTests {
     @Test("a history that failed to load is read again when the picker opens")
     func aFailedReadIsRetriedOnOpening() async throws {
         let daemon = FlakyHistoryDaemon(failing: 1)
-        let (events, report) = Self.listEvents()
+        let (events, report) = PickerPageTests.pageEvents()
         var next = events.makeAsyncIterator()
         let link = PickerLink(connect: { daemon }, report: report)
         await link.start(retryingAfter: .seconds(60))
@@ -41,7 +41,7 @@ struct PickerLinkRetryTests {
     @Test("a history that loaded is not read again just because the picker opened")
     func aGoodReadIsNotRepeated() async throws {
         let daemon = FlakyHistoryDaemon(failing: 0)
-        let (events, report) = Self.listEvents()
+        let (events, report) = PickerPageTests.pageEvents()
         var next = events.makeAsyncIterator()
         let link = PickerLink(connect: { daemon }, report: report)
         await link.start(retryingAfter: .seconds(60))
@@ -60,7 +60,7 @@ struct PickerLinkRetryTests {
     @Test("a search that failed does not make opening the picker re-read the history")
     func aFailedSearchLeavesTheHistoryAlone() async throws {
         let daemon = FlakyHistoryDaemon(failing: 0, failingSearches: true)
-        let (events, report) = Self.listEvents()
+        let (events, report) = PickerPageTests.pageEvents()
         var next = events.makeAsyncIterator()
         let link = PickerLink(connect: { daemon }, report: report)
         await link.start(retryingAfter: .seconds(60))
@@ -96,7 +96,7 @@ struct PickerLinkRetryTests {
             },
             changes: { AsyncStream(unfolding: { await burst.next() }) }
         )
-        let (events, report) = Self.listEvents()
+        let (events, report) = PickerPageTests.pageEvents()
         var next = events.makeAsyncIterator()
         let link = PickerLink(connect: { daemon }, report: report)
         await link.start(retryingAfter: .seconds(60))
@@ -116,7 +116,7 @@ struct PickerLinkRetryTests {
         let subscriptions = HistorySubscriptions(
             allowed: firstAllowed, ended: firstEnded, ready: subscribed, lifetime: lifetime)
         let daemon = FlakyHistoryDaemon(failing: 0, changes: { await subscriptions.next() })
-        let (events, report) = Self.listEvents()
+        let (events, report) = PickerPageTests.pageEvents()
         var next = events.makeAsyncIterator()
         let link = PickerLink(connect: { daemon }, report: report)
         await link.start(retryingAfter: .milliseconds(1))
@@ -128,22 +128,6 @@ struct PickerLinkRetryTests {
         await link.shutdown()
         finish.finish()
         #expect(await daemon.historyCalls == 3)
-    }
-
-    /// The list events a link reports, in order, and the `report` that feeds
-    /// them. Settings, previews and transfer progress are dropped: they are
-    /// not what these tests are about.
-    static func listEvents() -> (AsyncStream<PickerEvent>, PickerLink.Report) {
-        let (stream, sink) = AsyncStream<PickerEvent>.makeStream()
-        return (
-            stream,
-            { event in
-                switch event {
-                case .history, .unreachable: sink.yield(event)
-                case .results, .preview, .settings, .copied, .failed, .transfers: break
-                }
-            }
-        )
     }
 }
 
@@ -205,23 +189,6 @@ actor FlakyHistoryDaemon: PickerDaemon {
             throw IPCError.timedOut(member: SkrepkaInterface.Member.search.name, after: .seconds(10))
         }
         return HistoryDocument(clips: [], total: 0)
-    }
-
-    func copy(_ selector: ClipSelector, style: CopyStyle) async throws -> ActionDocument {
-        .succeeded()
-    }
-
-    func setPinned(_ selector: ClipSelector, _ pinned: Bool) async throws -> ActionDocument {
-        .succeeded()
-    }
-
-    func delete(_ selector: ClipSelector) async throws -> ActionDocument {
-        .succeeded()
-    }
-
-    /// Reports an absent preview reply for every selector and byte limit.
-    func preview(_ selector: ClipSelector, maxBytes: UInt32) async throws -> PreviewDocument {
-        throw IPCError.noReply(member: SkrepkaInterface.Member.preview.name)
     }
 
     /// Supplies the configured history signal stream.

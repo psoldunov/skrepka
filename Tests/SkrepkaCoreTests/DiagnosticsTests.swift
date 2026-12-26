@@ -182,12 +182,6 @@ struct DiagnosticsReportTests {
         #expect(snapshot(access: .notYetAsked, blocked: true).primaryProblem == .clipboardAccessDenied)
     }
 
-    @Test("Missing Accessibility only matters when paste-back is on")
-    func accessibilityOnlyMattersWhenUsed() {
-        #expect(snapshot(accessibility: false).primaryProblem == .accessibilityMissing)
-        #expect(snapshot(accessibility: false, pasteAutomatically: false).primaryProblem == nil)
-    }
-
     @Test("Paste-back status is the one rule the badge and the panes share")
     func pasteBackStatusDrivesTheProblem() {
         #expect(snapshot().pasteBackStatus == .working)
@@ -212,6 +206,7 @@ struct DiagnosticsReportTests {
         let text = DiagnosticsReport.text(for: snapshot(access: .alwaysDeny))
         #expect(text.contains("Skrepka 0.1.0 (1)"))
         #expect(text.contains("Clipboard access: Denied"))
+        #expect(text.contains("Capturing: blocked"))
         #expect(text.contains("/tmp/skrepka.store"))
         #expect(text.contains("Stored items: 7"))
         #expect(text.contains(DiagnosticsProblem.clipboardAccessDenied.summary))

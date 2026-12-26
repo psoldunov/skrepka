@@ -43,13 +43,16 @@ extension AvahiDiscovery {
     ) async throws {
         var name = descriptor.displayName
         var isRetry = false
+        let silence = DiscoveryError.advertisingFailed(
+            reason: "avahi did not say what it did with the service")
         for attempt in 1...Self.nameAttempts {
             let outcome: CommitOutcome
             do {
                 let states = try await commit(
                     descriptor, name: name, record: record, at: path, afterCollision: isRetry)
-                outcome = try await Self.firstOutcome(
-                    states, at: path, within: Self.registrationTimeout)
+                outcome = try await Deadline.run(Self.registrationTimeout, expiry: silence) {
+                    try await Self.settled(states, at: path)
+                }
             } catch {
                 guard Self.isNameCollision(error) else { throw error }
                 outcome = .collision
@@ -77,6 +80,12 @@ extension AvahiDiscovery {
     /// the commit loop went round, and a ``SkrepkaSync/ServiceRegistration``
     /// holding the requested name would have `UpdateServiceTxt` address a
     /// service that is not there — which avahi answers by doing nothing.
+    ///
+    /// - Parameters:
+    ///   - name: The granted name.
+    ///   - descriptor: The service now published.
+    ///   - losses: The entry group's state signals.
+    ///   - path: The entry group's object path.
     private func grant(
         _ name: String,
         of descriptor: ServiceDescriptor,
@@ -84,13 +93,8 @@ extension AvahiDiscovery {
         at path: String
     ) {
         published = descriptor
-        recordAdvertisementWorking()
-        registrationValue = ServiceRegistration(
-            name: name,
-            serviceType: ServiceDescriptor.serviceType,
-            domain: "local",
-            port: descriptor.port
-        )
+        publishRecovery.recordWorking()
+        registrationValue = ServiceRegistration(name: name)
         watchForLoss(losses, at: path)
     }
 
@@ -154,32 +158,18 @@ extension AvahiDiscovery {
         }
     }
 
-    /// The first state that settles the attempt, or the deadline.
+    /// The first state that settles the attempt.
     ///
-    /// `nonisolated static` for the reason the resolver's wait is: its children
-    /// must not hop onto this actor for every entry-group signal in the process,
+    /// `nonisolated static` for the reason the resolver's wait is: it must not
+    /// hop onto this actor for every entry-group signal in the process,
     /// including the ones for some other group.
-    private nonisolated static func firstOutcome(
-        _ states: AsyncStream<DBusMessage>,
-        at path: String,
-        within timeout: Duration
-    ) async throws -> CommitOutcome {
-        try await withThrowingTaskGroup(of: CommitOutcome.self) { group in
-            group.addTask { try await Self.settled(states, at: path) }
-            group.addTask {
-                try await Task.sleep(for: timeout)
-                throw DiscoveryError.advertisingFailed(
-                    reason: "avahi did not say what it did with the service")
-            }
-            defer { group.cancelAll() }
-            guard let first = try await group.next() else {
-                throw DiscoveryError.advertisingFailed(
-                    reason: "avahi did not say what it did with the service")
-            }
-            return first
-        }
-    }
-
+    ///
+    /// - Parameters:
+    ///   - states: The entry groups' state signals.
+    ///   - path: The entry group being waited on.
+    /// - Returns: What avahi did with the name.
+    /// - Throws: ``SkrepkaSync/DiscoveryError/advertisingFailed(reason:)`` when
+    ///   avahi reports a failure or the signals end.
     private nonisolated static func settled(
         _ states: AsyncStream<DBusMessage>,
         at path: String

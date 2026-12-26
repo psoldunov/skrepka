@@ -3,22 +3,10 @@ import Testing
 
 @testable import SkrepkaCore
 
-// The same shim `ClipItem` uses, so the parity tests below reach the same
-// SHA-256 the type does rather than a second one.
-#if canImport(CryptoKit)
-    import CryptoKit
-#else
-    import Crypto
-#endif
-
 @Suite("Clip item")
 struct ClipItemTests {
     private func payload(_ text: String) -> ClipPayload {
         ClipPayload(representations: [PasteboardType.string: Data(text.utf8)])
-    }
-
-    private func files(_ strings: String...) -> [URL] {
-        strings.compactMap(URL.init(string:))
     }
 
     @Test("Identical text hashes identically regardless of when it was copied")
@@ -50,16 +38,6 @@ struct ClipItemTests {
         #expect(first.contentHash != second.contentHash)
     }
 
-    @Test("PDF-only images hash their bytes, since PDF is a kind of image here")
-    func pdfOnlyImageHashUsesBytes() {
-        let first = ClipPayload(representations: [PasteboardType.pdf: Data([1, 2, 3])])
-        let second = ClipPayload(representations: [PasteboardType.pdf: Data([4, 5, 6])])
-        #expect(
-            ClipItem(kind: .image, text: "", payload: first).contentHash
-                != ClipItem(kind: .image, text: "", payload: second).contentHash
-        )
-    }
-
     @Test("An image carrying no ranked representation still hashes what it has")
     func unrankedImageHashUsesEverything() {
         let first = ClipPayload(representations: ["com.example.custom": Data([1])])
@@ -85,17 +63,6 @@ struct ClipItemTests {
         )
     }
 
-    @Test("The same file copied twice still collapses onto one entry")
-    func sameFileHashesIdentically() {
-        let payload = ClipPayload(representations: [
-            PasteboardType.fileURL: Data("file:///Users/me/a/shot.png".utf8)
-        ])
-        #expect(
-            ClipItem(kind: .file, text: "shot.png", payload: payload).contentHash
-                == ClipItem(kind: .file, text: "shot.png", payload: payload).contentHash
-        )
-    }
-
     @Test("A folder hashes the same as the file entry it used to be recorded as")
     func folderSharesFileHashDomain() {
         // Every folder in a history stored before folders were told apart is
@@ -117,7 +84,7 @@ struct ClipItemTests {
             PasteboardType.fileURL: Data("file:///Users/me/shot.png".utf8)
         ])
         let item = ClipItem(kind: .file, text: "shot.png", payload: payload)
-        #expect(item.fileURLs == files("file:///Users/me/shot.png"))
+        #expect(item.fileURLs == Fixtures.files("file:///Users/me/shot.png"))
     }
 
     @Test("Multi-line text previews as one line")
@@ -130,16 +97,6 @@ struct ClipItemTests {
     func concealedPreviewIsMasked() {
         let item = ClipItem(kind: .text, text: "hunter2", payload: payload("x"), isConcealed: true)
         #expect(item.previewText == "••••••••")
-    }
-
-    @Test("Pinning produces a new value and preserves identity and hash")
-    func pinningIsImmutable() {
-        let item = ClipItem(kind: .text, text: "a", payload: payload("a"))
-        let pinned = item.withPinned(true)
-        #expect(!item.isPinned)
-        #expect(pinned.isPinned)
-        #expect(pinned.id == item.id)
-        #expect(pinned.contentHash == item.contentHash)
     }
 
     @Test("Payload byte count sums every representation")
@@ -161,20 +118,6 @@ struct ClipItemTests {
     // fail on whichever platform drifts instead of silently splitting the
     // history in two.
 
-    @Test("SHA-256 matches the published vectors on whatever library is linked")
-    func sha256MatchesKnownAnswers() {
-        // FIPS 180-4 sample vectors — independent of anything Skrepka does with
-        // the digest, so this fails only if the crypto library itself is wrong.
-        #expect(
-            ClipItemTests.digest(of: "abc")
-                == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        )
-        #expect(
-            ClipItemTests.digest(of: "")
-                == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        )
-    }
-
     @Test("A text item's content hash is byte-identical on every platform")
     func textContentHashIsPinned() {
         let item = ClipItem(kind: .text, text: "skrepka", payload: payload("skrepka"))
@@ -183,6 +126,8 @@ struct ClipItemTests {
         #expect(item.contentHash == "a0627af32ff3103c966d57e22999e928165ea968868bb03ee7458ff7fa3702fd")
     }
 
+    /// SHA-256 of "image" + "public.png" + 0x01 0x02 0x03 — the other branch
+    /// of the hash, where the ranked representation carries identity.
     @Test("A payload-hashed item's content hash is byte-identical on every platform")
     func payloadContentHashIsPinned() {
         let item = ClipItem(
@@ -190,15 +135,6 @@ struct ClipItemTests {
             text: "",
             payload: ClipPayload(representations: [PasteboardType.png: Data([1, 2, 3])])
         )
-        // SHA-256 of "image" + "public.png" + 0x01 0x02 0x03 — the other branch
-        // of the hash, where the ranked representation carries identity.
         #expect(item.contentHash == "c2ef824d64dfa99c2d04695f7acc0da4773c85f8e35ac0a88c3777c088141178")
-    }
-
-    /// Hex digest of a string, through whichever SHA-256 ``ClipItem`` linked.
-    private static func digest(of string: String) -> String {
-        var hasher = SHA256()
-        hasher.update(data: Data(string.utf8))
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }

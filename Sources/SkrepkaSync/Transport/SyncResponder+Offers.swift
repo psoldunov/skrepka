@@ -12,8 +12,13 @@ extension SyncResponder {
     }
 
     /// Pages the history and deletions newer than the cursor in their store order.
+    ///
+    /// - Parameter cursor: The creation date to start after, or nil for all.
+    /// - Returns: The index frames to send.
+    /// - Throws: When the store cannot be read or a page cannot be encoded.
     func answerIndexRequest(since cursor: Date?) async throws -> [SyncMessage] {
-        let items = await currentFilter().items(try await store.syncIndex(since: cursor))
+        let filter = await currentFilter()
+        let items = try await store.syncIndex(since: cursor).map(filter.meta)
         let tombstones = try await store.tombstones(since: cursor)
         let pages = try indexPages(items: items, tombstones: tombstones)
         recordOffer(items)

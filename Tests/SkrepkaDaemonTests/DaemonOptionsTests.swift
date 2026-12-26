@@ -126,13 +126,12 @@ struct DeviceNameTests {
         #expect(DeviceName.shortened("kavallaris") == "kavallaris")
     }
 
-    @Test("a machine with no readable hostname still gets a name")
-    func fallsBack() {
-        // The identity is the certificate hash in the TXT record, so a machine
-        // with no hostname should still appear on the network — under a dull
-        // name rather than not at all.
-        #expect(!DeviceName.fallback.isEmpty)
-        #expect(!DeviceName.current(environment: [:]).isEmpty)
+    @Test("the kernel's host name wins over the HOSTNAME variable")
+    func prefersTheKernelsName() throws {
+        let kernel = try String(contentsOfFile: "/proc/sys/kernel/hostname", encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        try #require(!kernel.isEmpty)
+        #expect(DeviceName.current(environment: ["HOSTNAME": "not-this"]) == DeviceName.shortened(kernel))
     }
 }
 

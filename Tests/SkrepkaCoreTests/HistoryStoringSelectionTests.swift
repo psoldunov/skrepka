@@ -20,18 +20,10 @@ import Testing
 extension HistoryStoringTests {
     // MARK: - The files an entry holds
 
+    /// The payload carries the first file and no more, so the other one has
+    /// to come back as an item of its own — see `ClipContents`.
     @Test("A copy of several files keeps every one of them", arguments: HistoryStoreEngine.all)
     func aSelectionKeepsEveryFile(engine: HistoryStoreEngine) async throws {
-        // Both engines, because the file list is the half of a multi-file copy
-        // that is not AppKit: the icons drawn from it are macOS-only, the files
-        // themselves are what any capture can produce and what the paste needs.
-        // A column added on one engine and forgotten on the other is what this
-        // suite exists to catch.
-        //
-        // Nothing here asserts on the icon stack, and deliberately: macOS draws
-        // one through `FileIconStack` while Linux has nothing to draw it with,
-        // so it is the one part of a selection the two engines are *not* held
-        // identical on. `HistoryStoreSelectionTests` covers it where it exists.
         let store = try await Self.makeStore(engine)
         let files = [
             URL(fileURLWithPath: "/tmp/skrepka-a.txt"),
@@ -52,14 +44,17 @@ extension HistoryStoringTests {
 
         let contents = try #require(await store.contents(for: summary.id))
         #expect(contents.fileURLs == files)
-        // The payload carries the first file and no more, so the other one has
-        // to come back as an item of its own — see `ClipContents`.
         #expect(contents.additionalFileURLs == [files[1]])
     }
 
     /// A selection as a capture hands it over: named from its files, with the
     /// first of them also in the payload — see `CaptureRules`.
-    private func selection(_ urls: [URL], at instant: TimeInterval) -> ClipItem {
+    ///
+    /// - Parameters:
+    ///   - urls: The files copied, at least one.
+    ///   - instant: Seconds past the fixtures' epoch.
+    /// - Returns: The item.
+    static func selection(_ urls: [URL], at instant: TimeInterval) -> ClipItem {
         ClipItem(
             kind: .file,
             text: urls.map(\.lastPathComponent).joined(separator: "\n"),
@@ -80,8 +75,8 @@ extension HistoryStoringTests {
         let first = URL(fileURLWithPath: "/tmp/skrepka-a.txt")
         let second = URL(fileURLWithPath: "/tmp/skrepka-b.txt")
 
-        #expect(await store.capture(selection([first, second], at: 1)))
-        #expect(await store.capture(selection([second, first], at: 2)))
+        #expect(await store.capture(Self.selection([first, second], at: 1)))
+        #expect(await store.capture(Self.selection([second, first], at: 2)))
 
         // One row: a selection hashes on its whole set, sorted, so which file
         // was clicked first cannot file the same copy twice.

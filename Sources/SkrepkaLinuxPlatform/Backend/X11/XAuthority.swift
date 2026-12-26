@@ -115,7 +115,10 @@ public enum XAuthority {
     /// This host's name as `gethostname` gives it — what libxcb matches a
     /// `FamilyLocal` entry against. Not `ProcessInfo.hostName`, which may be a
     /// resolved name the file does not use.
-    static func hostname() -> String? {
+    ///
+    /// - Returns: The name, or nil when it cannot be read, is empty or is not
+    ///   UTF-8.
+    public static func hostname() -> String? {
         var buffer = [CChar](repeating: 0, count: 256)
         guard gethostname(&buffer, buffer.count) == 0 else { return nil }
         let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }

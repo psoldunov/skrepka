@@ -14,22 +14,10 @@ public struct ServiceRegistration: Sendable, Hashable {
     /// The instance name the responder granted.
     public let name: String
 
-    /// As the responder spelled it back, which is not always as it was asked
-    /// for: mDNSResponder returns `_skrepka._tcp.` with a trailing dot, while
-    /// the same type arrives from a browse as `_skrepka._tcp` without one.
-    /// Compare against ``ServiceDescriptor/serviceType`` only after trimming.
-    public let serviceType: String
-
-    /// Usually `local.`.
-    public let domain: String
-
-    /// The port advertised — the one the transport is listening on.
-    public let port: UInt16
-
-    public init(name: String, serviceType: String, domain: String, port: UInt16) {
+    /// A registration under the granted name.
+    ///
+    /// - Parameter name: The instance name the responder granted.
+    public init(name: String) {
         self.name = name
-        self.serviceType = serviceType
-        self.domain = domain
-        self.port = port
     }
 }

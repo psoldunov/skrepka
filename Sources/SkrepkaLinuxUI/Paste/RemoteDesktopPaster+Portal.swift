@@ -62,6 +62,13 @@ extension RemoteDesktopPaster {
         }
     }
 
+    /// Asks the RemoteDesktop portal, keeping the request until it is answered.
+    ///
+    /// - Parameters:
+    ///   - method: The method to call.
+    ///   - values: Its arguments.
+    ///   - completion: Called with the answer, or a failure when there is no
+    ///     portal connection.
     func request(
         method: String,
         values: [DBusValue],
@@ -75,21 +82,15 @@ extension RemoteDesktopPaster {
             completion(.failure(DBusError(name: nil, message: "no desktop portal connection")))
             return
         }
-        let requestToken =
-            values.reversed().compactMap(\.dictionaryValue)
-            .first?["handle_token"]?.stringValue ?? "request_\(requests.count)"
-        let path = PortalRequestPath.make(uniqueName: connection.uniqueName, token: requestToken)
         let request = PortalRequest(
             connection: connection,
-            token: requestToken,
-            requestPath: path,
             interface: Self.interface,
             method: method,
-            parameters: .tuple(values),
+            values: values,
             completion: completion,
             remove: { [weak self] token in self?.requests[token] = nil }
         )
-        requests[requestToken] = request
+        requests[request.token] = request
     }
 
     func subscribeToSessionClosed(_ session: String) {

@@ -38,22 +38,22 @@ enum PickerRowView {
         let subtitle = content.row.subtitle(
             age: RelativeTime.string(from: document.createdAt, to: Date()),
             formatBytes: DecimalByteCount.string)
-        guard let body = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 11, "skrepka-rowbody"),
+        guard let body = GtkBuild.box(vertical: false, spacing: 11, classes: ["skrepka-rowbody"]),
             let tile = tile(content, metrics: metrics),
             let column = textColumn(title: document.preview, subtitle: subtitle)
         else { return nil }
 
         gtk_widget_set_size_request(body, -1, metrics.rowHeight(for: content.row))
         gtk_widget_set_valign(tile, GTK_ALIGN_CENTER)
-        Build.append(body, tile)
-        Build.append(body, column.widget)
+        GtkBuild.append(tile, to: body)
+        GtkBuild.append(column.widget, to: body)
         if document.isPinned, let pin = Build.icon(pinNames, "skrepka-pin") {
             gtk_widget_set_valign(pin, GTK_ALIGN_CENTER)
-            Build.append(body, pin)
+            GtkBuild.append(pin, to: body)
         }
-        if index < 9, let badge = badge(index + 1) {
+        if index < 9, let badge = Build.label("Alt \(index + 1)", "skrepka-badge") {
             gtk_widget_set_valign(badge, GTK_ALIGN_CENTER)
-            Build.append(body, badge)
+            GtkBuild.append(badge, to: body)
         }
         return Body(widget: body, transfer: column.transfer)
     }
@@ -76,12 +76,12 @@ enum PickerRowView {
     private static func textColumn(
         title: String, subtitle: String
     ) -> (widget: UnsafeMutablePointer<GtkWidget>, transfer: PickerTransferSlot)? {
-        guard let column = Build.box(GTK_ORIENTATION_VERTICAL, spacing: 2),
+        guard let column = GtkBuild.box(vertical: true, spacing: 2),
             let title = Build.leadingLabel(title, "skrepka-title")
         else { return nil }
         gtk_widget_set_hexpand(column, 1)
         gtk_widget_set_valign(column, GTK_ALIGN_CENTER)
-        Build.append(column, title)
+        GtkBuild.append(title, to: column)
         guard let transfer = PickerTransferSlot.make(subtitle: subtitle, in: column) else { return nil }
         return (column, transfer)
     }
@@ -111,23 +111,26 @@ enum PickerRowView {
         _ content: Content, metrics: PaletteMetrics
     ) -> UnsafeMutablePointer<GtkWidget>? {
         let pictures = content.pictures
+        let square = (width: metrics.tileSide, height: metrics.tileSide)
         switch content.row.visual {
         case .preview:
             guard let texture = pictures.first else {
-                return placeholder(PickerIconName.names(for: .image), size: metrics.previewSize)
+                return iconTile(
+                    PickerIconName.names(for: .image), size: metrics.previewSize, cssClass: "skrepka-thumb")
             }
             return picture(
                 texture, size: metrics.previewSize, fit: GTK_CONTENT_FIT_COVER, cssClass: "skrepka-thumb")
         case .stack:
             guard pictures.isEmpty else { return PickerStackView.make(pictures, metrics: metrics) }
-            let symbol = symbolTile(PickerIconName.names(for: .imageFile), side: metrics.tileSide)
+            let symbol = iconTile(
+                PickerIconName.names(for: .imageFile), size: square, cssClass: "skrepka-tile")
             return slot(symbol, size: metrics.stackSize)
         case .fileIcon(let name):
             return fileTile(name: name, side: metrics.tileSide)
         case .symbol(let kind):
-            return symbolTile(PickerIconName.names(for: kind), side: metrics.tileSide)
+            return iconTile(PickerIconName.names(for: kind), size: square, cssClass: "skrepka-tile")
         case .lock:
-            return symbolTile(PickerIconName.lock, side: metrics.tileSide)
+            return iconTile(PickerIconName.lock, size: square, cssClass: "skrepka-tile")
         }
     }
 
@@ -141,7 +144,7 @@ enum PickerRowView {
     private static func slot(
         _ tile: UnsafeMutablePointer<GtkWidget>?, size: (width: Int32, height: Int32)
     ) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let tile, let box = Build.box(GTK_ORIENTATION_HORIZONTAL) else { return nil }
+        guard let tile, let box = GtkBuild.box(vertical: false, spacing: 0) else { return nil }
         gtk_widget_set_size_request(box, size.width, size.height)
         centre(tile, in: box)
         return box
@@ -176,7 +179,7 @@ enum PickerRowView {
     ///   - side: The tile's side.
     /// - Returns: The tile, or nil when GTK refuses a widget.
     private static func fileTile(name: String, side: Int32) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let box = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, "skrepka-tile"),
+        guard let box = GtkBuild.box(vertical: false, spacing: 0, classes: ["skrepka-tile"]),
             let widget = gtk_image_new(), let image = skrepka_as_image(widget)
         else { return nil }
         skrepka_image_set_file_icon(image, name, "text-x-generic-symbolic")
@@ -223,34 +226,21 @@ enum PickerRowView {
         return frame
     }
 
-    /// The stand-in for a preview still on its way.
+    /// An icon in the middle of a tile: a kind's symbol, or the stand-in for a
+    /// preview still on its way.
     ///
     /// - Parameters:
     ///   - names: The icon's fallback chain.
-    ///   - size: The preview's size.
+    ///   - size: The tile's size.
+    ///   - cssClass: The tile's style.
     /// - Returns: The tile, or nil when GTK refuses a widget.
-    private static func placeholder(
-        _ names: [String], size: (width: Int32, height: Int32)
+    private static func iconTile(
+        _ names: [String], size: (width: Int32, height: Int32), cssClass: String
     ) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let box = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, "skrepka-thumb"),
+        guard let box = GtkBuild.box(vertical: false, spacing: 0, classes: [cssClass]),
             let icon = Build.icon(names)
         else { return nil }
         gtk_widget_set_size_request(box, size.width, size.height)
-        centre(icon, in: box)
-        return box
-    }
-
-    /// A square tile holding the kind's symbol.
-    ///
-    /// - Parameters:
-    ///   - names: The icon's fallback chain.
-    ///   - side: The tile's side.
-    /// - Returns: The tile, or nil when GTK refuses a widget.
-    private static func symbolTile(_ names: [String], side: Int32) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let box = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, "skrepka-tile"),
-            let icon = Build.icon(names)
-        else { return nil }
-        gtk_widget_set_size_request(box, side, side)
         centre(icon, in: box)
         return box
     }
@@ -277,14 +267,6 @@ enum PickerRowView {
         gtk_widget_set_vexpand(box, 0)
         gtk_widget_set_halign(box, GTK_ALIGN_CENTER)
         gtk_widget_set_valign(box, GTK_ALIGN_CENTER)
-        Build.append(box, icon)
-    }
-
-    /// The Alt+N shortcut badge.
-    ///
-    /// - Parameter number: The row's number, from 1.
-    /// - Returns: The label, or nil when GTK refuses it.
-    private static func badge(_ number: Int) -> UnsafeMutablePointer<GtkWidget>? {
-        Build.label("Alt \(number)", "skrepka-badge")
+        GtkBuild.append(icon, to: box)
     }
 }

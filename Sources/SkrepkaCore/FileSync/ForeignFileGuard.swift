@@ -13,13 +13,6 @@ import SkrepkaSync
 /// Believed here it names nothing, or whatever happens to live at that path on
 /// this machine. ``PastePlan`` decides what such a row pastes as instead.
 public enum ForeignFileGuard {
-    /// The picture a row's bundle holds, when it holds exactly one file and
-    /// that file is a picture — what lets a synced image file show and paste
-    /// as an image.
-    public static func picture(in representations: [String: Data]) -> (type: ImageSignature, bytes: Data)? {
-        bundle(in: representations)?.singleImage
-    }
-
     /// Drops what points at a file on the machine that recorded a row: the
     /// file URL, and a `public.url` whose scheme is `file`.
     ///
@@ -82,8 +75,11 @@ public enum ForeignFileGuard {
     /// `representations` with the bundled picture's bytes added under their
     /// own type, for a thumbnail renderer that reads pictures by type. A type
     /// already held is left as it is.
+    ///
+    /// - Parameter representations: a row's bytes, keyed by local type.
+    /// - Returns: the same bytes, with the picture's when the bundle is one.
     public static func withBundledPicture(_ representations: [String: Data]) -> [String: Data] {
-        guard let picture = picture(in: representations) else { return representations }
+        guard let picture = bundle(in: representations)?.singleImage else { return representations }
         return representations.merging([picture.type.storageType: picture.bytes]) { held, _ in held }
     }
 

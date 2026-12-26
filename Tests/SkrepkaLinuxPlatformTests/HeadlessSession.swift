@@ -1,17 +1,13 @@
 import Foundation
 import Synchronization
 
-@testable import SkrepkaLinuxPlatform
-
 #if canImport(Glibc)
     import Glibc
 #endif
 
 /// A real compositor or X server, started for the duration of a test.
 ///
-/// The phase plan called a nested headless compositor "worth trying", and said
-/// that if it worked it would be "the difference between a backend that is
-/// tested and one that is merely demonstrated". It works, on both halves:
+/// A nested headless compositor or X server works on both halves:
 ///
 /// - **Sway** runs against `WLR_BACKENDS=headless` with no DRM device and no
 ///   display, and advertises `zwlr_data_control_manager_v1` version 2. So the
@@ -27,7 +23,7 @@ import Synchronization
 /// the backend as an explicit name and to the outside tools in their own
 /// environment, so two of these can exist at once without agreeing on
 /// `WAYLAND_DISPLAY` or `DISPLAY` — which is what the two integration suites
-/// do, and what made them fail each other when this used `setenv`.
+/// do.
 final class HeadlessSession {
     enum Kind {
         case sway
@@ -138,8 +134,7 @@ final class HeadlessSession {
     /// of the test that made the session. So a compositor that spawned and then
     /// failed its readiness check would keep running for the rest of the suite,
     /// with its run directory under `/tmp` still there. A leaked Xvfb is worse
-    /// than untidy — it holds `/tmp/.X<n>-lock`, which is the lock race that
-    /// ``startXvfb()`` numbers displays to avoid.
+    /// than untidy: it keeps its display number and `/tmp/.X<n>-lock`.
     ///
     /// The ordering is the whole trick. ``stop()`` deletes the run directory,
     /// and the child's stderr log that a failure message quotes sits inside it;
@@ -196,39 +191,42 @@ final class HeadlessSession {
         childEnvironment = environment
     }
 
+    /// Starts an X server and learns from it which display it serves.
+    ///
+    /// Displays are shared by the whole machine through `/tmp/.X11-unix`, so a
+    /// number chosen here may belong to another test run. Xvfb then exits, a
+    /// client connects to the other run's server all the same, and both runs
+    /// read each other's copies. `-displayfd` makes the server take a free
+    /// number itself and write it once it is ready for clients, so the display
+    /// is always this session's own.
+    ///
+    /// `-noreset` keeps the server's state when its last client disconnects.
+    /// An X server resets then by default, and may refuse the next client.
+    ///
+    /// - Throws: ``Failure`` when Xvfb is missing or reports no display.
     private func startXvfb() throws {
-        // A fresh number per session, not a fixed one. Reusing a number as soon
-        // as the previous server is killed races its `/tmp/.X<n>-lock`: the new
-        // Xvfb fails to bind, the old one answers a connection while it is
-        // dying, and the backend then reports "No X11 display could be opened"
-        // one test later. Which is exactly what happened.
-        let display = ":\(Self.nextDisplayNumber())"
-        process = try Subprocess.spawn(
+        let spawned = try Subprocess.spawn(
             try require("Xvfb"),
-            // `-noreset` is load-bearing, not tidiness. An X server resets when its
-            // last client disconnects, and the readiness check below is a client
-            // that connects and immediately disconnects — so without this the
-            // server tears itself down the instant it is confirmed working, and
-            // the backend connecting a moment later is refused with "No X11
-            // display could be opened".
-            arguments: [display, "-screen", "0", "1280x800x24", "-nolisten", "tcp", "-noreset"],
-            environment: ProcessInfo.processInfo.environment
-        ).process
+            arguments: [
+                "-displayfd", "1", "-screen", "0", "1280x800x24", "-nolisten", "tcp", "-noreset",
+            ],
+            environment: ProcessInfo.processInfo.environment,
+            stdout: .pipe
+        )
+        process = spawned.process
+        defer { if let descriptor = spawned.stdout { close(descriptor) } }
 
+        guard let descriptor = spawned.stdout,
+            let number = Self.firstLine(from: descriptor, timeout: .seconds(30))
+        else { throw Failure.didNotStart("Xvfb reported no display") }
+
+        let display = ":\(number)"
         var environment = ProcessInfo.processInfo.environment
         environment["DISPLAY"] = display
         environment["WAYLAND_DISPLAY"] = nil
         environment["XDG_CURRENT_DESKTOP"] = "x11"
         childEnvironment = environment
         x11Display = display
-
-        // Xvfb writes no ready marker, so readiness is "a client can connect",
-        // asked by name rather than through `DISPLAY`.
-        guard waitUntil({ XDisplayProbe.canConnect(display) }) else {
-            // ``start()`` kills the server this leaves behind. Nothing else
-            // does, and an Xvfb that outlives the run keeps its lock file.
-            throw Failure.didNotStart("Xvfb never accepted a connection on \(display)")
-        }
     }
 
     func stop() {

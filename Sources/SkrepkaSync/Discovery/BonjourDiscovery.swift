@@ -37,7 +37,6 @@
     /// The three halves live in `BonjourDiscovery+Advertising.swift`,
     /// `BonjourDiscovery+Browsing.swift` and `BonjourDiscovery+Resolution.swift`,
     /// with the C and `NWBrowser` translation in `BonjourDiscovery+Bridging.swift`.
-    /// One file held all four and went past the file- and type-length ceilings.
     ///
     /// The caller owns the lifetime: an instance that is dropped without
     /// ``stopEverything()`` leaks its `DNSServiceRef`, because an

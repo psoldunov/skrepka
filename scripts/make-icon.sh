@@ -18,12 +18,8 @@
 # with the app — PaperclipPath.swift is linked in beside it, and
 # `swift <file>.swift` takes only one file.
 #
-# Four files now rather than one: OQ-12 split the artwork out of the Core
-# Graphics renderer, so the coordinate table lives in PaperclipMark.swift, the
-# portable path types in MarkPath.swift and the bounding box the renderer fits
-# against in MarkPath+Bounds.swift. All four have to be on this command line —
-# a missing one is an "unresolved identifier" at build time rather than a wrong
-# icon, which is the failure mode to want.
+# All four branding files have to be on the command line below; a missing one
+# fails the build as an unresolved identifier.
 
 set -euo pipefail
 

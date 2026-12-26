@@ -44,21 +44,6 @@ struct FileLimitStateTests {
         #expect(state.choice.labels[state.choice.selected] == "Off")
     }
 
-    @Test("a daemon older than version 5 shows the default but cannot be changed from here")
-    func olderDaemon() {
-        let base = Self.settings(fileLimit: FileSyncLimit.ceiling)
-        let older = SettingsDocument(
-            retention: base.retention,
-            sync: base.sync,
-            history: base.history,
-            protectedMarkers: base.protectedMarkers,
-            version: 4
-        )
-        let state = FileLimitState(Fixture.ready(older))
-        #expect(state.choice.labels[state.choice.selected] == "32 MB")
-        #expect(!state.isEnabled)
-    }
-
     @Test("before the daemon answers, the drop-down claims nothing and cannot be changed")
     func unknown() {
         let state = FileLimitState(PreferencesModel())

@@ -25,6 +25,11 @@
 # purpose: `swift package clean --scratch-path .build-linux` empties the whole
 # scratch directory, the out-link with it.
 
+# Swift Build loads its toolchains from DEVELOPER_DIR on Linux too, and fails
+# when that names an Xcode this machine does not have. Everything that sources
+# this file builds for Linux, so an inherited value never reaches `swift`.
+unset DEVELOPER_DIR
+
 SKREPKA_LINUX_MIN_SWIFT="6.3"
 
 # The pkg-config modules behind Package.swift's `.systemLibrary` targets:
