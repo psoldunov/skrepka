@@ -57,6 +57,13 @@ words.
 - **Searching on Linux selects the top result.** The picker kept the row that
   was selected before the search, so Return pasted that one.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**
+- **On GNOME, clicking the empty desktop closes the picker.** It used to stay
+  open.
+- **On GNOME, the shortcut and the tray give the picker the keyboard even when
+  GNOME is set not to focus new windows.**
+- **Closing Settings on Linux no longer refuses a pairing made with
+  `skrepka pair`** with a device whose earlier pairing request had ended.
+- **`skrepka` no longer prints D-Bus library warnings into your terminal.**
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.
 - **A Mac that nobody copies on still removes old entries.** The age limit was

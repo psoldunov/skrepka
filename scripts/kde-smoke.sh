@@ -38,6 +38,9 @@
 # check fails or stops without reporting a result.
 #
 # Takes about two minutes after the image exists (scripts/kde-image.sh).
+# The session's container is removed when the script ends, since an idle
+# emulated desktop keeps a CPU busy for as long as it exists; KEEP=1 leaves it
+# running, to look at.
 #
 # One known difference from a Deck: KWin composites with QPainter here, not
 # OpenGL, because the container has no GPU render node — see
@@ -85,6 +88,7 @@ fi
 echo "subject: ${SOURCE}"
 echo "run:     build/kde/smoke/${RUN_ID}"
 
+[[ -n "${KEEP:-}" ]] || trap 'scripts/kde.sh down' EXIT
 scripts/kde.sh up --fresh
 
 # Runs a bash script from stdin inside the session, with RUN set.

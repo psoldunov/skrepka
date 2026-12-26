@@ -82,8 +82,8 @@ public final class PickerController {
     }
 
     /// Opens the picker on the cached history, superseding anything chosen
-    /// before.
-    public func show() {
+    /// before. `activationToken` is ``PaletteWindow/present(activationToken:)``'s.
+    public func show(activationToken: String? = nil) {
         choice = choice.settled()
         paster?.cancel()
         previewRequests = previewRequests.reopened()
@@ -93,7 +93,7 @@ public final class PickerController {
         window.panel.footer.showError(nil)
         window.panel.searchBar.text = ""
         render(rebuild: true)
-        window.present()
+        window.present(activationToken: activationToken)
         requestPreviews()
     }
 
@@ -103,11 +103,12 @@ public final class PickerController {
         link.firstPage()
     }
 
-    public func toggle() {
+    /// Closes an open picker, or ``show(activationToken:)``s a closed one.
+    public func toggle(activationToken: String? = nil) {
         if window.isVisible {
             hide()
         } else {
-            show()
+            show(activationToken: activationToken)
         }
     }
 

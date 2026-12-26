@@ -9,7 +9,7 @@ import Logging
 /// Calls the daemon, one typed method per bus member.
 ///
 /// Holds a connection rather than opening one per call, because `DBusClient`'s
-/// connection API is scoped — see ``SkrepkaBus/withDaemon(logger:_:)``, which is
+/// connection API is scoped — see ``SkrepkaBus/withDaemon(_:)``, which is
 /// how a caller gets one of these.
 public struct DaemonProxy: Sendable {
     let connection: DBusClient.Connection
@@ -21,7 +21,7 @@ public struct DaemonProxy: Sendable {
     ///     A call that fails in a way only a dead transport explains
     ///     ``BusSession/invalidate()``s it, so the next caller opens a fresh
     ///     connection rather than reusing a corpse. Nil — the default — is the
-    ///     CLI path: ``SkrepkaBus/withDaemon(logger:_:)`` scopes the connection
+    ///     CLI path: ``SkrepkaBus/withDaemon(_:)`` scopes the connection
     ///     to one command and tears it down on the way out, so there is nothing
     ///     for a later call to inherit.
     ///   - timeout: How long one member call waits for its reply.
