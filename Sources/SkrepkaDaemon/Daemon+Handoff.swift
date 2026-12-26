@@ -10,6 +10,8 @@ extension Daemon {
     /// Written as a ``SkrepkaLinuxPlatform/SelectionWrite/handoff``, which is
     /// what keeps it out of capture.
     ///
+    /// A large push may deliver its bytes after its row, so observers are
+    /// notified of committed row and payload changes independently of selection preparation.
     /// - Parameters:
     ///   - meta: The peer's description of the pushed row.
     ///   - payloads: The available bytes keyed by wire representation.

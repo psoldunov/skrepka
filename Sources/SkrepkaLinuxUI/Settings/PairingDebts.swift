@@ -1,15 +1,23 @@
 import Foundation
 import SkrepkaIPC
 
-/// Pairing proposals and the pairing window this Settings link still owes an answer.
+/// What a ``DaemonLink`` has to undo when its window goes away: the pairing
+/// window it opened, and the proposals nobody has answered through it. The link
+/// sees every proposal and every answer, which is why this is kept from what it
+/// hears rather than read off the prompt.
 struct PairingDebts: Sendable {
-    /// Whether the link owns an unclosed pairing window.
+    /// Whether the pairing window is one this link opened and nobody has
+    /// closed since. A window that expired, or that somebody else closed, is no
+    /// longer its own.
     private(set) var ownsPairingWindow = false
     /// Unanswered proposals this link owns, including each code's expiry.
     /// Incoming proposals are replaced by each complete peer-list refresh.
     private var proposals: [String: PairingProposalDocument] = [:]
 
-    /// Lists answerable proposals, leaving expired ones out to protect later CLI pairings.
+    /// The devices to refuse: those still waiting at `now` for this window's
+    /// answer. One whose proposal was answered or has expired is left out,
+    /// because the same device may since be pairing with `skrepka pair`, which
+    /// this window must not refuse.
     /// - Parameter now: The time at which the link closes.
     /// - Returns: The sorted device IDs whose proposals are still answerable.
     func unanswered(at now: Date) -> [String] {
@@ -41,7 +49,9 @@ struct PairingDebts: Sendable {
         }
     }
 
-    /// Takes ownership of incoming proposals; outgoing signals belong to the dialing client.
+    /// These debts with a proposal the signal told of, if a peer made it. An
+    /// outgoing one is another client's dial — `skrepka pair --peer` — and not
+    /// this link's to refuse.
     /// - Parameter proposal: The proposal received through the daemon signal.
     /// - Returns: The debts including the incoming proposal, or these debts for an outgoing one.
     func hearing(_ proposal: PairingProposalDocument) -> PairingDebts {
@@ -51,7 +61,8 @@ struct PairingDebts: Sendable {
         return next
     }
 
-    /// Reconciles ownership with the daemon's complete peer list.
+    /// These debts with the daemon's own account of the pairing window and of
+    /// who is still waiting.
     /// - Parameter document: The latest peer list, with incoming proposals when supported.
     /// - Returns: The debts reconciled with the peer list.
     private func heeding(_ document: PeersDocument) -> PairingDebts {

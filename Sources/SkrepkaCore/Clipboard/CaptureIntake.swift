@@ -1,34 +1,54 @@
 import Foundation
 
-/// Stores accepted captures and offers them to peers.
+/// Where ``CaptureIntake`` sends what it lets through: the app's composition
+/// root on each platform.
 package protocol CaptureSink: Sendable {
+    /// One copy's right to be offered.
     associatedtype Ticket: Sendable
+    /// The most bytes of copied files' contents the user lets Skrepka keep.
     var fileLimit: Int { get async }
 
-    /// Notes a copy of `contentHash` and returns its offer ticket.
+    /// An accepted copy is about to be prepared, so any push still waiting for
+    /// the clipboard has lost it.
+    ///
+    /// - Returns: the ticket ``offer(_:ticket:)`` is made with.
     func noteCopy(_ contentHash: String) async -> Ticket
-    /// Ends a waiting push when a copy is refused.
+    /// Something was copied that the rules refused, which ends a waiting push
+    /// as a recorded copy does.
     func noteRefusedCopy() async
-    /// Notes an own copy of `contentHash` and returns its offer ticket.
+    /// Notes a captured own write without outdating a newer pick.
     func noteOwnCopy(_ contentHash: String) async -> Ticket
-    /// Prepares and stores `item`, returning its stored form or nil on failure.
+    /// Stores a copy, opening the files it names for what its row shows. Asked
+    /// for one file copy at a time.
+    ///
+    /// - Returns: the item as it was stored, or nil when it was not.
     func record(_ item: ClipItem) async -> ClipItem?
-    /// Stores `item` without file reads, returning its stored form or nil on failure.
+    /// Stores a file copy as the clipboard described it, without touching the
+    /// disk its files are on.
+    ///
+    /// - Returns: the item as it was stored, or nil when it was not.
     func recordUnread(_ item: ClipItem) async -> ClipItem?
-    /// Offers stored `item` to peers using `ticket`.
+    /// Offers a stored copy to peers.
     func offer(_ item: ClipItem, ticket: Ticket) async
 }
 
-/// Routes captures through cancellable preparation to storage and peers.
-/// Files read serially with one waiting; displaced copies store without file reads.
-/// Text and image storage completes before `take` returns. Only the newest is offered.
+/// Takes every capture decision, watched or submitted, and sees it through.
+///
+/// - A refused copy ends a push still waiting for the clipboard.
+/// - Text and pictures are stored before ``take(_:from:into:)`` returns.
+/// - Copied files are opened outside the caller's loop, one copy at a time with
+///   one more waiting. A newer file copy takes the waiting one's place, which
+///   is stored at once with its files unopened, so a stalled disk holds up
+///   neither other copies nor memory.
+/// - A copy is offered to peers only after it is stored, and only while it is
+///   still the newest.
 package actor CaptureIntake {
     /// What became of one decision.
     package enum Outcome: Sendable, Equatable {
         case recorded(contentHash: String)
         case storeFailed
         case refused
-        /// The capture was invalidated or the intake stopped.
+        /// The intake stopped first, or the capture was invalidated.
         case dropped
     }
 
@@ -36,7 +56,8 @@ package actor CaptureIntake {
         let item: ClipItem
         let generation: UUID
         let fileLimit: Int
-        /// Nil when a newer copy already owns the clipboard.
+        /// Offers the copy as it was stored. Nil when something newer was on the
+        /// clipboard already.
         let offer: (@Sendable (ClipItem) async -> Void)?
         let watcher: ClipboardWatcher?
         let sink: any CaptureSink
@@ -46,19 +67,23 @@ package actor CaptureIntake {
     private var captureTasks: [UUID: Task<Outcome, Never>] = [:]
     private var newest: ClipItem.ID?
     private var isReadingFile = false
-    /// Grants or refuses the waiting copy's file read.
+    /// Tells the waiting file copy whether it may read its files. Nil while
+    /// none waits, as when none is being read.
     private var waitingFile: AsyncStream<Bool>.Continuation?
     private var isStopped = false
 
     package init() {}
 
-    /// Takes a capture decision through storage and offering.
+    /// Takes one decision.
+    ///
     /// - Parameters:
-    ///   - decision: The capture rules' result.
-    ///   - watcher: The watcher verifying clipboard ownership, or nil for submissions.
-    ///   - isOwnWrite: Whether this is Skrepka's own clipboard write.
-    ///   - sink: The storage and offer destination.
-    /// - Returns: The outcome task; only file preparation outlives this call.
+    ///   - decision: The capture rules' result for the observed clipboard content.
+    ///   - isOwnWrite: Whether a submitted decision came from the current own write.
+    ///   - sink: The destination that stores and offers accepted copies.
+    ///   - watcher: the watcher that made the decision, asked whether the copy
+    ///     is still on the clipboard. Nil for a copy a client submitted.
+    /// - Returns: a task that finishes with the outcome. Only a file copy's is
+    ///   still running when this returns.
     @discardableResult
     package func take<Sink: CaptureSink>(
         _ decision: CaptureDecision,
@@ -111,7 +136,7 @@ package actor CaptureIntake {
         waitingFile = nil
     }
 
-    /// Tracks capture preparation, serializing file reads with at most one waiting.
+    /// Serializes file reads for `copy`, keeping at most one waiting.
     /// - Parameter copy: The accepted copy to read.
     /// - Returns: The task that records or drops the copy.
     private func queue(_ copy: Copy) -> Task<Outcome, Never> {
@@ -141,7 +166,7 @@ package actor CaptureIntake {
         return task
     }
 
-    /// Reads a copy under both file limits and releases the next waiting read.
+    /// Reads `copy` under both file limits and releases the next waiting read.
     /// - Parameter copy: The accepted copy to read.
     /// - Returns: The storage outcome.
     private func read(_ copy: Copy) async -> Outcome {
@@ -154,7 +179,7 @@ package actor CaptureIntake {
         return outcome
     }
 
-    /// Stores a copy, then offers it while it is the newest.
+    /// Stores a copy with `record`, then offers it while it is the newest.
     /// - Parameters:
     ///   - copy: The accepted copy and its clear generation.
     ///   - record: The sink operation that prepares and stores the copy.

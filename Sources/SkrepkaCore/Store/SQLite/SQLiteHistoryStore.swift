@@ -1,11 +1,26 @@
+// Raw SQLite is the Linux persistence engine (D-3); macOS never resolves the
+// CSQLite target, so every file in this directory is fenced to Linux.
 #if os(Linux)
 
     import Foundation
     import Logging
     import SkrepkaSync
 
-    /// Linux clipboard persistence, with committed row and payload invalidations.
-    /// SQLiteDatabase is confined to this actor; macOS uses the observable HistoryStore.
+    /// The clipboard history on Linux: persistence, de-duplication, pinning and
+    /// eviction, over raw SQLite.
+    ///
+    /// The second conformance of `HistoryStoring`, beside the SwiftData
+    /// `HistoryStore` macOS keeps ([D-3](../../../../docs/linux-sync/open-questions.md),
+    /// D-9). Behaviour is the specification, not the implementation: what these
+    /// methods do is whatever `HistoryStoringTests` asserts of both engines.
+    ///
+    /// An `actor` because one SQLite connection is one resource and the Phase 6
+    /// daemon will drive it from several tasks. Isolation — not the library's own
+    /// serialised mode — is what keeps two of them off the handle; the mutex is
+    /// belt and braces for `deinit`. See ``SQLiteDatabase``.
+    ///
+    /// The sync surface is in `SQLiteHistoryStore+Sync.swift`, the receiving half
+    /// in `+Merge.swift`, and paired peers in `+Pairing.swift`.
     public actor SQLiteHistoryStore {
         let database: SQLiteDatabase
         var historyObservers: [UUID: AsyncStream<Void>.Continuation] = [:]
@@ -13,17 +28,21 @@
         /// it — see `SQLiteHistoryStore+Retention.swift`.
         var retention: RetentionPolicy
 
-        /// This device's identity, absent before sync loads its certificate.
-        /// Captures still work without it; syncIndex then throws deviceIdentityUnavailable.
+        /// This device's sync identity, once it has one.
+        ///
+        /// `nil` until the sync stack loads or generates a certificate, exactly as
+        /// on macOS: the store still captures, pins and deletes, but it stamps no
+        /// origin device on new rows, writes no tombstones, and
+        /// ``syncIndex(since:)`` throws
+        /// ``HistoryStoreSyncError/deviceIdentityUnavailable``.
         public private(set) var localDeviceID: SyncDeviceID?
         /// See ``setFileCache(_:)``.
         var fileCache: FileCache?
 
-        /// Opens a history database and installs connection-local change tracking.
-        /// - Parameters:
-        ///   - location: The database file, or nil for a private in-memory store.
-        ///   - retention: The local history limits.
-        ///   - localDeviceID: This device's identity, when sync has loaded it.
+        /// - Parameter location: where the database lives, or nil for a private
+        ///   in-memory one that dies with this instance (used by tests).
+        /// - Parameter retention: The local history limits.
+        /// - Parameter localDeviceID: This device's identity, when sync has loaded it.
         public init(
             location: URL?,
             retention: RetentionPolicy = .default,
@@ -38,10 +57,34 @@
             try Self.installHistoryObservation(on: database)
         }
 
-        /// Precreates the directory at 0700 and the history database at 0600.
-        /// The database contains plaintext clipboard contents. SQLite's CREATE flag otherwise
-        /// uses the umask, which commonly permits other users to read them. Existing files are
-        /// preserved; SQLite derives WAL and shared-memory sidecar modes from the database.
+        /// Creates the data directory and the database file the connection is about
+        /// to open, both restricted to the user who owns them.
+        ///
+        /// This file is the plainest copy of everything the user has ever copied:
+        /// `clip."text"` and `clip_representation.bytes` hold it in the clear, and
+        /// D-7 keeps concealed content off the wire without keeping it out of here.
+        /// `SkrepkaSync`'s `TrustStore` states the standard the repository holds
+        /// itself to — 0600, and *created* with it — about a device key that leaks
+        /// far less than this does. Without it, Debian's default `DIR_MODE=0755` on
+        /// `/home` leaves `~/.local/share/skrepka` world-readable and every other
+        /// account on the machine is one `sqlite3 … 'SELECT "text" FROM clip'` away
+        /// from the whole history.
+        ///
+        /// The file is created empty and left for `sqlite3_open_v2` to find, rather
+        /// than opened first and tightened after: SQLite reads a zero-length file as
+        /// an empty database, so the connection never chooses a mode for it. Nothing
+        /// is exposed in between either way — the file holds no byte of history
+        /// until the schema is installed, which happens after this returns.
+        ///
+        /// The `-wal` and `-shm` sidecars are SQLite's to create and it derives
+        /// their mode from the database file's. Asserted rather than assumed, by
+        /// `SQLiteHistoryStoreTests.anOnDiskStoreIsReadableOnlyByItsOwner`.
+        ///
+        /// An existing database is left alone: re-creating it would truncate the
+        /// history, and its mode was chosen when it was first made.
+        ///
+        /// `createFile` reports failure as `false` and swallows the reason,
+        /// so this says what was being attempted instead of guessing why.
         /// - Parameter location: The database file to prepare before SQLite opens it.
         private static func prepareOnDisk(_ location: URL) throws {
             let manager = FileManager.default
@@ -64,7 +107,11 @@
 
         /// What the store refuses to open rather than open unsafely.
         public enum LocationError: Error, Equatable {
-            /// Refuses SQLite's potentially world-readable CREATE fallback when precreation fails.
+            /// The database file could not be created with owner-only permissions.
+            ///
+            /// Thrown rather than falling through to `sqlite3_open_v2`, which would
+            /// create the file itself at whatever the umask allows — the exact
+            /// exposure ``prepareOnDisk(_:)`` exists to close.
             case cannotCreateStoreFile(path: String)
         }
 
@@ -74,14 +121,43 @@
 
         // MARK: - Reading
 
-        /// Projects history in display order, with pinned entries first and insertion order breaking ties.
+        /// Newest first, pinned entries hoisted to the top.
+        ///
+        /// Computed on demand rather than published: there is no SwiftUI on this
+        /// platform to publish to, and the Phase 6 daemon asks for a snapshot when
+        /// it needs one.
+        ///
+        /// The hoist is ``ClipProjection`` rather than an `ORDER BY is_pinned
+        /// DESC`, so it is literally the same code macOS runs on the same list —
+        /// one fewer place for the two engines to disagree. macOS maintains that
+        /// projection by delta because it publishes it to SwiftUI on every
+        /// mutation; here there is nothing to publish to, so it is built fresh
+        /// each time it is asked for.
+        ///
+        /// `rowid ASC` is the tie-break, and it is chosen rather than natural: two
+        /// rows sharing a `created_at` come back in insertion order, which is what
+        /// SwiftData was *measured* doing for the same sort (`["first", "second",
+        /// "third"]` where `rowid DESC` gave the reverse). SwiftData does not
+        /// document a tie-break, so `HistoryStoringTests.orderingIsTheSameOnEveryRead`
+        /// asserts the order on both engines: if the framework ever changes its
+        /// mind, that fails on macOS instead of the two stores silently disagreeing
+        /// about what the top of the history is.
         /// - Returns: The same ClipProjection ordering used by the macOS store.
         public func summaries() throws -> [ClipSummary] {
             let rows = try clipRows(.everything, trailing: "ORDER BY created_at DESC, rowid ASC")
             return ClipProjection(ordered: rows.map(\.summary)).items
         }
 
-        /// Loads a row's representations and file list for paste preparation.
+        /// Loads everything an entry needs to be pasted. Only called when
+        /// something is pasted.
+        ///
+        /// `nil` means no such entry. An entry that exists but holds no bytes —
+        /// learned from a peer, never fetched — is an empty ``ClipPayload``, which
+        /// is a different answer and the same one macOS gives.
+        ///
+        /// The payload and the file list together, matching `HistoryStore`: a
+        /// copy of several files pastes as several items and the payload carries
+        /// only the first — see ``ClipContents``.
         /// - Parameter id: The history row to load.
         /// - Returns: Nil for an absent row or read failure; an empty payload for unfetched bytes.
         public func contents(for id: UUID) -> ClipContents? {
@@ -101,7 +177,12 @@
 
         // MARK: - Mutation
 
-        /// Flips the pin and stamps its sync register in one announced transaction.
+        /// Flips the pin and stamps the last-writer-wins register that carries it
+        /// to peers.
+        ///
+        /// Writing `is_pinned` alone would leave the register frozen at whatever
+        /// wrote it last, so the pin would never win a merge and the change would
+        /// silently fail to propagate.
         /// - Parameter id: The history row to pin or unpin.
         public func togglePin(_ id: UUID) {
             do {

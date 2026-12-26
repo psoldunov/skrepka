@@ -36,7 +36,20 @@ extension Daemon {
         }
     }
 
-    /// Subscribes to coalesced history invalidations, without exposing clipboard contents.
+    /// Fires when the history changed — captured here, learned from a
+    /// peer, or submitted by a client. Changes within each 250 ms throttle interval
+    /// are coalesced, with a trailing signal for changes after the first.
+    ///
+    /// Carries nothing. A client that cares reads the history afterwards; a
+    /// signal carrying the new item would put every clipboard entry on the
+    /// session bus for subscribers that only wanted to redraw a menu, and the
+    /// bus is not the place for a 30 MB image.
+    ///
+    /// Each caller gets its own stream and every stream sees every coalesced change, for
+    /// the reason `PeerDiscovery.startBrowsing()` documents at length: one
+    /// shared stream has one buffer and delivers each element to exactly one
+    /// consumer, so two subscribers would split the changes between them and
+    /// each miss half.
     /// - Returns: An independent stream that ends when the daemon stops.
     public func historyChanges() async -> AsyncStream<Void> {
         await watchHistory()

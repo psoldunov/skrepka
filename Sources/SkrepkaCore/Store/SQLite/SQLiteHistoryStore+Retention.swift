@@ -1,3 +1,6 @@
+// Retention as something the daemon changes while it runs, split from
+// SQLiteHistoryStore.swift. Fenced to Linux with the rest of this directory
+// (D-3).
 #if os(Linux)
 
     import Foundation
@@ -21,9 +24,18 @@
             return try sweepRetention(now: now)
         }
 
-        /// Removes rows past local retention limits without creating peer deletions.
+        /// Evicts entries past the retention limits.
+        ///
+        /// Runs after every local copy and on
+        /// ``RetentionPolicy/keepSweeping(_:)``'s schedule.
+        ///
+        /// **This writes no tombstones, and that is the point.** Eviction is not
+        /// deletion: absence means "evicted here", and a tombstone would make a
+        /// 500-item cap on this machine wipe a peer configured to keep 5000.
+        /// Anything that starts writing tombstones from here is a bug.
+        ///
         /// - Parameter now: The clock used to evaluate the age limit.
-        /// - Returns: The number of evicted rows.
+        /// - Returns: how many entries it evicted.
         @discardableResult
         public func sweepRetention(now: Date = Date()) throws -> Int {
             guard retention.maximumItems != nil || retention.maximumAge != nil else { return 0 }

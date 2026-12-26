@@ -1,3 +1,5 @@
+// Checked mutation paths for the Linux SQLite engine. Fenced with its siblings
+// because macOS uses HistoryStore instead.
 #if os(Linux)
 
     import Foundation
@@ -26,7 +28,7 @@
             }
         }
 
-        /// Deletes a row and records its deletion for peers in one transaction.
+        /// Deletes one row and records its sync tombstone, or reports the SQLite failure.
         /// - Parameter id: The history row to remove.
         public func deleteChecked(_ id: UUID) throws {
             defer {
@@ -40,7 +42,7 @@
             }
         }
 
-        /// Deletes the requested rows and records their deletions for peers.
+        /// Deletes the requested rows and records their tombstones, returning their count.
         /// - Parameter keepingPinned: Whether pinned rows survive.
         /// - Returns: The number of removed rows.
         public func clearChecked(keepingPinned: Bool = true) throws -> Int {

@@ -15,7 +15,9 @@
         /// decoder. A picture row carries its dimensions, and a copied picture
         /// file arrives already called `.imageFile` by ``ImageFileProbe``;
         /// `skrepka-gui` decodes the picture itself when it draws the row.
-        /// `.file` remains unproven when the file probe could not look.
+        ///
+        /// `.file` is what the capture rules call any file, and what
+        /// the probe leaves when it could not look.
         /// - Parameter item: The captured clipboard content to store.
         /// - Returns: Whether persistence succeeded; false when canceled before entry.
         @discardableResult
