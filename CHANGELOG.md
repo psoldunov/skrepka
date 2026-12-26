@@ -13,7 +13,7 @@ download — is the whole update path on a Mac. On Linux it is re-running
 `install.sh`, installing the next release's package, `dnf upgrade` from COPR on
 Fedora, `pacstall -Up` with Pacstall, or `nix flake update`.
 
-## Unreleased
+## [0.5.2](https://github.com/psoldunov/skrepka/releases/tag/v0.5.2) — 2026-12-26
 
 Copying, searching, pasting and pairing behave correctly in a number of cases
 where they did not, and both platforms now describe a paired device in the same
