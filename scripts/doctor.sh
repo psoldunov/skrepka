@@ -22,24 +22,8 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 FAST=0
 [[ "${1:-}" == "--fast" ]] && FAST=1
 
-FAILED=()
-SKIPPED=()
-
-bold() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
-red() { printf '\033[31m%s\033[0m\n' "$1"; }
-green() { printf '\033[32m%s\033[0m\n' "$1"; }
-yellow() { printf '\033[33m%s\033[0m\n' "$1"; }
-
-# check <name> <command...>
-check() {
-	local name="$1"
-	shift
-	bold "${name}"
-	if "$@"; then
-		return 0
-	fi
-	FAILED+=("${name}")
-}
+# shellcheck source=scripts/lib/gate.sh
+source scripts/lib/gate.sh || exit 1
 
 # optional <name> <binary> <command...> — skips with a note if the tool is absent
 optional() {
