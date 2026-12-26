@@ -2,8 +2,15 @@ import CGtk4
 
 /// Watches a well-known name on an existing connection.
 public final class DBusNameWatch {
-    private var identifier: UInt32 = 0
+    private let identifier: UInt32
 
+    /// Watches `name` until this object goes.
+    ///
+    /// - Parameters:
+    ///   - connection: The connection to watch on.
+    ///   - name: The well-known name.
+    ///   - appeared: Called with the owner's unique name when the name has one.
+    ///   - vanished: Called when it has none, at the start included.
     public init(
         connection: DBusConnection,
         name: String,
@@ -22,14 +29,8 @@ public final class DBusNameWatch {
         )
     }
 
-    public func cancel() {
-        guard identifier != 0 else { return }
-        g_bus_unwatch_name(identifier)
-        identifier = 0
-    }
-
     deinit {
-        cancel()
+        g_bus_unwatch_name(identifier)
     }
 
     private final class Callback {
