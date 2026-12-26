@@ -20,7 +20,7 @@ struct MDNSSocketSmokeTests {
     static let timeout: Duration = .seconds(5)
 
     @Test(
-        "an announcement reaches the group, and a legacy query is answered by unicast",
+        "an announcement reaches the group, a legacy query is answered by unicast, and a stop says goodbye",
         .enabled(if: interface != nil))
     func answersOnTheWire() async throws {
         let interface = try #require(Self.interface)
@@ -38,6 +38,8 @@ struct MDNSSocketSmokeTests {
             #expect(registration.name == "smoke test")
             try await expectAnnouncement(on: listener)
             try await expectLegacyAnswer(from: querier)
+            await announcer.stop()
+            try await expectGoodbye(on: listener)
         } catch {
             Issue.record(error)
         }
@@ -56,6 +58,18 @@ struct MDNSSocketSmokeTests {
         let message = try DNSReader.decode(announced.bytes)
         #expect(message.answers.contains { $0.data.type == DNSType.txt && $0.cacheFlush })
         #expect(announced.source.port == 5353)
+    }
+
+    /// Waits for the service's record with no time left to live.
+    ///
+    /// - Parameter listener: The socket that should hear it.
+    private func expectGoodbye(on listener: MDNSSocket) async throws {
+        _ = try await Self.first(from: listener.packets) { packet in
+            guard let message = try? DNSReader.decode(packet.bytes), message.isResponse else { return false }
+            return message.answers.contains {
+                $0.ttl == 0 && $0.data == .ptr(DNSName("smoke test", "_skrepka", "_tcp", "local"))
+            }
+        }
     }
 
     private func expectLegacyAnswer(from querier: LegacyQuerier) async throws {

@@ -127,16 +127,33 @@ extension MDNSAnnouncer {
         for index in sockets.keys { await send(on: index, message) }
     }
 
+    /// Sends one multicast message on one interface, and notes when an answer
+    /// went out there. Does nothing on an interface without a socket.
+    ///
+    /// - Parameters:
+    ///   - index: The interface to send on.
+    ///   - message: Builds the message from that interface's records.
     func send(on index: Int, _ message: (MDNSServiceRecords) -> DNSMessage) async {
         guard let socket = sockets[index], let records = records(on: socket.interface) else { return }
         let built = message(records)
+        if await send(built, through: socket), built.isResponse { lastMulticast[index] = .now }
+    }
+
+    /// Sends one multicast message through a socket, and logs a failure.
+    ///
+    /// - Parameters:
+    ///   - message: What to send.
+    ///   - socket: The socket to send it through.
+    /// - Returns: Whether it went out.
+    func send(_ message: DNSMessage, through socket: MDNSSocket) async -> Bool {
         do {
-            try await socket.sendMulticast(DNSWriter.encode(built))
-            if built.isResponse { lastMulticast[index] = .now }
+            try await socket.sendMulticast(DNSWriter.encode(message))
+            return true
         } catch {
             logger.notice(
                 "an mDNS packet could not be sent",
                 metadata: ["interface": "\(socket.interface.name)", "reason": "\(error)"])
+            return false
         }
     }
 }
