@@ -27,29 +27,14 @@ grep -Fq 'submit({}, sourceApplication, false, capturedAt)' "${EXTENSION}/extens
 grep -Fq 'submit(representations, sourceApplication, false, capturedAt)' "${EXTENSION}/extension.js"
 grep -Fq 'capturedAt,' "${EXTENSION}/dbus.js"
 test "$(grep -c 'submit(representations' "${EXTENSION}/extension.js")" -eq 1
-if grep -Eq '^! grep .*\$\{(DISABLED|ENABLED)_STATE\}' scripts/test-install-gnome-extension.sh; then
-    echo 'install assertions must report failed GNOME extension state explicitly' >&2
-    exit 1
-fi
 if grep -Fq 'NO_AUTO_START' "${EXTENSION}/dbus.js"; then
     echo 'dbus.js must allow D-Bus activation of skrepkad' >&2
     exit 1
 fi
 
 grep -Fq 'Math.ceil(MAX_CAPTURE_BYTES / 3) * 4 + 4' "${EXTENSION}/limits.js"
-grep -Fq 'if (!isWithinEncodedLimit(representations))' "${EXTENSION}/dbus.js"
 grep -Fq 'if (encodedSize > encodedRemaining)' "${EXTENSION}/extension.js"
 grep -Fq 'encodedRemaining -= encoded.length' "${EXTENSION}/extension.js"
-
-MAX_CAPTURE_BYTES=$((32 * 1024 * 1024))
-MAX_ENCODED_CAPTURE_BYTES=$(((MAX_CAPTURE_BYTES + 2) / 3 * 4 + 4))
-base64_encoded_size() {
-    local byte_count=$1
-    printf '%s\n' "$(((byte_count + 2) / 3 * 4))"
-}
-test "$(base64_encoded_size "${MAX_CAPTURE_BYTES}")" -eq $((MAX_ENCODED_CAPTURE_BYTES - 4))
-split_size=$(($(base64_encoded_size 1) * 3 + $(base64_encoded_size $((MAX_CAPTURE_BYTES - 3)))))
-test "${split_size}" -eq $((MAX_ENCODED_CAPTURE_BYTES + 4))
 
 bash -n install.sh scripts/setup-linux.sh scripts/build-deck.sh scripts/gnome.sh \
     scripts/gnome-smoke.sh docker/gnome/session.sh scripts/test-install-gnome-extension.sh

@@ -108,8 +108,7 @@ icon = "package"
 # stays fast and unnotarized for local runs; this is the button for a build that
 # leaves the machine.
 #
-# Needs a one-time notarytool keychain profile named `skrepka` — the script
-# prints the exact `store-credentials` command when it cannot find one. macOS
-# only.
+# macOS only. Takes an App Store Connect API key (APPLE_API_* or .env), and
+# otherwise falls back to the `skrepka` notarytool keychain profile.
 command = "scripts/notarize.sh"
 icon = "shield-check"

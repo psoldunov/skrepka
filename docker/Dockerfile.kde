@@ -103,8 +103,6 @@ RUN mkdir -p /rootfs/var/lib/pacman /rootfs/var/cache/pacman/pkg \
 		ffmpeg \
 		qt6-tools \
 		python \
-		python-dbus \
-		python-gobject \
 		sudo \
 		which \
 		file \

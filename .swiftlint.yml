@@ -6,9 +6,6 @@ included:
   - Sources
   - Tests
 
-excluded:
-  - .build
-  - build
 
 opt_in_rules:
   - array_init
@@ -55,7 +52,6 @@ disabled_rules:
   # SwiftUI view bodies are legitimately deep.
   - closure_body_length
 
-analyzer_rules: []
 
 file_length:
   warning: 300
