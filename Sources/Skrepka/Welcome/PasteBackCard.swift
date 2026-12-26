@@ -114,10 +114,9 @@ struct PasteBackCard: View {
 
     /// Shows the system prompt, once.
     ///
-    /// The result is deliberately ignored: `AXUIElement.h` states that
-    /// prompting "occurs asynchronously and does not affect the return value",
-    /// so what comes back is the trust state from before the user has answered.
-    /// The refresh on activation is what actually catches the answer.
+    /// The answer is not known here: `AXUIElement.h` states that prompting
+    /// "occurs asynchronously and does not affect the return value". The refresh
+    /// on activation is what actually catches it.
     private func request() {
         didRequest = true
         AccessibilityPermission.requestIfNeeded()
