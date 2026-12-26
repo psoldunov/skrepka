@@ -13,32 +13,30 @@
         let id: UUID
         let contentHash: String
         let clip: ClipState
-        /// `ClipRecord.byteCount`, `thumbnailData` and `stackIcons`. Always nil:
-        /// each needs the detail pass, which is AppKit. The columns exist so a
-        /// Linux one would need no migration.
-        let contentByteCount: Int?
-        let thumbnail: Data?
-        let stackIcons: [Data]?
-
         /// A row about to be written. For content a peer offers, `id` is made
         /// here: identity across machines is `contentHash`.
+        ///
+        /// - Parameters:
+        ///   - id: The row's identifier.
+        ///   - contentHash: The content's identity.
+        ///   - clip: What the row says of the copy.
         init(id: UUID = UUID(), contentHash: String, clip: ClipState) {
             self.id = id
             self.contentHash = contentHash
             self.clip = clip
-            contentByteCount = nil
-            thumbnail = nil
-            stackIcons = nil
         }
 
         /// The row as the picker lists it.
+        ///
+        /// Byte count, thumbnail and stack icons need the detail pass, which is
+        /// AppKit, so their columns are written `NULL` and read back as absent.
         var summary: ClipSummary {
             ClipSummary(
                 id: id,
                 clip: clip,
-                byteCount: contentByteCount,
-                hasThumbnail: thumbnail != nil,
-                hasStackIcons: !(stackIcons ?? []).isEmpty
+                byteCount: nil,
+                hasThumbnail: false,
+                hasStackIcons: false
             )
         }
 
@@ -87,6 +85,8 @@
         }
 
         /// Parameters for ``insert``, in its column order.
+        ///
+        /// - Throws: An encoding error for the file list.
         var bindings: [SQLiteValue] {
             get throws {
                 [
@@ -100,9 +100,9 @@
                     .value(contentHash),
                     .value(clip.imageWidth),
                     .value(clip.imageHeight),
-                    .value(contentByteCount),
-                    .value(thumbnail),
-                    .value(try SelectionCoding.encode(stackIcons: stackIcons)),
+                    .null,
+                    .null,
+                    .null,
                     .value(try SelectionCoding.encode(fileURLStrings: clip.fileURLStrings)),
                     .value(clip.pinnedAt),
                     .value(clip.pinnedBy),
@@ -120,8 +120,10 @@
         /// and move on, the same way `TombstoneRecordMapping` treats a device
         /// identifier it cannot parse.
         ///
-        /// Undecodable file lists or icons are treated as absent so the rest
-        /// of the row can still be read.
+        /// An undecodable file list is treated as absent so the rest of the row
+        /// can still be read.
+        ///
+        /// - Parameter statement: A statement selecting ``columns``, on a row.
         init?(statement: SQLiteStatement) {
             guard let idText = statement.text(0),
                 let id = UUID(uuidString: idText),
@@ -133,9 +135,6 @@
 
             self.id = id
             self.contentHash = contentHash
-            contentByteCount = statement.integer(10)
-            thumbnail = statement.blob(11)
-            stackIcons = try? SelectionCoding.decodeStackIcons(statement.blob(12))
             clip = ClipState(
                 kind: kind,
                 text: text,

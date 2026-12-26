@@ -13,19 +13,6 @@
     struct HistoryStoreForeignFilesTests {
         static let hash = String(repeating: "c", count: 64)
 
-        static func fileMeta(offering representations: [RepresentationDescriptor]) -> SyncClipMeta {
-            let date = Date(timeIntervalSince1970: 1_000_000)
-            return SyncClipMeta(
-                contentHash: hash,
-                kind: ClipKind.file.rawValue,
-                preview: "shot.png",
-                createdAt: date,
-                isPinned: LWWRegister(value: false, timestamp: date, deviceID: SyncFixtures.peerDevice),
-                originDeviceID: SyncFixtures.peerDevice,
-                representations: representations
-            )
-        }
-
         static func bundle() throws -> Data {
             try FileBundle(files: [FileBundle.File(name: "shot.png", bytes: Data("x".utf8))]).encoded()
         }
@@ -52,7 +39,8 @@
             let store = try SyncFixtures.makeStore()
             let fileURL = RepresentationKey(canonical: "text/uri-list", origin: PasteboardType.fileURL)
             try await store.capture(
-                Self.fileMeta(offering: [RepresentationDescriptor(key: fileURL, byteCount: 20)]),
+                HistoryStoringTests.lateMeta(
+                    Self.hash, offering: [RepresentationDescriptor(key: fileURL, byteCount: 20)]),
                 payloads: [:])
             let id = try #require(store.items.first?.id)
 
@@ -64,9 +52,11 @@
         func peerBundlePendingThenSynced() async throws {
             let store = try SyncFixtures.makeStore()
             let bundle = try Self.bundle()
-            let meta = Self.fileMeta(offering: [
-                RepresentationDescriptor(key: FileBundle.key, byteCount: bundle.count)
-            ])
+            let meta = HistoryStoringTests.lateMeta(
+                Self.hash,
+                offering: [
+                    RepresentationDescriptor(key: FileBundle.key, byteCount: bundle.count)
+                ])
             try await store.capture(meta, payloads: [:])
             let id = try #require(store.items.first?.id)
             #expect(store.syncedFilesStatus(for: id) == .pending)
@@ -79,9 +69,11 @@
         func peerBundleOverLimit() async throws {
             let store = try SyncFixtures.makeStore()
             let bundle = try Self.bundle()
-            let meta = Self.fileMeta(offering: [
-                RepresentationDescriptor(key: FileBundle.key, byteCount: bundle.count)
-            ])
+            let meta = HistoryStoringTests.lateMeta(
+                Self.hash,
+                offering: [
+                    RepresentationDescriptor(key: FileBundle.key, byteCount: bundle.count)
+                ])
             try await store.capture(meta, payloads: [:])
             let id = try #require(store.items.first?.id)
             #expect(store.syncedFilesStatus(for: id, fileLimit: bundle.count - 1) == .overLimit)
@@ -108,8 +100,8 @@
                     kind: ClipKind.text.rawValue,
                     preview: "hi",
                     createdAt: date,
-                    isPinned: LWWRegister(value: false, timestamp: date, deviceID: SyncFixtures.peerDevice),
-                    originDeviceID: SyncFixtures.peerDevice,
+                    isPinned: LWWRegister(value: false, timestamp: date, deviceID: EngineFixtures.peerDevice),
+                    originDeviceID: EngineFixtures.peerDevice,
                     representations: [RepresentationDescriptor(key: key, byteCount: 18)]
                 ),
                 payloads: [key: Data("file:///etc/passwd".utf8)])

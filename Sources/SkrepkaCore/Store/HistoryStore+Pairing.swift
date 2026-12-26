@@ -1,5 +1,4 @@
-// The paired-peer surface of the SwiftData store. Linux gets a separate SQLite
-// conformance of HistoryStoring in Phase 4 storage work (D-9).
+// The paired-peer surface of the SwiftData store.
 #if canImport(SwiftData)
 
     import Foundation

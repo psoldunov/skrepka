@@ -48,6 +48,10 @@
         /// ``ThumbnailRenderer/preview(fromImageBytesIn:)`` is: both are reached
         /// only from inside this module, and exporting one of a matched pair
         /// freezes an API nothing outside asks for.
+        ///
+        /// - Parameter payload: The copied representations.
+        /// - Returns: The preview of the first image type that decodes and scales,
+        ///   or nil when none does.
         func makePreview(fromImageBytesIn payload: ClipPayload) -> Preview? {
             for type in PasteboardType.imageReadOrder {
                 guard let data = payload.data(forType: type), let image = NSImage(data: data) else {
@@ -55,7 +59,8 @@
                 }
                 // On to the next type rather than out of the loop: a PDF that
                 // decodes and will not scale must not hide the PNG behind it.
-                guard let thumbnail = scaledPNG(from: image) else { continue }
+                guard let thumbnail = Self.scaledPNG(from: image, maximumEdge: Self.maximumEdge)
+                else { continue }
                 return Preview(thumbnail: thumbnail, pixelSize: Self.pixelSize(of: image))
             }
             return nil
@@ -94,14 +99,15 @@
             return ClipItem.ImageSize(width: rep.pixelsWide, height: rep.pixelsHigh)
         }
 
-        private func scaledPNG(from image: NSImage) -> Data? {
-            Self.scaledPNG(from: image, maximumEdge: Self.maximumEdge)
-        }
-
         /// Draws `image` into a bitmap no larger than `maximumEdge` and encodes it.
         ///
         /// Never enlarges: a photograph drawn above its own resolution is a blurry
         /// copy of itself at several times the size.
+        ///
+        /// - Parameters:
+        ///   - image: The picture to draw.
+        ///   - maximumEdge: The longest edge the result may have, in points.
+        /// - Returns: The PNG bytes, or nil when the image has no size or will not draw.
         static func scaledPNG(from image: NSImage, maximumEdge: CGFloat) -> Data? {
             let size = image.size
             guard size.width > 0, size.height > 0 else { return nil }

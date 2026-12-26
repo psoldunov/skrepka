@@ -15,28 +15,6 @@
     /// nothing here needs a forwarding shim. The macOS counterpart is
     /// `Sources/Skrepka/Sync/HistoryStore+PairedDeviceStoring.swift`, which is
     /// the same one-liner for the same reason.
-    ///
-    /// The nine requirements, and where each lives:
-    ///
-    /// - ``SQLiteHistoryStore/pairedPeers()`` and
-    ///   ``SQLiteHistoryStore/pairedPeer(_:)`` — reading the peer table.
-    /// - ``SQLiteHistoryStore/savePairedPeer(_:)`` — insert or replace.
-    /// - ``SQLiteHistoryStore/refreshPeerIdentity(_:)`` — the name and platform
-    ///   of a peer already paired, and nothing else.
-    /// - ``SQLiteHistoryStore/forgetPairedPeer(_:)`` — the peer *and* its
-    ///   high-water mark, so a re-paired device is not refused for a downgrade
-    ///   it never made.
-    /// - ``SQLiteHistoryStore/highestProtocolVersion(for:)`` and
-    ///   ``SQLiteHistoryStore/recordProtocolVersion(_:for:)`` — the
-    ///   anti-downgrade mark, which never lowers.
-    /// - ``SQLiteHistoryStore/livePushChoice(for:)`` and
-    ///   ``SQLiteHistoryStore/setLivePushChoice(_:for:)`` — the user's override
-    ///   of design §3's platform default, which goes with the peer at
-    ///   `forgetPairedPeer`.
-    ///
-    /// Declared here rather than at the top of `+Pairing.swift` so that the
-    /// day a requirement is added to the protocol, the compiler's complaint
-    /// lands on a file whose whole purpose is that list.
     extension SQLiteHistoryStore: PairedDeviceStoring {}
 
 #endif

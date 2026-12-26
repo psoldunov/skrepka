@@ -15,28 +15,21 @@
     @Suite("History store selections", .temporaryFolders)
     @MainActor
     struct HistoryStoreSelectionTests {
-        private func makeStore() throws -> HistoryStore {
+        /// Opens an in-memory store with no retention limit.
+        ///
+        /// - Returns: The store.
+        /// - Throws: The store's opening error.
+        static func makeStore() throws -> HistoryStore {
             try HistoryStore(location: nil, retention: .unlimited)
-        }
-
-        /// A selection as the capture rules hand it over: `.file` whatever the files
-        /// turn out to be, with the first of them also in the payload.
-        private func selectionItem(_ urls: [URL]) -> ClipItem {
-            ClipItem(
-                kind: .file,
-                text: urls.map(\.lastPathComponent).joined(separator: "\n"),
-                payload: Fixtures.fileURLPayload(urls[0]),
-                fileURLs: urls
-            )
         }
 
         @Test("A copy of several files keeps them all, and says how many")
         func storesEveryFileInASelection() async throws {
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let first = try Fixtures.writePNG(width: 8, height: 8, named: "one.png")
             let second = try Fixtures.writePNG(width: 8, height: 8, named: "two.png")
 
-            await store.capture(selectionItem([first, second]))
+            await store.capture(HistoryStoringTests.selection([first, second], at: 1))
 
             let summary = try #require(store.items.first)
             #expect(summary.fileCount == 2)
@@ -49,11 +42,11 @@
 
         @Test("A mixed selection is labelled by what every part of it is")
         func labelsMixedSelectionAsFiles() async throws {
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let picture = try Fixtures.writePNG(width: 8, height: 8, named: "one.png")
             let document = try Fixtures.writeTextFile(named: "notes.txt")
 
-            await store.capture(selectionItem([picture, document]))
+            await store.capture(HistoryStoringTests.selection([picture, document], at: 1))
 
             let summary = try #require(store.items.first)
             #expect(PickerRow(summary).typeLabel == "2 Files")
@@ -67,7 +60,7 @@
             // Nothing has to have been captured as a selection for the paste to find
             // its files: an entry built from a payload alone resolves to the file
             // the payload names.
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let url = try Fixtures.writeTextFile(named: "notes.txt")
 
             await store.capture(
@@ -85,13 +78,13 @@
         func selectionsDoNotCollapseOntoEachOther() async throws {
             // The row the user reported: both copies begin with the same file, and
             // the payload is all the store used to identify them by.
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let shared = try Fixtures.writeTextFile(named: "report.txt")
             let january = try Fixtures.writeTextFile(named: "jan.txt")
             let february = try Fixtures.writeTextFile(named: "feb.txt")
 
-            await store.capture(selectionItem([shared, january]))
-            await store.capture(selectionItem([shared, february]))
+            await store.capture(HistoryStoringTests.selection([shared, january], at: 1))
+            await store.capture(HistoryStoringTests.selection([shared, february], at: 2))
 
             #expect(store.items.count == 2)
             let newest = try #require(store.items.first?.id)
@@ -106,12 +99,12 @@
             // — while the payload, written once, still carries the *first* copy's
             // leading file. Pasting by dropping the list's first entry then wrote
             // that file twice and the other never.
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let first = try Fixtures.writeTextFile(named: "a.txt")
             let second = try Fixtures.writeTextFile(named: "b.txt")
 
-            await store.capture(selectionItem([first, second]))
-            await store.capture(selectionItem([second, first]))
+            await store.capture(HistoryStoringTests.selection([first, second], at: 1))
+            await store.capture(HistoryStoringTests.selection([second, first], at: 2))
             #expect(store.items.count == 1)
 
             let summary = try #require(store.items.first)
@@ -125,11 +118,11 @@
 
         @Test("A copy of several files is stored with a stack of their icons")
         func storesAStackOfIcons() async throws {
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let picture = try Fixtures.writePNG(width: 300, height: 200, named: "one.png")
             let document = try Fixtures.writeTextFile(named: "notes.txt")
 
-            await store.capture(selectionItem([picture, document]))
+            await store.capture(HistoryStoringTests.selection([picture, document], at: 1))
 
             let summary = try #require(store.items.first)
             #expect(summary.hasStackIcons)
@@ -146,7 +139,7 @@
         func singleFileHasNoStack() async throws {
             // A stack of one is a picture with extra steps, and the row already has
             // a way to draw a single file.
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let url = try Fixtures.writeTextFile(named: "notes.txt")
 
             await store.capture(
@@ -161,13 +154,13 @@
         func stackFollowsTheFilesTheRowHolds() async throws {
             // The dedupe branch rewrites the file list, so a stack left over from
             // the previous copy would picture files this row no longer holds.
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let first = try Fixtures.writeTextFile(named: "a.txt")
             let second = try Fixtures.writePNG(width: 8, height: 8, named: "b.png")
 
-            await store.capture(selectionItem([first, second]))
+            await store.capture(HistoryStoringTests.selection([first, second], at: 1))
             let before = store.stackIcons(for: try #require(store.items.first).id)
-            await store.capture(selectionItem([second, first]))
+            await store.capture(HistoryStoringTests.selection([second, first], at: 2))
 
             #expect(store.items.count == 1)
             let after = store.stackIcons(for: try #require(store.items.first).id)
@@ -180,12 +173,12 @@
         func namesAreCappedButFilesAreNot() async throws {
             // Paths that do not exist: nothing here turns on what is at the end of
             // them, and a hundred and twenty real files would only slow the suite.
-            let store = try makeStore()
+            let store = try Self.makeStore()
             let urls = (0..<(FileSelection.maximumNamedFiles + 20)).compactMap {
                 URL(string: "file:///Users/me/nowhere/file-\($0).txt")
             }
 
-            await store.capture(selectionItem(urls))
+            await store.capture(HistoryStoringTests.selection(urls, at: 1))
 
             let summary = try #require(store.items.first)
             #expect(summary.fileCount == urls.count)

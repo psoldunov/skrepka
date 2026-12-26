@@ -15,15 +15,11 @@
     @Suite("History store details", .temporaryFolders)
     @MainActor
     struct HistoryStoreDetailsTests {
-        private func makeStore() throws -> HistoryStore {
-            try HistoryStore(location: nil, retention: .unlimited)
-        }
-
         // MARK: - Preview
 
         @Test("An image copied as data gets a row thumbnail")
         func thumbnailsImageData() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let payload = ClipPayload(representations: [
                 PasteboardType.png: try Fixtures.png(width: 300, height: 150)
             ])
@@ -37,7 +33,7 @@
 
         @Test("An image copied as a file gets a row thumbnail too")
         func thumbnailsImageFile() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let url = try Fixtures.writePNG(width: 800, height: 600, named: "shot.png")
             await store.capture(
                 ClipItem(kind: .file, text: "shot.png", payload: Fixtures.fileURLPayload(url))
@@ -51,7 +47,7 @@
 
         @Test("A file copy stored unread opens nothing, and a repeat copy fills the row in")
         func storesUnread() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let url = try Fixtures.writePNG(width: 800, height: 600, named: "shot.png")
             let item = ClipItem(kind: .file, text: "shot.png", payload: Fixtures.fileURLPayload(url))
 
@@ -66,7 +62,7 @@
 
         @Test("A copied document gets no thumbnail and falls back to its kind symbol")
         func skipsNonImageFile() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let url = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
             try Data("not an image".utf8).write(to: url)
@@ -82,7 +78,7 @@
 
         @Test("Re-copying fills in a thumbnail the first capture could not make")
         func backfillsThumbnailOnRepeatCopy() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let url = directory.appending(path: "shot.png", directoryHint: .notDirectory)
 
@@ -107,7 +103,7 @@
 
         @Test("A captured file carries its size into the row")
         func storesFileSize() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let url = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
             try Data(repeating: 0x41, count: 2048).write(to: url)
@@ -120,7 +116,7 @@
 
         @Test("Re-copying measures a size the first capture could not take")
         func backfillsSizeOnRepeatCopy() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let url = directory.appending(path: "late.bin", directoryHint: .notDirectory)
 
@@ -138,7 +134,7 @@
 
         @Test("A size already taken survives a re-copy that cannot measure")
         func keepsSizeWhenRemeasureFails() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let url = directory.appending(path: "moved.bin", directoryHint: .notDirectory)
             try Data(repeating: 0x41, count: 300).write(to: url)
@@ -156,29 +152,23 @@
 
         // MARK: - Folder kind
 
-        /// What the capture rules hand the store for any file URL: `.file`,
-        /// whatever is at the end of it. Only the detail pass can say otherwise.
-        private func fileItem(_ url: URL) -> ClipItem {
-            ClipItem(kind: .file, text: url.lastPathComponent, payload: Fixtures.fileURLPayload(url))
-        }
-
         @Test("A copied folder is stored as .folder even though capture said .file")
         func refinesFolderKind() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let folder = directory.appending(path: "Nextcloud", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-            await store.capture(fileItem(folder))
+            await store.capture(Fixtures.fileCopy(of: folder))
             #expect(store.items.first?.kind == .folder)
         }
 
         @Test("A copied picture is stored as an image, so the row says Image")
         func refinesImageFileKind() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let url = try Fixtures.writePNG(width: 40, height: 30, named: "shot.png")
 
-            await store.capture(fileItem(url))
+            await store.capture(Fixtures.fileCopy(of: url))
             let summary = try #require(store.items.first)
             #expect(summary.kind == .imageFile)
             #expect(PickerRow(summary).typeLabel == "Image")
@@ -189,12 +179,12 @@
             // The file system reports the generic `public.data` for a file with
             // no extension, so its type cannot say. Having drawn a picture out of
             // it can, and by then the preview exists.
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let url = directory.appending(path: "screenshot", directoryHint: .notDirectory)
             try Fixtures.png(width: 20, height: 10).write(to: url)
 
-            await store.capture(fileItem(url))
+            await store.capture(Fixtures.fileCopy(of: url))
             let summary = try #require(store.items.first)
             #expect(summary.kind == .imageFile)
             #expect(summary.hasThumbnail)
@@ -209,7 +199,7 @@
             // to fix it, and it must fix the names in the same breath as the file
             // list, or the row ends up naming three files while saying it holds
             // one.
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let url = try Fixtures.writeTextFile(named: "a.txt")
             let payload = Fixtures.fileURLPayload(url)
 
@@ -229,58 +219,58 @@
 
         @Test("Re-copying a folder corrects a row still labelled File")
         func healsStaleFileKindOnRepeatCopy() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let folder = directory.appending(path: "Nextcloud", directoryHint: .isDirectory)
 
             // Captured with nothing at the path, so the disk cannot say what it is
             // and the row falls back to `.file` — the same end state as every entry
             // in a history stored before folders were told apart.
-            await store.capture(fileItem(folder))
+            await store.capture(Fixtures.fileCopy(of: folder))
             #expect(store.items.first?.kind == .file)
 
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            await store.capture(fileItem(folder))
+            await store.capture(Fixtures.fileCopy(of: folder))
             #expect(store.items.count == 1)
             #expect(store.items.first?.kind == .folder)
         }
 
         @Test("A row already labelled Folder survives a re-copy that cannot look")
         func keepsFolderKindWhenPathIsUnreachable() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             let folder = directory.appending(path: "Nextcloud", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-            await store.capture(fileItem(folder))
+            await store.capture(Fixtures.fileCopy(of: folder))
             #expect(store.items.first?.kind == .folder)
 
             // Ejected volume, or deleted since the copy. Overwriting the row with
             // the capture rules' `.file` here is the original bug coming back on a
             // row that was already right.
             try FileManager.default.removeItem(at: folder)
-            await store.capture(fileItem(folder))
+            await store.capture(Fixtures.fileCopy(of: folder))
             #expect(store.items.count == 1)
             #expect(store.items.first?.kind == .folder)
         }
 
         @Test("A folder replaced by a file of the same name is relabelled")
         func downgradesWhenTheDiskSaysSo() async throws {
-            let store = try makeStore()
+            let store = try HistoryStoreSelectionTests.makeStore()
             let directory = try Fixtures.makeDirectory()
             // No trailing slash, so the very same URL can name a file afterwards
             // and the payload — and therefore the content hash — does not change.
             let path = directory.appending(path: "Nextcloud", directoryHint: .notDirectory)
             try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
 
-            await store.capture(fileItem(path))
+            await store.capture(Fixtures.fileCopy(of: path))
             #expect(store.items.first?.kind == .folder)
 
             // Folder → file is only wrong when it is a guess. Here the disk looked
             // and answered, so the row follows it.
             try FileManager.default.removeItem(at: path)
             try Data("now a document".utf8).write(to: path)
-            await store.capture(fileItem(path))
+            await store.capture(Fixtures.fileCopy(of: path))
             #expect(store.items.first?.kind == .file)
         }
     }
