@@ -11,7 +11,7 @@ import Foundation
 /// half that has nothing to do with polling: everything here is either a
 /// request arriving from the actor or the unwinding that follows one.
 extension DataControlSession {
-    func process(commands: [Command]) {
+    func process(commands: [LinuxSessionCommand]) {
         for command in commands {
             switch command {
             case .stop:

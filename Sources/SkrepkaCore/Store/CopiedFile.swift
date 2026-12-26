@@ -73,27 +73,24 @@ struct CopiedFile: Sendable, Hashable {
     /// nothing should start: the number means different things on the two
     /// platforms.
     let fileSize: Int?
-    #if canImport(UniformTypeIdentifiers)
-        /// Whether the file *declares* itself a picture.
-        ///
-        /// The declared type, never the bytes: it comes off the same
-        /// `resourceValues` call the shape does, so naming pictures costs no extra
-        /// trip to a volume that may be slow or gone. ``FileURLKind`` turns it into
-        /// ``ClipKind/imageFile`` so the row reads "Image" rather than "File";
-        /// ``ContentSize`` ignores it, which is why this is a property beside
-        /// ``shape`` rather than another ``Shape`` case both readers would have to
-        /// answer for.
-        ///
-        /// False, not nil, for "the file system did not say so" — a file with no
-        /// extension declares the generic `public.data` and is indistinguishable
-        /// here from a spreadsheet. ``ThumbnailRenderer`` upgrades that case later,
-        /// once a picture has actually been decoded out of the file, which is the
-        /// only evidence stronger than the declared type.
-        let isImage: Bool
-    #else
-        /// Whether a bounded read of the regular file found a supported picture signature.
-        let isImage: Bool
-    #endif
+    /// Whether the file is a picture.
+    ///
+    /// With `UniformTypeIdentifiers` it is the declared type, never the bytes: it
+    /// comes off the same `resourceValues` call the shape does, so naming pictures
+    /// costs no extra trip to a volume that may be slow or gone. Elsewhere it is a
+    /// bounded read of a regular file for a supported picture signature.
+    ///
+    /// ``FileURLKind`` turns it into ``ClipKind/imageFile`` so the row reads
+    /// "Image" rather than "File"; ``ContentSize`` ignores it, which is why this
+    /// is a property beside ``shape`` rather than another ``Shape`` case both
+    /// readers would have to answer for.
+    ///
+    /// False, not nil, for "the file system did not say so": a file with no
+    /// extension declares the generic `public.data` and is indistinguishable
+    /// here from a spreadsheet. ``ThumbnailRenderer`` upgrades that case later,
+    /// once a picture has actually been decoded out of the file, which is the
+    /// only evidence stronger than the declared type.
+    let isImage: Bool
 
     #if canImport(AppKit)
         /// A description assembled by the caller rather than read off a disk.

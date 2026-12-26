@@ -14,10 +14,8 @@ import Testing
 /// fails the one suite a reader is already watching.
 extension HistoryStoringTests {
     // MARK: - Filling in a learned row
-    /// The transition the two cases above cover only the ends of: metadata is
-    /// eager and payload is lazy (design §7), so the row lands empty and the
-    /// transport fetches the bytes afterwards. A second capture is the only way
-    /// they can arrive.
+    /// Metadata is eager and payload is lazy (design §7), so the row lands empty
+    /// and a second capture is the only way the bytes can arrive.
     ///
     /// It is also where the offer changes, and both engines have to change it at
     /// the same instant. `SyncClipMeta.representations` claims what its owner can
@@ -49,12 +47,8 @@ extension HistoryStoringTests {
     /// the peer answers an empty final chunk for a representation it no longer
     /// holds. The rest arrives on a later round.
     ///
-    /// The SwiftData engine used to guard the whole row — `payloadData.isEmpty` —
-    /// so once anything had landed, everything after it was dropped while the
-    /// stored index went on reporting it missing. That is a fetch repeated every
-    /// `PeerLink.resyncInterval` forever, for bytes that never land. The SQLite
-    /// engine guarded per representation and did not have it, which is the worse
-    /// half: two engines disagreeing about the same question.
+    /// A guard on the whole row, not on each representation, drops every later
+    /// instalment, and the fetch for it then repeats forever.
     @Test(
         "Representations that arrive in separate fetches all land",
         arguments: HistoryStoreEngine.all
@@ -89,7 +83,7 @@ extension HistoryStoringTests {
         try await store.recordTombstone(tombstone)
         try #require(await store.capture(copied))
 
-        let sentAt = try #require(await store.livePushCreatedAt(for: copied))
+        let sentAt = try #require(await store.livePushSummary(for: copied)?.createdAt)
         let indexedAt = try #require(try await store.syncIndex(since: nil).first?.createdAt)
         #expect(WireTimestamp(sentAt) == WireTimestamp(indexedAt))
         #expect(WireTimestamp(sentAt).milliseconds == WireTimestamp(tombstone.deletedAt).milliseconds + 1)

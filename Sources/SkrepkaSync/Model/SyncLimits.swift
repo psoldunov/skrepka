@@ -5,13 +5,8 @@ import Foundation
 public enum SyncLimits {
     /// Largest payload that may cross the wire, in bytes.
     ///
-    /// The same number as `CaptureRules.defaultMaximumItemBytes`: an item too
-    /// large to capture is too large to receive, and two limits that can drift
-    /// is one limit and one bug. `SkrepkaSync` cannot import `SkrepkaCore` —
-    /// that target does not build on Linux — so it restates the number, and
-    /// `Tests/SkrepkaCoreTests/SyncLimitsTests.swift` links both targets and
-    /// fails the moment the two disagree. That test is the whole reason this
-    /// duplication is acceptable.
+    /// Also `CaptureRules`'s default per-item ceiling in `SkrepkaCore`: an item
+    /// too large to capture is too large to receive.
     public static let maximumPayloadBytes = 32 * 1024 * 1024
 
     /// Largest CBOR body a single frame may carry.

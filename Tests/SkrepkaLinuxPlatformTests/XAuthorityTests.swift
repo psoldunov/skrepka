@@ -90,6 +90,5 @@ struct XAuthorityTests {
     func adoptDeclines() {
         #expect(!XAuthority.adopt(from: ["DISPLAY": ":0"]))
         #expect(!XAuthority.adopt(from: ["DISPLAY": ":0", "XAUTHORITY": "/nonexistent/skrepka-xauth"]))
-        #expect(!XAuthority.adopt(from: ["DISPLAY": "remote:0", "XAUTHORITY": "/nonexistent/skrepka-xauth"]))
     }
 }

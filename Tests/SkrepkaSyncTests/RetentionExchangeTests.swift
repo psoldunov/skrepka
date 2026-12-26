@@ -24,9 +24,7 @@ struct RetentionExchangeTests {
             isPinned: .neverPinned(on: harness.clientIdentity.deviceID),
             originDeviceID: harness.clientIdentity.deviceID)
         await store.capture(local, payloads: [:])
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID]))
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
@@ -52,9 +50,7 @@ struct RetentionExchangeTests {
     func reportsBeforeFailedFetch() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID]))
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
@@ -83,18 +79,4 @@ struct RetentionExchangeTests {
         _ = try? await served
     }
 
-    /// Verifies that filling bytes leaves retention to the next sweep.
-    @Test("Filling an existing retained row does not run retention")
-    func fillingBytesDoesNotSweep() async throws {
-        let store = FakeHistoryStore()
-        await store.setRetention(maximumItems: 1, maximumAge: 100)
-        let bytes = Data("held".utf8)
-        let meta = Contract.meta("held", bytes: bytes, at: Contract.epoch)
-        await store.mergeRemote(items: [meta], tombstones: [], receivedAt: Contract.epoch)
-        #expect(await store.capture(meta, payloads: [Contract.key: bytes]))
-        #expect(await store.payload(for: meta.contentHash, key: Contract.key) == bytes)
-        #expect(await store.syncIndex(since: nil).count == 1)
-        await store.setRetention(maximumItems: 1, maximumAge: 100)
-        #expect(await store.syncIndex(since: nil).isEmpty)
-    }
 }

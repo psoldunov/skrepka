@@ -36,7 +36,7 @@ extension DaemonService {
 
     /// Binds each wire declaration to the daemon method that implements it.
     private var methods: [BoundMethod] {
-        let daemon = daemonReference
+        let daemon = self.daemon
         return [
             bind(SkrepkaInterface.Member.interfaceVersion) { _ in SkrepkaInterface.version },
             bind(SkrepkaInterface.Member.history) { await daemon.historyDocument(limit: $0) },

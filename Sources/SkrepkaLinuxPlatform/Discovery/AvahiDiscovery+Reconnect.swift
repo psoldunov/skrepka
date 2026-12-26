@@ -217,22 +217,17 @@ extension AvahiDiscovery {
     /// Acts on the pass that just ended, now that the next subscription is in
     /// place and ``busGeneration`` says which connection it is on.
     ///
-    /// In the ordinary reconnect this answers ``WatchEnding/resubscribe`` and
-    /// does nothing: ``AvahiDiscovery/noteTransportLoss(on:)`` rebuilt already
-    /// and brought ``busGeneration`` up to the connection it rebuilt onto, so
-    /// there is no change left here to act on. It stays because the generation
-    /// comparison is the only thing that makes that true, and because a stream
-    /// that ends for some other reason is still a watch that has to go back on
-    /// a connection.
+    /// Usually answers ``WatchEnding/resubscribe`` and does nothing, the call
+    /// site having rebuilt already; see the note on this file.
+    ///
+    /// A rebuild already in flight covers the same event, so acting as well
+    /// would spend the budget twice. `GetState` is a bus round trip whose
+    /// answer only matters when the generation has moved, so it is asked for
+    /// only then.
+    ///
+    /// - Parameter builtOn: The bus generation the ended watch was built on.
     private func handleWatchEnding(builtOn: Int) async {
-        // A rebuild the call site already started covers this same event and
-        // is what will bring ``busGeneration`` up to date; acting here as well
-        // is the double spend. See the note on this file.
         guard busRebuild == nil else { return }
-        // `GetState` is a bus round trip, and ``ending(builtOn:now:avahi:)``
-        // ignores its answer when the generation has not moved. Asking only
-        // when it can change the outcome is what keeps a stream that ended for
-        // some other reason free.
         guard builtOn != busGeneration else { return }
         let avahi = await avahiServerState()
         switch Self.ending(builtOn: builtOn, now: busGeneration, avahi: avahi) {

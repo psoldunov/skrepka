@@ -56,12 +56,12 @@ DRY_RUN=0
 for argument in "$@"; do
 	case "${argument}" in
 		--dry-run) DRY_RUN=1 ;;
-		-*) pacstall_fail "unknown option ${argument}" ;;
+		-*) fail "unknown option ${argument}" ;;
 		*) VERSION="${argument}" ;;
 	esac
 done
 [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-	|| pacstall_fail "usage: scripts/publish-pacstall.sh VERSION [--dry-run], with VERSION like 0.3.0"
+	|| fail "usage: scripts/publish-pacstall.sh VERSION [--dry-run], with VERSION like 0.3.0"
 
 programs() { git -C "${CHECKOUT}" "$@"; }
 
@@ -79,32 +79,32 @@ pacscript_full_version() {
 
 PINNED="$(pacscript_version)"
 [[ "${PINNED}" == "${VERSION}" ]] \
-	|| pacstall_fail "${PACSTALL_SCRIPT} pins ${PINNED}, not ${VERSION}; run scripts/pin-release.sh ${VERSION} first."
+	|| fail "${PACSTALL_SCRIPT} pins ${PINNED}, not ${VERSION}; run scripts/pin-release.sh ${VERSION} first."
 
 if ! git ls-files --error-unmatch "${PACSTALL_SCRIPT}" > /dev/null 2>&1 \
 	|| ! git diff --quiet HEAD -- "${PACSTALL_SCRIPT}"; then
-	[[ "${DRY_RUN}" == 1 ]] || pacstall_fail "${PACSTALL_SCRIPT} has changes that are not committed; commit it first."
+	[[ "${DRY_RUN}" == 1 ]] || fail "${PACSTALL_SCRIPT} has changes that are not committed; commit it first."
 	echo "note: ${PACSTALL_SCRIPT} has uncommitted changes; a real run refuses to publish it."
 fi
 
-gh auth status > /dev/null 2>&1 || pacstall_fail "gh is not logged in; run gh auth login."
+gh auth status > /dev/null 2>&1 || fail "gh is not logged in; run gh auth login."
 OWNER="$(gh api user --jq .login)"
 
-pacstall_require_docker
+require_docker
 
-pacstall_bold "Checking the v${VERSION} .deb against the pacscript"
+bold "Checking the v${VERSION} .deb against the pacscript"
 mkdir -p "${PACSTALL_BUILD}"
 DEB="${PACSTALL_BUILD}/${PACSTALL_ASSET%.deb}-${VERSION}.deb"
 fetch_release_deb "${VERSION}" "${DEB}"
 [[ "$(sha256_of "${DEB}")" == "$(pacscript_sha256)" ]] \
-	|| pacstall_fail "the v${VERSION} .deb is not the one ${PACSTALL_SCRIPT} pins; run scripts/pin-release.sh ${VERSION}."
+	|| fail "the v${VERSION} .deb is not the one ${PACSTALL_SCRIPT} pins; run scripts/pin-release.sh ${VERSION}."
 echo "  $(pacscript_sha256)"
 
 # --------------------------------------------------------------------------
 # The branch
 # --------------------------------------------------------------------------
 
-pacstall_bold "Branching from ${UPSTREAM} master in ${CHECKOUT}"
+bold "Branching from ${UPSTREAM} master in ${CHECKOUT}"
 if [[ ! -d "${CHECKOUT}/.git" ]]; then
 	git clone --quiet --filter=blob:none "https://github.com/${UPSTREAM}.git" "${CHECKOUT}"
 fi
@@ -122,11 +122,11 @@ if [[ -f "${PUBLISHED}" ]]; then
 	OLD="$(pacscript_full_version "${PUBLISHED}")"
 	NEW="$(pacscript_full_version "${PACSTALL_SCRIPT}")"
 	if cmp -s "${PUBLISHED}" "${PACSTALL_SCRIPT}"; then
-		pacstall_green "✓ ${UPSTREAM} already carries this pacscript, ${OLD}; nothing to publish."
+		green "✓ ${UPSTREAM} already carries this pacscript, ${OLD}; nothing to publish."
 		exit 0
 	fi
 	[[ "${OLD}" != "${NEW}" ]] \
-		|| pacstall_fail "${UPSTREAM} has a different ${OLD} pacscript; bump pkgrel for a pacscript-only fix."
+		|| fail "${UPSTREAM} has a different ${OLD} pacscript; bump pkgrel for a pacscript-only fix."
 	TITLE="upd(${PACSTALL_PKG}): \`${OLD}\` -> \`${NEW}\`"
 	BODY="Skrepka ${VERSION}: https://github.com/psoldunov/skrepka/releases/tag/v${VERSION}"
 else
@@ -148,7 +148,7 @@ ${SKREPKA_PACSTALL_PR_NOTE}"
 mkdir -p "${CHECKOUT}/${PACKAGE_DIR}"
 cp "${PACSTALL_SCRIPT}" "${PUBLISHED}"
 
-pacstall_bold "Running pacstall-programs' pre-commit checks in ${PACSTALL_TOOLS_IMAGE}"
+bold "Running pacstall-programs' pre-commit checks in ${PACSTALL_TOOLS_IMAGE}"
 docker run -i --rm --platform linux/amd64 \
 	-e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
 	-v "${REPO}/${CHECKOUT}:/programs" \
@@ -172,8 +172,8 @@ programs add -- "${PACKAGE_DIR}" packagelist srclist
 CHANGED="$(programs status --porcelain)"
 # grep exits 1 when every change is an expected one, which is the good case.
 UNEXPECTED="$(grep -Ev "^[AM]  (${PACKAGE_DIR}/|packagelist$|srclist$)" <<< "${CHANGED}")" \
-	|| [[ $? == 1 ]] || pacstall_fail "could not read the clone's git status."
-[[ -z "${UNEXPECTED}" ]] || pacstall_fail "the pre-commit checks changed more than ${PACSTALL_PKG}:
+	|| [[ $? == 1 ]] || fail "could not read the clone's git status."
+[[ -z "${UNEXPECTED}" ]] || fail "the pre-commit checks changed more than ${PACSTALL_PKG}:
 ${UNEXPECTED}"
 
 MESSAGE="${TITLE}"
@@ -197,7 +197,7 @@ fi
 
 FORK="${OWNER}/pacstall-programs"
 if ! gh repo view "${FORK}" > /dev/null 2>&1; then
-	pacstall_bold "Forking ${UPSTREAM} to ${FORK}"
+	bold "Forking ${UPSTREAM} to ${FORK}"
 	gh repo fork "${UPSTREAM}" --clone=false --default-branch-only
 	for _ in 1 2 3 4 5 6 7 8 9 10; do
 		gh repo view "${FORK}" > /dev/null 2>&1 && break
@@ -218,15 +218,15 @@ fi
 # The lease names what the fork's branch holds right now, or nothing when
 # there is no such branch yet, so the push replaces only this script's own
 # earlier run of the same version.
-pacstall_bold "Pushing ${BRANCH} to ${FORK}"
+bold "Pushing ${BRANCH} to ${FORK}"
 LEASE="$(programs ls-remote fork "refs/heads/${BRANCH}" | awk '{ print $1 }')"
 programs push --quiet --force-with-lease="refs/heads/${BRANCH}:${LEASE}" fork "${BRANCH}"
 
 EXISTING="$(gh pr list --repo "${UPSTREAM}" --head "${BRANCH}" --author "${OWNER}" --state open --json url --jq '.[0].url // empty')"
 if [[ -n "${EXISTING}" ]]; then
-	pacstall_green "✓ updated ${EXISTING}"
+	green "✓ updated ${EXISTING}"
 else
 	URL="$(gh pr create --repo "${UPSTREAM}" --base master --head "${OWNER}:${BRANCH}" \
 		--title "${TITLE}" --body "${BODY}")"
-	pacstall_green "✓ opened ${URL}"
+	green "✓ opened ${URL}"
 fi

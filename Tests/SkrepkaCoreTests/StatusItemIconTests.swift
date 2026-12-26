@@ -1,4 +1,4 @@
-// Rasterises an NSImage. Phase 7, with the tray icon.
+// Rasterises an NSImage.
 #if canImport(AppKit)
 
     import AppKit

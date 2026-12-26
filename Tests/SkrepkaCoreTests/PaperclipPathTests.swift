@@ -1,4 +1,3 @@
-// Core Graphics. Returns with PaperclipPath once OQ-12 settles it — Phase 7.
 #if canImport(CoreGraphics)
 
     import CoreGraphics
@@ -75,35 +74,38 @@
             #expect(zip(byHand, byHelper).allSatisfy { $0.x == $1.x && $0.y == $1.y })
         }
 
+        /// The one thing ``PaperclipMarkTests`` cannot see, and the reason it
+        /// cannot: that suite expands both sides through the *same* arc
+        /// flattening, which is right for asking "is the table still the
+        /// artwork" and blind to what happens when ``MarkSegment/arc``
+        /// reaches `CGMutablePath.addArc` on this platform. A cap swept the
+        /// wrong way, or an angle measured from the wrong axis, passes every
+        /// other test in this repository and ships a paperclip with two
+        /// bulges pointing inward.
+        ///
+        /// Compared as geometry rather than segment for segment, because the
+        /// two sides legitimately disagree about *decomposition*: the parser
+        /// splits the SVG's `A` command into 90° cubics, Core Graphics
+        /// splits `addArc` its own undocumented way, and neither is wrong.
+        /// The bounding box is what a reversed cap actually moves — the
+        /// bulge stops sticking out past the wire — so it is what to assert
+        /// on.
+        ///
+        /// One unit in a 1200-unit box. The floor is the same rounding
+        /// ``PaperclipMarkTests`` documents — the SVG states the cap radius
+        /// as 57.907 where the Swift derives 57.9065 from the chord — plus
+        /// the control-point hull the two decompositions do not share. A
+        /// reversed cap moves an edge by a whole radius, which is fifty
+        /// times this.
         @Test("Core Graphics sweeps the end caps the way the SVG does")
         func coreGraphicsArcsMatchTheSource() throws {
-            // The one thing ``PaperclipMarkTests`` cannot see, and the reason it
-            // cannot: that suite expands both sides through the *same* arc
-            // flattening, which is right for asking "is the table still the
-            // artwork" and blind to what happens when ``MarkSegment/arc``
-            // reaches `CGMutablePath.addArc` on this platform. A cap swept the
-            // wrong way, or an angle measured from the wrong axis, passes every
-            // other test in this repository and ships a paperclip with two
-            // bulges pointing inward.
-            //
-            // Compared as geometry rather than segment for segment, because the
-            // two sides legitimately disagree about *decomposition*: the parser
-            // splits the SVG's `A` command into 90° cubics, Core Graphics
-            // splits `addArc` its own undocumented way, and neither is wrong.
-            // The bounding box is what a reversed cap actually moves — the
-            // bulge stops sticking out past the wire — so it is what to assert
-            // on.
-            let svg = try String(contentsOf: Self.designSource, encoding: .utf8)
-            let stated = PaperclipPath.render(try SVGPathParser.path(from: Self.pathData(in: svg)))
-                .boundingBoxOfPath
+            let svg = try String(contentsOf: PaperclipMarkTests.designSource, encoding: .utf8)
+            let stated = PaperclipPath.render(
+                try SVGPathParser.path(from: PaperclipMarkTests.pathData(in: svg))
+            )
+            .boundingBoxOfPath
             let drawn = PaperclipPath.outline().boundingBoxOfPath
 
-            // One unit in a 1200-unit box. The floor is the same rounding
-            // ``PaperclipMarkTests`` documents — the SVG states the cap radius
-            // as 57.907 where the Swift derives 57.9065 from the chord — plus
-            // the control-point hull the two decompositions do not share. A
-            // reversed cap moves an edge by a whole radius, which is fifty
-            // times this.
             #expect(abs(stated.minX - drawn.minX) < 1)
             #expect(abs(stated.minY - drawn.minY) < 1)
             #expect(abs(stated.maxX - drawn.maxX) < 1)
@@ -140,23 +142,6 @@
         }
 
         // MARK: - Support
-
-        /// The repository's own copy, found from this file rather than from the
-        /// working directory, which `swift test` makes no promise about.
-        private static var designSource: URL {
-            URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("scripts/paperclip.svg")
-        }
-
-        private static func pathData(in svg: String) throws -> String {
-            let opening = try #require(svg.range(of: "d=\""))
-            let rest = svg[opening.upperBound...]
-            let closing = try #require(rest.firstIndex(of: "\""))
-            return String(rest[..<closing])
-        }
 
         /// Every coordinate the path carries, control points included, in the order
         /// it states them.

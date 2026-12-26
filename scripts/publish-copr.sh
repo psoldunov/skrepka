@@ -53,12 +53,12 @@ DRY_RUN=0
 for argument in "$@"; do
 	case "${argument}" in
 		--dry-run) DRY_RUN=1 ;;
-		-*) copr_fail "unknown option ${argument}" ;;
+		-*) fail "unknown option ${argument}" ;;
 		*) VERSION="${argument}" ;;
 	esac
 done
 [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-	|| copr_fail "usage: scripts/publish-copr.sh VERSION [--dry-run], with VERSION like 0.3.0"
+	|| fail "usage: scripts/publish-copr.sh VERSION [--dry-run], with VERSION like 0.3.0"
 
 # --------------------------------------------------------------------------
 # Checks
@@ -66,21 +66,21 @@ done
 
 PINNED="$(spec_version)"
 [[ "${PINNED}" == "${VERSION}" ]] \
-	|| copr_fail "${COPR_SPEC} pins ${PINNED}, not ${VERSION}; run scripts/pin-release.sh ${VERSION} first."
+	|| fail "${COPR_SPEC} pins ${PINNED}, not ${VERSION}; run scripts/pin-release.sh ${VERSION} first."
 
 if ! git ls-files --error-unmatch "${COPR_SPEC}" > /dev/null 2>&1 \
 	|| ! git diff --quiet HEAD -- "${COPR_SPEC}"; then
-	[[ "${DRY_RUN}" == 1 ]] || copr_fail "${COPR_SPEC} has changes that are not committed; commit it first."
+	[[ "${DRY_RUN}" == 1 ]] || fail "${COPR_SPEC} has changes that are not committed; commit it first."
 	echo "note: ${COPR_SPEC} has uncommitted changes; a real run refuses to publish it."
 fi
 
 [[ -r "${CONFIG}" ]] \
-	|| copr_fail "no COPR credentials at ${CONFIG}; packaging/README.md says how to get an API token."
+	|| fail "no COPR credentials at ${CONFIG}; packaging/README.md says how to get an API token."
 if [[ -n "$(find "${CONFIG}" \( -perm -040 -o -perm -004 \) -print)" ]]; then
 	echo "warning: ${CONFIG} is readable by other users; chmod 600 it, it holds your COPR API token." >&2
 fi
 
-copr_require_docker
+require_docker
 fetch_sources "${VERSION}"
 SRPM="$(build_srpm "${VERSION}")"
 
@@ -89,9 +89,9 @@ SRPM="$(build_srpm "${VERSION}")"
 # --------------------------------------------------------------------------
 
 if [[ "${DRY_RUN}" == 1 ]]; then
-	copr_bold "Dry run: checking the COPR account, creating and uploading nothing"
+	bold "Dry run: checking the COPR account, creating and uploading nothing"
 else
-	copr_bold "Publishing $(basename "${SRPM}") to COPR"
+	bold "Publishing $(basename "${SRPM}") to COPR"
 fi
 
 # The script runs in the container; its arguments carry everything it needs.
@@ -150,7 +150,7 @@ echo "https://copr.fedorainfracloud.org/coprs/${full}/"
 PUBLISH
 
 if [[ "${DRY_RUN}" == 1 ]]; then
-	copr_green "✓ dry run passed for ${VERSION}"
+	green "✓ dry run passed for ${VERSION}"
 else
-	copr_green "✓ skrepka ${VERSION} is built on COPR for ${CHROOTS[*]}"
+	green "✓ skrepka ${VERSION} is built on COPR for ${CHROOTS[*]}"
 fi

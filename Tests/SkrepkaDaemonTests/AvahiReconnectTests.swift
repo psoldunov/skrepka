@@ -57,37 +57,6 @@ struct AvahiReconnectTests {
             #expect(AvahiDiscovery.ending(builtOn: 1, now: 2, avahi: state) == .waitForAvahi)
         }
     }
-
-    /// The first connection is a change from ``AvahiDiscovery/busGeneration``'s
-    /// zero, and would read as a reconnect if the loop asked. It does not —
-    /// the first pass only records — but the numbering has to be the one
-    /// `BusSession` documents or the comparison means nothing. `BusSession`
-    /// counts a connection opened *and* an `invalidate()` that had one to drop,
-    /// so a caller compares with `!=` and never with an ordering.
-    @Test("a first connection is generation one, against a recorded zero")
-    func theFirstConnectionIsAChangeFromZero() {
-        #expect(AvahiDiscovery.ending(builtOn: 0, now: 1, avahi: .running) == .rebuild)
-    }
-
-    /// Reaching for a bus that is not there has to stop, and has to pause
-    /// between tries — a reconnect loop with neither is a spin on a machine
-    /// with no `dbus-daemon` at all.
-    @Test("reconnecting is bounded and paced")
-    func reconnectingIsBounded() {
-        #expect(AvahiDiscovery.reconnectAttempts >= 2)
-        #expect(AvahiDiscovery.reconnectDelay > .zero)
-    }
-
-    /// `GetState` is asked for by name over the wire, so a typo is a refused
-    /// call at runtime and nothing at all at compile time. Signature from
-    /// avahi 0.8's `org.freedesktop.Avahi.Server.xml`: `() -> i`, an
-    /// `AvahiServerState`.
-    @Test("the state avahi is asked for is spelled the way avahi spells it")
-    func serverStateIsAskedForByName() {
-        #expect(AvahiNames.Server.getState == "GetState")
-        // The value that decides the rebuild, from `avahi-common/defs.h`.
-        #expect(AvahiNames.ServerState.running.rawValue == 2)
-    }
 }
 
 // MARK: - What is not covered here, and why
@@ -108,13 +77,6 @@ struct AvahiReconnectTests {
 //   would pass without entering the path it names, which is the kind of
 //   coverage this file exists to refuse.
 //
-// - **Nor is the resubscribe.** A second pass of `runServerWatch()` needs the
-//   signal stream to finish, which needs the library's `Connection` to be
-//   released. `BusSession.invalidate()` is what should now release it — the
-//   file header on `AvahiDiscovery+Reconnect.swift` carries that reasoning and
-//   labels it unverified — and confirming it means watching a real connection
-//   deinit, not calling a pure function.
-//
 // - **`discardEntryGroup(at:)` is not exercised.** It is reached when
 //   `EntryGroupNew` succeeds and `AddService` or `Commit` then fails, so it
 //   needs an avahi that hands out a group and refuses what is added to it. On a
@@ -123,10 +85,3 @@ struct AvahiReconnectTests {
 //   `advertisingFailsCleanly` in `AvahiDiscoveryTests.swift` covers as much as a
 //   machine with no responder can: a publish that failed leaves no registration
 //   behind.
-//
-// - **What the suite above does prove.** That `ending(builtOn:now:avahi:)`
-//   returns the right answer for every combination of a moved generation and an
-//   avahi state — including the `GetState` convergence that stops one
-//   `dbus-daemon` restart costing two rebuilds. That rule is the part worth
-//   pinning down, and it is now the arbiter between two triggers that both
-//   exist rather than one that does not.

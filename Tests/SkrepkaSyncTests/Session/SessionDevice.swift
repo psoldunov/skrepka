@@ -146,6 +146,25 @@ func twoDevices(
     return (alpha, beta)
 }
 
+/// A published `beta`, and a record-less `alpha` whose resolve of it is held.
+///
+/// - Parameter network: The network both devices join.
+/// - Returns: Both devices, and the checkpoint holding the resolve.
+/// - Throws: When a device does not start or publish.
+func heldResolve(
+    on network: FakeNetwork
+) async throws -> (beta: SessionDevice, alpha: SessionDevice, slow: Checkpoint) {
+    let beta = try SessionDevice("beta", on: network)
+    try await beta.session.setEnabled(true)
+    try await beta.when { $0.isPublished }
+    let alpha = try SessionDevice("alpha", on: network, carriesRecords: false)
+    let slow = Checkpoint()
+    await alpha.discovery.slowResolving(at: slow)
+    try await alpha.session.setEnabled(true)
+    await slow.reached()
+    return (beta, alpha, slow)
+}
+
 /// An ``InMemoryTrustStore`` that can fail, or be caught in the act.
 actor FaultyTrustStore: TrustStore {
     struct Fault: Error {}
@@ -175,10 +194,14 @@ actor FaultyTrustStore: TrustStore {
 
     func pairedPeer(_ deviceID: SyncDeviceID) async -> PairedPeer? { await held.pairedPeer(deviceID) }
 
+    /// Writes a pin, running the injected hook and failure first.
+    ///
+    /// - Parameter peer: The peer to pin.
+    /// - Throws: The injected fault, or what the held store throws.
     func savePairedPeer(_ peer: PairedPeer) async throws {
         await beforeSave?()
         if savesFail { throw Fault() }
-        await held.savePairedPeer(peer)
+        try await held.savePairedPeer(peer)
     }
 
     func refreshPeerIdentity(_ identity: PeerIdentity) async { await held.refreshPeerIdentity(identity) }

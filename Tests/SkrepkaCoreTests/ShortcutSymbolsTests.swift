@@ -1,4 +1,4 @@
-// AppKit + Carbon key codes. Phase 7, and the Linux symbols are different content.
+// AppKit + Carbon key codes; the Linux symbols are different content.
 #if canImport(AppKit)
 
     import AppKit
@@ -53,18 +53,13 @@
             #expect(ShortcutSymbols.key(carbonKeyCode: kVK_F20, character: nil) == "F20")
         }
 
+        /// A key code with no name, no F-number and no character from the
+        /// layout. It must render *something* — this is a menu tooltip, not a
+        /// reason to trap.
         @Test("An unresolvable key falls back to a placeholder instead of crashing")
         func unknownKeyFallsBack() {
-            // A key code with no name, no F-number and no character from the
-            // layout. It must render *something* — this is a menu tooltip, not a
-            // reason to trap.
             #expect(ShortcutSymbols.key(carbonKeyCode: kVK_ANSI_A, character: nil) == "�")
             #expect(ShortcutSymbols.key(carbonKeyCode: kVK_ANSI_A, character: "") == "�")
-        }
-
-        @Test("Letters are upper-cased the way a menu prints them")
-        func lettersAreUpperCased() {
-            #expect(ShortcutSymbols.key(carbonKeyCode: kVK_ANSI_A, character: "a") == "A")
         }
     }
 

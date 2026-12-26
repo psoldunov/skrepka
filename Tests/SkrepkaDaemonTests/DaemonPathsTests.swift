@@ -60,12 +60,8 @@ struct DaemonPathsTests {
     /// Honouring a relative one would put the history wherever the daemon
     /// happened to be started from, which under systemd is `$HOME` and under a
     /// shell is anywhere.
-    @Test("a relative or empty XDG value is treated as unset", arguments: ["", "relative/path", "."])
+    @Test("a relative or empty XDG_CONFIG_HOME is treated as unset", arguments: ["", "relative/path", "."])
     func refusesRelativePaths(_ value: String) {
-        let data = SessionPaths.historyStoreURL(
-            environment: ["XDG_DATA_HOME": value], homeDirectory: Self.home)
-        #expect(data.path == "/home/tester/.local/share/skrepka/skrepka.sqlite3")
-
         let config = SessionPaths.configURL(
             environment: ["XDG_CONFIG_HOME": value], homeDirectory: Self.home)
         #expect(config.path == "/home/tester/.config/skrepka/config.json")

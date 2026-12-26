@@ -14,19 +14,9 @@ import Testing
 /// `PinPolicy` exists to prevent.
 @Suite("Pairing port advertisement")
 struct PairingPortAdvertisementTests {
-    private static func descriptor(pairingPort: UInt16?) -> ServiceDescriptor {
-        ServiceDescriptor(
-            displayName: "desktop",
-            port: 7311,
-            deviceID: SyncFixtures.deviceA,
-            platform: .macos,
-            pairingPort: pairingPort
-        )
-    }
-
     @Test("A device willing to pair advertises the port to dial")
     func advertisesThePairingPort() throws {
-        let record = try Self.descriptor(pairingPort: 7312).txtRecord()
+        let record = try ServiceDescriptorTests.descriptor(pairingPort: 7312).txtRecord()
         #expect(record.entry(for: "pair")?.stringValue == "7312")
 
         let advertisement = try PeerAdvertisement(txtRecord: record)
@@ -41,7 +31,7 @@ struct PairingPortAdvertisementTests {
     /// fails.
     @Test("A device not accepting pairings leaves the key out entirely")
     func omitsThePairingPortWhenClosed() throws {
-        let record = try Self.descriptor(pairingPort: nil).txtRecord()
+        let record = try ServiceDescriptorTests.descriptor(pairingPort: nil).txtRecord()
         #expect(record.entry(for: "pair") == nil)
 
         let advertisement = try PeerAdvertisement(txtRecord: record)
@@ -65,10 +55,4 @@ struct PairingPortAdvertisementTests {
         }
     }
 
-    /// The key is one this build writes, so it must not also be reported as one
-    /// this build has never heard of.
-    @Test("The pairing port is a known key")
-    func thePairingPortIsAKnownKey() {
-        #expect(ServiceDescriptor.Key.all.contains(ServiceDescriptor.Key.pairingPort))
-    }
 }

@@ -144,14 +144,20 @@ enum XProperty {
         }
     }
 
-    /// Writes raw bytes as format 8.
+    /// Replaces a property with raw bytes, as format 8.
+    ///
+    /// - Parameters:
+    ///   - bytes: The new value.
+    ///   - display: The open connection.
+    ///   - window: The window holding the property.
+    ///   - property: The property to write.
+    ///   - type: The type it is written as.
     static func write(
         bytes: Data,
         display: OpaquePointer,
         window: Window,
         property: Atom,
-        type: Atom,
-        mode: Int32 = PropModeReplace
+        type: Atom
     ) {
         bytes.withUnsafeBytes { buffer in
             _ = XChangeProperty(
@@ -160,7 +166,7 @@ enum XProperty {
                 property,
                 type,
                 8,
-                mode,
+                PropModeReplace,
                 buffer.baseAddress?.assumingMemoryBound(to: UInt8.self),
                 Int32(bytes.count)
             )

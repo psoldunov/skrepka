@@ -7,7 +7,7 @@ struct PickerPasteActionTests {
     @Test("automatic paste hides before it injects")
     func hidesBeforePaste() {
         var events: [String] = []
-        let paster = FakePaster { events.append("paste") }
+        let paster = FakeModifierPaster { events.append("paste") }
 
         PickerPasteAction.complete(
             isAutomatic: true,
@@ -22,7 +22,7 @@ struct PickerPasteActionTests {
     func waitsForModifiers() throws {
         var events: [String] = []
         var release: (() -> Void)?
-        let paster = FakePaster { events.append("paste") }
+        let paster = FakeModifierPaster { events.append("paste") }
 
         PickerPasteAction.complete(
             isAutomatic: true,
@@ -40,7 +40,7 @@ struct PickerPasteActionTests {
     @Test("manual mode hides without injecting")
     func manualMode() {
         var events: [String] = []
-        let paster = FakePaster { events.append("paste") }
+        let paster = FakeModifierPaster { events.append("paste") }
 
         PickerPasteAction.complete(
             isAutomatic: false,
@@ -50,10 +50,4 @@ struct PickerPasteActionTests {
 
         #expect(events == ["hide"])
     }
-}
-
-private final class FakePaster: PasteHandling {
-    private let action: () -> Void
-    init(_ action: @escaping () -> Void) { self.action = action }
-    func paste() { action() }
 }

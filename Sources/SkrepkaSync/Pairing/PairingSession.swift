@@ -112,28 +112,6 @@ struct PairingSession: Sendable {
 
     // MARK: - Anti-downgrade, design §9
 
-    /// Compares the identity claimed before the handshake against the one
-    /// re-sent inside the tunnel.
-    ///
-    /// The pre-TLS `hello` is unauthenticated by construction — anything on the
-    /// path can rewrite it. Re-sending inside the tunnel and refusing a
-    /// difference is what stops a middlebox from advertising a weaker peer than
-    /// the one it is actually relaying to.
-    ///
-    /// Only `deviceID` and `protocolVersion` are compared. A display name that
-    /// changed between the two is a user renaming their laptop, not an attack.
-    static func verifyInTunnelIdentity(before: PeerIdentity, after: PeerIdentity) throws {
-        guard before.deviceID == after.deviceID else {
-            throw PairingError.identityChangedInsideTunnel(before: before.deviceID, after: after.deviceID)
-        }
-        guard before.protocolVersion == after.protocolVersion else {
-            throw PairingError.protocolVersionChangedInsideTunnel(
-                before: before.protocolVersion,
-                after: after.protocolVersion
-            )
-        }
-    }
-
     /// Refuses a peer offering a lower version than the highest it has ever
     /// offered.
     ///

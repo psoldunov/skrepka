@@ -5,23 +5,19 @@ import Testing
 
 @Suite("Retention")
 struct RetentionPolicyTests {
+    /// A text row of a given age.
+    ///
+    /// - Parameters:
+    ///   - age: Seconds before `now`.
+    ///   - pinned: Whether it is pinned.
+    ///   - now: The instant the age counts back from.
+    /// - Returns: The row.
     private func summary(
         age: TimeInterval,
         pinned: Bool = false,
         now: Date = Date(timeIntervalSince1970: 1_000_000)
     ) -> ClipSummary {
-        ClipSummary(
-            id: UUID(),
-            kind: .text,
-            text: "entry",
-            sourceBundleID: nil,
-            createdAt: now.addingTimeInterval(-age),
-            isPinned: pinned,
-            isConcealed: false,
-            imageSize: nil,
-            byteCount: nil,
-            hasThumbnail: false
-        )
+        Fixtures.textRow("entry", createdAt: now.addingTimeInterval(-age), pinned: pinned)
     }
 
     private let now = Date(timeIntervalSince1970: 1_000_000)

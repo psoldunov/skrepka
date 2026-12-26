@@ -48,11 +48,11 @@ public enum LinuxRepresentationMap {
     ///
     /// Derived from ``RepresentationKeyMap`` rather than listed, so a row added
     /// to design §8's table is a target Linux starts reading with no edit here.
+    /// Ranked by the identifier each target maps to, so "richest first" means
+    /// the same thing on both platforms.
     public static let interestingTargets: [String] = {
         var seen: Set<String> = []
         var ordered: [String] = []
-        // Ranked by the identifier the target maps to, so "richest first" means
-        // the same thing on both platforms.
         for uti in PasteboardType.readOrder {
             guard let canonical = RepresentationKeyMap.canonical(forUTI: uti) else { continue }
             for target in RepresentationKeyMap.entries.first(where: { $0.canonical == canonical })?
@@ -61,10 +61,7 @@ public enum LinuxRepresentationMap {
                 ordered.append(target)
             }
         }
-        for (atom, canonical) in x11TextTargets.sorted(by: { $0.key < $1.key }) {
-            guard RepresentationKeyMap.canonical(forLinuxTarget: canonical) != nil,
-                seen.insert(atom).inserted
-            else { continue }
+        for atom in x11TextTargets.keys.sorted() where seen.insert(atom).inserted {
             ordered.append(atom)
         }
         return ordered

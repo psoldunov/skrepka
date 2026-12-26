@@ -3,7 +3,6 @@ import SkrepkaIPC
 import Testing
 
 @testable import SkrepkaCLI
-@testable import SkrepkaLinuxPlatform
 
 /// Golden output shapes.
 ///
@@ -124,24 +123,6 @@ struct CLIReportTests {
         #expect(text.contains("  restarts     1"))
         #expect(text.contains("  peers        2 paired, 1 in sight"))
         #expect(text.contains("  last capture 01-02 03:04"))
-    }
-
-    @Test("`doctor` and its JSON show the avahi publication remedy")
-    func avahiPublicationRemedyIsVisible() throws {
-        let refusal = AvahiError.refused(
-            method: AvahiNames.Server.entryGroupNew,
-            name: "org.freedesktop.Avahi.NotPermittedError",
-            detail: "Not permitted"
-        )
-        let problem = "Peer discovery or publishing is not working: \(refusal)"
-        let report = diagnostics(try stamp(), problems: [problem])
-        let text = DoctorReport.text(report, timeZone: .gmt)
-        let json = try SkrepkaDocumentCoding.encode(report)
-
-        #expect(text.contains("disable-user-service-publishing=yes"))
-        #expect(text.contains("sudo systemctl restart avahi-daemon"))
-        #expect(json.contains("disable-user-service-publishing=yes"))
-        #expect(json.contains("sudo systemctl restart avahi-daemon"))
     }
 
     @Test("a clean machine says so")

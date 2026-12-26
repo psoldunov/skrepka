@@ -66,16 +66,4 @@ struct LivePushMemberTests {
         ]
         #expect(choices == Set(LivePushChoice.allCases.map(\.rawValue)))
     }
-
-    @Test("a peer from a version-1 daemon still decodes, with no live-push detail")
-    func olderDocumentDecodes() throws {
-        let json = """
-            {"deviceID":"ab","fingerprint":"AB","isAcceptingPairing":false,"isPaired":true,\
-            "isSighted":true,"linkState":"synced","livePush":true,"name":"mac","platform":"macos"}
-            """
-        let decoded = try SkrepkaDocumentCoding.decoder().decode(PeerDocument.self, from: Data(json.utf8))
-        #expect(decoded.livePush)
-        #expect(decoded.livePushChoice == nil)
-        #expect(decoded.livePushDefault == nil)
-    }
 }

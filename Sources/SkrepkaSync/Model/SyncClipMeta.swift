@@ -77,7 +77,7 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
     ) {
         self.contentHash = contentHash
         self.kind = kind
-        self.preview = Self.capped(preview)
+        self.preview = ServiceDescriptor.clamped(preview, toBytes: SyncLimits.previewByteLimit)
         self.createdAt = WireTimestamp.millisecondPrecision(createdAt)
         self.isPinned = isPinned
         self.isConcealed = isConcealed
@@ -87,24 +87,6 @@ public struct SyncClipMeta: Sendable, Hashable, Codable {
         self.originDeviceID = originDeviceID
         self.representations = representations.sorted()
         self.fileCount = fileCount.flatMap { Self.validFileCounts.contains($0) ? $0 : nil }
-    }
-
-    /// Truncates a preview to ``SyncLimits/previewByteLimit`` UTF-8 bytes on a
-    /// character boundary.
-    ///
-    /// Cutting mid-scalar would produce a `String` that is not valid UTF-8,
-    /// which is a decode failure on the far end rather than a shorter preview.
-    static func capped(_ text: String) -> String {
-        guard text.utf8.count > SyncLimits.previewByteLimit else { return text }
-        var kept = ""
-        var used = 0
-        for character in text {
-            let width = String(character).utf8.count
-            guard used + width <= SyncLimits.previewByteLimit else { break }
-            kept.append(character)
-            used += width
-        }
-        return kept
     }
 
     /// Credits a received offer to its authenticated sender when it claims

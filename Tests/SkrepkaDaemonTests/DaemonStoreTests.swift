@@ -11,17 +11,6 @@ import Testing
 /// selector resolves against it.
 @Suite("Daemon store reads", .temporaryFolders)
 struct DaemonStoreTests {
-    static func item(_ text: String, pinned: Bool = false, createdAt: Date) -> ClipItem {
-        ClipItem(
-            kind: .text,
-            text: text,
-            payload: ClipPayload(representations: ["public.utf8-plain-text": Data(text.utf8)]),
-            sourceBundleID: nil,
-            createdAt: createdAt,
-            isPinned: pinned
-        )
-    }
-
     /// Recent timestamps, not fixed ones.
     ///
     /// `capture` applies the retention policy, whose default caps an unpinned
@@ -29,12 +18,16 @@ struct DaemonStoreTests {
     /// evicted the moment it is written, and every assertion below runs against
     /// an empty store while `capture` still answers `true`. Learned the hard
     /// way; anchored to `now` so it cannot come back.
+    ///
+    /// - Parameter texts: Each clip's text and whether it is pinned, oldest first.
+    /// - Returns: An in-memory store holding them.
+    /// - Throws: What opening the store throws.
     static func store(_ texts: [(String, Bool)]) async throws -> SQLiteHistoryStore {
         let store = try SQLiteHistoryStore(location: nil)
         let base = Date()
         for (offset, entry) in texts.enumerated() {
             _ = await store.capture(
-                Self.item(
+                DaemonHistoryTests.item(
                     entry.0,
                     pinned: entry.1,
                     createdAt: base.addingTimeInterval(TimeInterval(offset))
@@ -89,8 +82,6 @@ struct DaemonStoreTests {
         let hash = try #require(listing.first?.contentHash)
         #expect(Daemon.resolve(ClipSelector(hash), in: listing)?.contentHash == hash)
         #expect(Daemon.resolve(ClipSelector(String(hash.prefix(12))), in: listing)?.contentHash == hash)
-        // The empty prefix matches everything, which is exactly the ambiguous
-        // case: picking either entry pastes something nobody asked for.
         #expect(Daemon.resolve(ClipSelector("zz"), in: listing) == nil)
     }
 
@@ -141,7 +132,7 @@ struct DaemonStoreTests {
     @Test("a multi-line preview is flattened once, in the daemon")
     func flattensThePreview() async throws {
         let store = try SQLiteHistoryStore(location: nil)
-        _ = await store.capture(Self.item("one\ntwo\nthree", createdAt: Date()))
+        _ = await store.capture(DaemonHistoryTests.item("one\ntwo\nthree", createdAt: Date()))
         let document = Daemon.clipDocument(try #require(try await store.listing().first))
         // Flattened here so a GNOME menu and `skrepka list` render the same
         // string rather than each inventing its own truncation.

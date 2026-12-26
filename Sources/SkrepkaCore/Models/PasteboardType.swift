@@ -29,14 +29,8 @@ public enum PasteboardType {
         rtfd, rtf, html, fileURL, url, png, tiff, pdf, jpeg, string,
     ]
 
-    /// The image representations, richest first.
-    ///
-    /// One list rather than the four copies of it this repository used to
-    /// carry — ``ClipKind/identityTypes``, `ContentSize.imageByteCount`,
-    /// `ThumbnailMaker.makePreview(fromImageBytesIn:)` and
-    /// `CaptureRules.kind(for:)` all ranked the same three types independently,
-    /// and a fourth type added to three of them is a picture that hashes as one
-    /// thing, measures as another and previews as nothing.
+    /// The image representations, richest first. One list, so a format added
+    /// later cannot hash as one thing, measure as another and preview as nothing.
     ///
     /// Lossless first, then vector, then lossy: an app that offers both a PNG
     /// and a JPEG of one picture is offering the PNG as the better copy.

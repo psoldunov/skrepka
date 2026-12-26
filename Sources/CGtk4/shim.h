@@ -85,8 +85,6 @@ static inline GtkProgressBar *skrepka_as_progress_bar(GtkWidget *widget) {
 
 // MARK: - Style
 
-// Stylesheets are installed through `skrepka_css_load`, in style.h.
-
 /// Whether focusing a selectable label selects all of its text — GTK's
 /// `gtk-label-select-on-focus` setting, for this process's default display.
 ///
@@ -159,26 +157,6 @@ static inline void skrepka_wake_fd_clear(int descriptor) {
 	eventfd_t value = 0;
 	while (eventfd_read(descriptor, &value) < 0 && errno == EINTR) {
 	}
-}
-
-// MARK: - Main loop
-
-static inline gboolean skrepka_quit_main_loop_callback(gpointer data) {
-	g_main_loop_quit((GMainLoop *)data);
-	return G_SOURCE_REMOVE;
-}
-
-/// Queue a main-loop quit on the loop's own context.
-///
-/// Queuing rather than calling `g_main_loop_quit` directly matters when a
-/// caller stops the loop after it is published but before `g_main_loop_run`:
-/// the idle callback runs after `g_main_loop_run` marks the loop running, so
-/// the stop cannot be lost.
-static inline void skrepka_schedule_main_loop_quit(GMainLoop *loop) {
-	GSource *source = g_idle_source_new();
-	g_source_set_callback(source, skrepka_quit_main_loop_callback, loop, NULL);
-	g_source_attach(source, g_main_loop_get_context(loop));
-	g_source_unref(source);
 }
 
 // MARK: - Geometry

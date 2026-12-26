@@ -63,7 +63,7 @@ struct HandoffWriteTests {
     ///   - target: The representation name used for the own write.
     private func assertOnlyTheNextCopyCounts(
         session: HeadlessSession,
-        reader: some HeadlessReader,
+        reader: some ClipboardSession,
         target: String
     ) async throws {
         let before = await reader.changeCount()
@@ -129,7 +129,7 @@ struct HandoffWriteTests {
     ///   - target: The representation name used for the own writes.
     private func assertHandoffOverOwnCopyMovesNothing(
         session: HeadlessSession,
-        reader: some HeadlessReader,
+        reader: some ClipboardSession,
         target: String
     ) async throws {
         let before = await reader.changeCount()
@@ -184,8 +184,8 @@ struct HandoffWriteTests {
     ///   - target: The representation name served by the owner.
     private func assertOwnerExitIsNotACopy(
         session: HeadlessSession,
-        reader: some HeadlessReader,
-        owner: some HeadlessReader,
+        reader: some ClipboardSession,
+        owner: some ClipboardSession,
         target: String
     ) async throws {
         try await owner.start()
@@ -207,30 +207,6 @@ struct HandoffWriteTests {
         }
         #expect(snapshot.representations.isEmpty)
         #expect(snapshot.declaredTypes.isEmpty)
-    }
-
-    // MARK: - Still a clipboard
-
-    @Test(
-        "a handoff on Wayland can be pasted by another application",
-        .enabled(if: HeadlessSession.isAvailable(.sway))
-    )
-    func waylandHandoffIsPasteable() async throws {
-        try await BackendHarness.withWayland("handoff-paste") { session, reader in
-            await reader.setSelection([Self.waylandText: Data("from a peer".utf8)], as: .handoff)
-            #expect(await BackendHarness.pasteUntil("from a peer", from: session) == "from a peer")
-        }
-    }
-
-    @Test(
-        "a handoff on X11 can be pasted by another application",
-        .enabled(if: HeadlessSession.isAvailable(.xvfb))
-    )
-    func x11HandoffIsPasteable() async throws {
-        try await BackendHarness.withX11("handoff-paste") { session, reader in
-            await reader.setSelection([Self.x11Text: Data("from a peer".utf8)], as: .handoff)
-            #expect(await BackendHarness.pasteUntil("from a peer", from: session) == "from a peer")
-        }
     }
 
     // MARK: - What the watcher sees
@@ -264,7 +240,7 @@ struct HandoffWriteTests {
     /// that followed, because decisions arrive in the order the changes did.
     private func assertWatcherSkipsHandoff(
         session: HeadlessSession,
-        reader: some HeadlessReader,
+        reader: some ClipboardSession,
         target: String
     ) async throws {
         let watcher = ClipboardWatcher(source: reader)

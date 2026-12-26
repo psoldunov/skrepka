@@ -1,5 +1,4 @@
-// SwiftData is the macOS persistence engine and stays that way (D-3, D-9). Linux
-// gets a separate SQLite conformance of HistoryStoring in Phase 4 storage work.
+// SwiftData is the macOS persistence engine and stays that way (D-3, D-9).
 #if canImport(SwiftData)
 
     import Foundation
@@ -30,7 +29,7 @@
         ///
         /// A view of ``projection``, so SwiftUI observes it through that: the
         /// picker's `withObservationTracking` on `items` fires when the store
-        /// publishes a new projection, exactly as it did when this was stored.
+        /// publishes a new projection.
         public var items: [ClipSummary] { projection.items }
 
         /// The same list before the hoist, kept so a mutation can be applied as a

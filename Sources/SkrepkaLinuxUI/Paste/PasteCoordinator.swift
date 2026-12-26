@@ -9,13 +9,6 @@ protocol PasteHandling: AnyObject {
     func cancel()
 }
 
-extension PasteHandling {
-    /// Nothing to switch off, for fakes.
-    func setAutomaticPasteEnabled(_: Bool) {}
-    /// Nothing delayed to drop, for fakes.
-    func cancel() {}
-}
-
 final class PasteCoordinator: PasteHandling {
     private(set) var mechanism: PasteMechanism
     private let probe: () -> PasteMechanism

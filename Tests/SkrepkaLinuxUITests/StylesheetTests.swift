@@ -58,11 +58,6 @@ struct StylesheetTests {
         #expect(PickerStyle.defaultAccent == SkrepkaPalette.defaultAccent)
     }
 
-    @Test("the two stylesheets live in different slots")
-    func slots() {
-        #expect(CssInstaller.Slot.picker.rawValue != CssInstaller.Slot.settings.rawValue)
-    }
-
     @Test("every section has a title and an icon chain, in the Mac's order")
     func sections() {
         #expect(

@@ -11,18 +11,18 @@ import Testing
 /// lists, so these tests keep the selector and ordering boundary local.
 @Suite("Daemon history members", .temporaryFolders)
 struct DaemonHistoryTests {
-    /// A clip to seed the store with.
+    /// A clip as capture would hand it to the store, for the daemon suites.
     ///
     /// - Parameters:
-    ///   - text: The clip's text, and its one representation by default.
-    ///   - kind: What the clip holds.
+    ///   - text: The clip's text.
+    ///   - kind: What sort of clip it is.
     ///   - pinned: Whether it is pinned.
-    ///   - concealed: Whether it is masked.
-    ///   - imageSize: A picture's dimensions.
-    ///   - representations: The payload, in place of the text's.
+    ///   - concealed: Whether it is concealed.
+    ///   - imageSize: The picture's dimensions, where it has any.
+    ///   - representations: The payload, or nil for `text` as plain UTF-8.
     ///   - createdAt: When it was copied.
     /// - Returns: The clip.
-    private static func item(
+    static func item(
         _ text: String,
         kind: ClipKind = .text,
         pinned: Bool = false,

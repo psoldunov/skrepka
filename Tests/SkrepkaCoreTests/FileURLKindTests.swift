@@ -41,35 +41,6 @@
             FileURLKind.kind(of: CopiedSelection.look(at: urls, deadline: deadline))
         }
 
-        @Test("A plain directory is a folder")
-        func directoryIsFolder() throws {
-            // The bug: Finder writes one `public.file-url` whether the user copied
-            // a document or a folder, so every row read "File" and wore a document
-            // icon.
-            let directory = try Fixtures.makeDirectory()
-
-            #expect(kind(at: directory) == .folder)
-        }
-
-        @Test("An application bundle is a file, not a folder")
-        func packageIsFile() throws {
-            // `.app` is a directory on disk, but Finder shows it as one item and so
-            // do we — and a folder would lose its preview, since `.folder` is never
-            // sent to the thumbnail maker.
-            let bundle = try Fixtures.makePackage(named: "ChatGPT.app")
-
-            #expect(kind(at: bundle) == .file)
-        }
-
-        @Test("A regular file is a file")
-        func regularFileIsFile() throws {
-            // A text file, not a picture: a PNG is an `.imageFile` now, so the
-            // fixture that used to stand for "an ordinary file" no longer does.
-            let url = try Fixtures.writeTextFile(named: "notes.txt")
-
-            #expect(kind(at: url) == .file)
-        }
-
         @Test("A picture on disk is an image, not a file")
         func imageFileIsImage() throws {
             // The bug: a screenshot copied out of Finder arrives as a

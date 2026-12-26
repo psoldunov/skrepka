@@ -3,8 +3,6 @@ import Testing
 
 @testable import SkrepkaSync
 
-/// The phase's `recentHashSetIsBounded`, in both directions.
-///
 /// Every entry in this set is put there by a remote peer, so an unbounded one is
 /// a leak with a network interface in front of it; and an entry that never
 /// expired would silently stop a genuine re-copy from ever syncing again. Both

@@ -47,13 +47,16 @@ extension LinkFailure {
             }
     }
 
+    /// The link problem a pairing failure amounts to.
+    ///
+    /// - Parameter error: Why pairing refused the peer.
     private init(_ error: PairingError) {
         self =
             switch error {
             case .reachedTheWrongPeer, .identityChangedInsideTunnel, .certificateDoesNotMatchTunnel,
                 .certificateDoesNotMatchClaim:
                 .wrongDevice
-            case .protocolDowngrade, .protocolVersionChangedInsideTunnel: .olderProtocol
+            case .protocolDowngrade: .olderProtocol
             case .stalePairingTimestamp, .selfPairing, .shortAuthenticationStringMismatch, .rejectedByPeer:
                 .other
             }

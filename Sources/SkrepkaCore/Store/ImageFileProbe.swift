@@ -1,12 +1,6 @@
 import Foundation
 import SkrepkaSync
 
-#if canImport(os)
-    import os
-#else
-    import Logging
-#endif
-
 /// Tells a copied picture from any other copied file without decoding it, and
 /// reads the picture back when a row is drawn.
 ///
@@ -49,7 +43,7 @@ public enum ImageFileProbe {
 
         let kind: ClipKind?
         let header: PictureHeader?
-        if item.fileURLs.count == 1, let bundle = bundle(in: item.payload.representations) {
+        if item.fileURLs.count == 1, let bundle = ForeignFileGuard.bundle(in: item.payload.representations) {
             header = bundle.files.count == 1 ? bundle.files.first.flatMap { PictureHeader($0.bytes) } : nil
             kind = header == nil ? nil : .imageFile
         } else {
@@ -86,7 +80,7 @@ public enum ImageFileProbe {
     /// ``ForeignFileGuard/picture(in:)``, the rule for what *pastes* as a
     /// picture.
     public static func bundledPicture(in representations: [String: Data]) -> BundledPicture? {
-        guard let bundle = bundle(in: representations), bundle.files.count == 1,
+        guard let bundle = ForeignFileGuard.bundle(in: representations), bundle.files.count == 1,
             let bytes = bundle.files.first?.bytes, let header = PictureHeader(bytes)
         else { return nil }
         return (header, bytes)
@@ -107,7 +101,8 @@ public enum ImageFileProbe {
         at index: Int,
         in representations: [String: Data]
     ) -> BundledPicture? {
-        guard let bundle = bundle(in: representations), bundle.files.indices.contains(index) else {
+        guard let bundle = ForeignFileGuard.bundle(in: representations), bundle.files.indices.contains(index)
+        else {
             return nil
         }
         let bytes = bundle.files[index].bytes
@@ -136,19 +131,6 @@ public enum ImageFileProbe {
             return .tooLarge
         case .notARegularFile:
             return .unavailable
-        }
-    }
-
-    /// The row's bundle, or nil when it has none or it will not decode — the
-    /// same answer here, since either way there is no file in it to judge.
-    private static func bundle(in representations: [String: Data]) -> FileBundle? {
-        guard let encoded = representations[FileBundle.storageType] else { return nil }
-        do {
-            return try FileBundle(encoded: encoded)
-        } catch {
-            SkrepkaLog.store.error(
-                "Ignored a file bundle that would not decode: \(String(describing: error))")
-            return nil
         }
     }
 }

@@ -26,10 +26,7 @@ struct FileSyncLimitHardeningTests {
     func livePushHonoursTheReceiverLimit() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let received = ReceivedPushes()
         let responder = harness.responder(
             for: pair.serverSide,
@@ -72,10 +69,7 @@ struct FileSyncLimitHardeningTests {
         let lying = Self.meta(honest.meta, claimingBundleBytes: 10)
         await harness.serverStore.capture(lying, payloads: honest.payloads)
 
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide, capabilities: SyncCapability.local)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(
@@ -101,10 +95,7 @@ struct FileSyncLimitHardeningTests {
         let item = FileSyncFixtures.fileItem(
             Self.fileHash, bundle: bundle, deviceID: harness.serverIdentity.deviceID, at: harness.now)
         await harness.serverStore.capture(item.meta, payloads: item.payloads)
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let serverLimit = FileSyncPolicy()
         let responder = harness.responder(
             for: pair.serverSide, capabilities: SyncCapability.local, fileSync: serverLimit)

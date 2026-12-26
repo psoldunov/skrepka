@@ -136,14 +136,7 @@ struct SyncSessionPublishingTests {
     @Test("A resolve that outlives its browse does not bring back who left", arguments: [true, false])
     func voidsResolvesOfAnEndedBrowse(sayingWhy: Bool) async throws {
         let network = FakeNetwork()
-        let beta = try SessionDevice("beta", on: network)
-        try await beta.session.setEnabled(true)
-        try await beta.when { $0.isPublished }
-        let alpha = try SessionDevice("alpha", on: network, carriesRecords: false)
-        let slow = Checkpoint()
-        await alpha.discovery.slowResolving(at: slow)
-        try await alpha.session.setEnabled(true)
-        await slow.reached()
+        let (beta, alpha, slow) = try await heldResolve(on: network)
 
         await alpha.discovery.failBrowsing(sayingWhy: sayingWhy)
         try await beta.session.setEnabled(false)

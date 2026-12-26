@@ -3,8 +3,7 @@ import Foundation
 /// Hex literals for the RFC 8949 test vectors, shared by the suites that pin the
 /// codec's behaviour.
 ///
-/// Split out when the strictness tests outgrew `CanonicalCBORTests` and the two
-/// suites needed the same reader. A vector is a hex *string* rather than a byte
+/// A vector is a hex *string* rather than a byte
 /// array because that is how RFC 8949 Appendix A writes them, and a
 /// transcription is checked against the RFC by eye.
 enum CBORVector {

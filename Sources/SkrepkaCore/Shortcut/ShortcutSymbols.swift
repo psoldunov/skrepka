@@ -1,6 +1,5 @@
-// AppKit + Carbon only. Not a port: ⌘ ⌥ ⌃ ⇧ and the Carbon key codes are macOS
-// notation, so the Linux equivalent in Phase 7 is different content rather than
-// the same table compiled twice.
+// AppKit + Carbon only. Not a table to port: ⌘ ⌥ ⌃ ⇧ and the Carbon key codes
+// are macOS notation, so Linux symbols are different content.
 #if canImport(AppKit)
 
     import AppKit

@@ -1,6 +1,4 @@
-// SwiftData is the macOS persistence engine and stays that way (D-3, D-9). Linux
-// gets a separate SQLite conformance of HistoryStoring in Phase 4 storage work,
-// not a second @Model.
+// SwiftData is the macOS persistence engine only (D-3, D-9), hence the guard.
 #if canImport(SwiftData)
 
     import Foundation

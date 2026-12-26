@@ -2,6 +2,7 @@
 """Inject keyboard or pointer input through Mutter's Clutter virtual devices."""
 
 import json
+import subprocess
 import sys
 
 # PyGObject is installed in the image, not on the macOS host.
@@ -9,27 +10,21 @@ import sys
 import gi
 
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, Gio, GLib  # noqa: E402
+from gi.repository import Gdk  # noqa: E402
 
 USAGE = "usage: skrepka-gnome-input plug | key MOD+KEY | type TEXT | click X Y [primary|secondary]"
 
 
 def evaluate(script: str) -> None:
-    connection = Gio.bus_get_sync(Gio.BusType.SESSION)
-    reply = connection.call_sync(
-        "org.gnome.Shell",
-        "/org/gnome/Shell",
-        "org.gnome.Shell",
-        "Eval",
-        GLib.Variant("(s)", (script,)),
-        GLib.VariantType("(bs)"),
-        Gio.DBusCallFlags.NONE,
-        10_000,
-        None,
-    )
-    success, result = reply.unpack()
-    if not success:
-        raise SystemExit(result)
+    """Runs JavaScript in GNOME Shell through skrepka-gnome-eval.
+
+    Args:
+        script: The JavaScript to evaluate.
+
+    Raises:
+        subprocess.CalledProcessError: The Shell rejected or failed the script.
+    """
+    subprocess.run(["skrepka-gnome-eval", script], check=True, stdout=subprocess.DEVNULL)
 
 
 def device(kind: str) -> str:

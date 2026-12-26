@@ -29,7 +29,7 @@ struct TXTRecordTests {
     }
 
     /// Avahi's `AddService` takes `txt` as `aay`, so the entries arrive as
-    /// separate byte arrays with no length prefixes. Phase 6 depends on this.
+    /// separate byte arrays with no length prefixes.
     @Test("The avahi form carries the same pairs without length prefixes")
     func avahiRoundTrip() throws {
         let record = try Self.record([("id", "abc"), ("proto", "1")])

@@ -4,24 +4,7 @@ import Testing
 
 @testable import SkrepkaLinuxPlatform
 
-/// What every suite driving a live backend needs from the reader it starts.
-///
-/// Both readers already have these methods; the protocol only names them, so
-/// ``BackendHarness`` can start and stop either one through a single path.
-protocol HeadlessReader: ClipboardSession {
-    func start() async throws
-    func stop() async
-    func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) async
-}
-
-extension DataControlReader: HeadlessReader {}
-extension XFixesReader: HeadlessReader {}
-
 /// Starts a backend over a headless session, and waits on it.
-///
-/// Lifted out of `WaylandBackendTests` and `X11BackendTests`, where it was
-/// typed out once each, because `HandoffWriteTests` needs both halves and a
-/// third copy is how the teardown order drifts.
 enum BackendHarness {
     /// Gives a Wayland backend a headless Sway, and takes both away afterwards.
     static func withWayland<T>(
@@ -53,7 +36,7 @@ enum BackendHarness {
     /// killed while the reader is still unbinding from it. Both readers'
     /// `stop()` waits rather than signals precisely so that cannot happen, and
     /// the suites are `.serialized` on the same assumption.
-    private static func run<Reader: HeadlessReader, T>(
+    private static func run<Reader: ClipboardSession, T>(
         _ reader: Reader,
         in session: HeadlessSession,
         _ body: (HeadlessSession, Reader) async throws -> T
@@ -75,6 +58,37 @@ enum BackendHarness {
             session.stop()
             throw error
         }
+    }
+
+    /// Expects a copy from another application to reach a reader's
+    /// notification stream.
+    ///
+    /// `start()` publishes the clipboard's existing contents and the stream
+    /// buffers without bound, so what is already queued is drained before the
+    /// copy. That is what makes the expectation about the copy.
+    ///
+    /// - Parameters:
+    ///   - session: The compositor or server the copy is made on.
+    ///   - stream: The reader's change notifications.
+    static func assertNotifiesOnCopy(
+        session: HeadlessSession,
+        stream: AsyncStream<Void>
+    ) async {
+        let counter = NotificationCounter()
+        let pump = Task { for await _ in stream { await counter.bump() } }
+        defer { pump.cancel() }
+
+        try? await Task.sleep(for: .milliseconds(300))
+        let before = await counter.value
+        #expect(session.copy("notify me"))
+
+        var notified = false
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while ContinuousClock.now < deadline, !notified {
+            notified = await counter.value > before
+            if !notified { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+        #expect(notified)
     }
 
     /// Waits for a reader's change counter to move past a known value.
@@ -101,7 +115,7 @@ enum BackendHarness {
     /// both protocols deliver events in order.
     static func assertServesTextAliases(
         session: HeadlessSession,
-        reader: some HeadlessReader
+        reader: some ClipboardSession
     ) async throws {
         let before = await reader.changeCount()
         let text = "naïve café"
@@ -143,4 +157,13 @@ enum BackendHarness {
         }
         return pasted
     }
+}
+
+/// Counts notifications from a background task, so a test can assert one
+/// arrived *after* a particular moment rather than at all.
+private actor NotificationCounter {
+    private(set) var value = 0
+
+    /// Counts one notification.
+    func bump() { value += 1 }
 }
