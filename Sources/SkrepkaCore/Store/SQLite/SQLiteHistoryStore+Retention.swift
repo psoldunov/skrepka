@@ -41,7 +41,7 @@
             guard retention.maximumItems != nil || retention.maximumAge != nil else { return 0 }
             let doomed = retention.idsToEvict(from: try summaries(), now: now)
             guard !doomed.isEmpty else { return 0 }
-            try database.transaction {
+            try writeHistory {
                 for id in doomed {
                     try database.run("DELETE FROM clip WHERE id = ?", [.value(id)])
                 }

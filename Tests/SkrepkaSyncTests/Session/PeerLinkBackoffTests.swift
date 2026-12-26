@@ -72,10 +72,10 @@ struct PeerLinkBackoffTests {
         try await alpha.whenSynced(with: beta)
         let runtime = try #require(await alpha.session.stack?.runtime)
         let sighting = try #require(await alpha.session.state.peer(beta.deviceID)?.sighting)
-        let (attempts, attempted) = AsyncStream<Void>.makeStream()
         let (failures, failed) = AsyncStream<Void>.makeStream()
         let (syncs, synced) = AsyncStream<Void>.makeStream()
         let resolutions = ResolutionCounter()
+        let reported = Checkpoint()
         let link = PeerLink(
             peerDeviceID: beta.deviceID,
             runtime: runtime,
@@ -86,21 +86,22 @@ struct PeerLinkBackoffTests {
                 return try await alpha.discovery.resolve(sighting.peer, timeout: .seconds(2))
             },
             onEvent: { event in
-                if case .connecting = event { attempted.yield() }
                 if case .failed = event { failed.yield() }
-                if case .synced = event { synced.yield() }
+                if case .synced = event {
+                    synced.yield()
+                    await reported.pass()
+                }
             },
             onPushFetched: { _, _ in }
         )
         await link.start()
-        _ = try await attempts.next()
         for _ in 0..<2 {
             _ = try await failures.next()
             await link.retryNow()
-            _ = try await attempts.next()
         }
         _ = try await syncs.next()
         let delay = await link.retryDelay()
+        await reported.open()
         await link.stop()
         #expect(delay == PeerLink.retryDelays[0])
     }

@@ -262,9 +262,17 @@ final class AppCoordinator {
         settingsWindow?.show(tab: tab)
     }
 
+    /// Invalidates pending captures before clearing the requested history subset.
+    /// - Parameter keepingPinned: Whether pinned entries survive the clear.
+    func clearHistory(keepingPinned: Bool) async {
+        await intake.invalidate()
+        store.clear(keepingPinned: keepingPinned)
+    }
+
+    /// Asks for confirmation before clearing unpinned history.
     private func confirmClearHistory() {
         guard UserAlert.confirmClearingHistory() else { return }
-        store.clear(keepingPinned: true)
+        Task { await clearHistory(keepingPinned: true) }
     }
 }
 

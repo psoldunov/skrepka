@@ -42,7 +42,7 @@ extension Daemon {
         let decision = Self.decision(on: request, payloads: payloads)
         let capture = await intake.take(decision, isOwnWrite: write == .copy, into: self)
         if let item = decision.item, item.kind.isFileSystemEntry {
-            return .succeeded("accepted", subject: item.contentHash)
+            return .succeeded("accepted")
         }
         return Self.submissionAnswer(await capture.value, decision: decision)
     }

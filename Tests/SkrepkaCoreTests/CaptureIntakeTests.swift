@@ -162,6 +162,41 @@ struct CaptureIntakeTests {
         #expect(await second.value == .dropped)
     }
 
+    /// Verifies clearing drops file reads accepted before it without stopping later captures.
+    @Test("clearing drops current and queued file reads but later copies survive")
+    func clearingInvalidatesFiles() async {
+        await sink.holdNextRead()
+        let current = await intake.take(.captured(item(.file, "current")), into: sink)
+        await sink.readGate.waitForFirstEntry()
+        let queued = await intake.take(.captured(item(.file, "queued")), into: sink)
+
+        await intake.invalidate()
+        let later = await intake.take(.captured(item(.file, "later")), into: sink)
+        await sink.readGate.open()
+
+        #expect(await current.value == .dropped)
+        #expect(await queued.value == .dropped)
+        #expect(await later.value == .recorded(contentHash: item(.file, "later").contentHash))
+        #expect(await sink.stored.map(\.text) == ["later"])
+        #expect(await sink.events.last == .offered("later"))
+    }
+
+    /// Invalidating after storage preparation begins still prevents a stale offer to peers.
+    @Test("a clear during storage prevents offering the old copy")
+    func clearingDuringStorageSuppressesOffer() async {
+        await sink.hold("current")
+        let current = Task { await intake.take(.captured(item(.text, "current")), into: sink).value }
+        await sink.gate.waitForFirstEntry()
+
+        await intake.invalidate()
+        let later = await intake.take(.captured(item(.text, "later")), into: sink)
+        await sink.gate.open()
+
+        #expect(await current.value == .dropped)
+        #expect(await later.value == .recorded(contentHash: item(.text, "later").contentHash))
+        #expect(await !sink.events.contains(.offered("current")))
+    }
+
     @Test("copied files are stored and offered with their contents")
     func filesAreRead() async throws {
         let file = TemporaryFolders.path("intake.txt")
@@ -197,53 +232,4 @@ struct CaptureIntakeTests {
         return ClipItem(
             kind: kind, text: name, payload: ClipPayload(representations: [type: Data(value.utf8)]))
     }
-}
-
-/// Records what the intake asked for, in order, and can hold one store call open.
-private actor FakeCaptureSink: CaptureSink {
-    enum Event: Equatable {
-        case noted, refused, own
-        case stored(String)
-        case offered(String)
-    }
-
-    private(set) var events: [Event] = []
-    private(set) var stored: [ClipItem] = []
-    /// The copies stored without a look at their files.
-    private(set) var unread: [String] = []
-    private(set) var fileLimit = 0
-    let gate = CheckGate()
-    private var held: String?
-    private var isFailing = false
-
-    func hold(_ name: String) { held = name }
-    func failStoring() { isFailing = true }
-    func keepFiles(upTo limit: Int) { fileLimit = limit }
-
-    func noteCopy(_: String) -> UUID {
-        events.append(.noted)
-        return UUID()
-    }
-
-    func noteRefusedCopy() { events.append(.refused) }
-
-    func noteOwnCopy(_: String) -> UUID {
-        events.append(.own)
-        return UUID()
-    }
-
-    func record(_ item: ClipItem) async -> ClipItem? {
-        if item.text == held { await gate.enter() }
-        guard !isFailing else { return nil }
-        events.append(.stored(item.text))
-        stored.append(item)
-        return item
-    }
-
-    func recordUnread(_ item: ClipItem) async -> ClipItem? {
-        unread.append(item.text)
-        return await record(item)
-    }
-
-    func offer(_ item: ClipItem, ticket _: UUID) { events.append(.offered(item.text)) }
 }

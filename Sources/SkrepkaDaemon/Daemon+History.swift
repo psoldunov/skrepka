@@ -32,6 +32,10 @@ extension Daemon {
 
     /// Pins or unpins an entry only when its state differs, so an idempotent
     /// command does not create a newer sync register write for the same value.
+    /// - Parameters:
+    ///   - selector: The clip to resolve.
+    ///   - pinned: The required pin value.
+    /// - Returns: The action result and resolved clip identity.
     public func setPinned(_ selector: ClipSelector, pinned: Bool) async -> ActionDocument {
         guard let listing = await readHistoryListing(for: selector) else {
             return .refused("could not read the history")
@@ -44,11 +48,12 @@ extension Daemon {
         } catch {
             return .refused("could not pin: \(error)")
         }
-        notifyHistoryChanged()
         return .succeeded(pinned ? "pinned" : "unpinned", subject: entry.contentHash)
     }
 
     /// Deletes one resolved entry; the store writes its sync tombstone with it.
+    /// - Parameter selector: The clip to resolve and remove.
+    /// - Returns: The action result and removed clip identity.
     public func delete(_ selector: ClipSelector) async -> ActionDocument {
         guard let listing = await readHistoryListing(for: selector) else {
             return .refused("could not read the history")
@@ -61,19 +66,20 @@ extension Daemon {
         } catch {
             return .refused("could not delete: \(error)")
         }
-        notifyHistoryChanged()
         return .succeeded("deleted", subject: entry.contentHash)
     }
 
     /// Clears the requested subset and reports the rows SQLite removed.
+    /// - Parameter keepingPinned: Whether pinned entries survive.
+    /// - Returns: The result and number of removed entries.
     public func clear(keepingPinned: Bool) async -> ActionDocument {
+        await intake.invalidate()
         let count: Int
         do {
             count = try await store.clearChecked(keepingPinned: keepingPinned)
         } catch {
             return .refused("could not clear: \(error)")
         }
-        notifyHistoryChanged()
         return .succeeded("cleared \(count) entr\(count == 1 ? "y" : "ies")")
     }
 

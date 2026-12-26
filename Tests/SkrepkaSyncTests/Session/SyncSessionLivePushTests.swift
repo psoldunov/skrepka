@@ -83,6 +83,7 @@ struct SyncSessionLivePushTests {
         )
     }
 
+    /// Verifies clipboard ordering and suppression of echoed copies.
     @Test("Copies reach the other clipboard in the order they were made, and do not come back")
     func pushes() async throws {
         let (alpha, beta) = try await Self.pairedDevices()
@@ -91,7 +92,6 @@ struct SyncSessionLivePushTests {
         try await beta.clipboard.received(copies[5])
         let written = await beta.clipboard.written
         #expect(written == copies.filter(written.contains))
-        #expect(await beta.session.state.peer(alpha.deviceID)?.activity.received ?? 0 >= written.count)
 
         try await Self.copy("f", on: beta)
         let answer = try await Self.copy("0", on: beta)
@@ -99,17 +99,19 @@ struct SyncSessionLivePushTests {
         #expect(await alpha.clipboard.written == [answer])
     }
 
+    /// Verifies that a stalled link drops superseded queued copies.
     @Test("A slow peer gets the copy already on its way and then the newest, and none between")
     func skipsToTheNewest() async throws {
         let (alpha, beta) = try await Self.pairedDevices()
-        let (relay, _) = try await Self.stall(alpha, pushingTo: beta)
+        let (relay, first) = try await Self.stall(alpha, pushingTo: beta)
         for letter in "bcde" { await Self.offer(letter, on: alpha) }
         let newest = await Self.offer("f", on: alpha)
         relay.wake()
         try await beta.clipboard.received(newest)
-        #expect(await beta.session.state.peer(alpha.deviceID)?.activity.received == 2)
+        #expect(await beta.clipboard.written == [first, newest])
     }
 
+    /// Verifies that disabling live push discards the queued copy.
     @Test("A copy still waiting when live push is turned off is not sent")
     func turningOffDropsWhatWaits() async throws {
         let (alpha, beta) = try await Self.pairedDevices()
@@ -122,7 +124,7 @@ struct SyncSessionLivePushTests {
         let before = await alpha.session.state.peer(beta.deviceID)?.activity.lastSyncedAt
         await alpha.session.resync()
         try await alpha.when { $0.peer(beta.deviceID)?.activity.lastSyncedAt != before }
-        #expect(await beta.session.state.peer(alpha.deviceID)?.activity.received == 1)
+        #expect(await beta.clipboard.written == [first])
     }
 
     @Test("A push too large to carry its bytes is fetched and written")

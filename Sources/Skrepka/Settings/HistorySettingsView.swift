@@ -77,10 +77,10 @@ struct HistorySettingsView: View {
             titleVisibility: .visible
         ) {
             Button("Clear, keeping pinned", role: .destructive) {
-                coordinator.store.clear(keepingPinned: true)
+                Task { await coordinator.clearHistory(keepingPinned: true) }
             }
             Button("Clear everything", role: .destructive) {
-                coordinator.store.clear(keepingPinned: false)
+                Task { await coordinator.clearHistory(keepingPinned: false) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {

@@ -61,7 +61,7 @@
         private func applyHistoryPlan(_ actions: [MergeAction]) throws {
             guard !actions.isEmpty else { return }
             pruneExpiredTombstones()
-            try database.transaction { try write(actions) }
+            try writeHistory { try write(actions) }
             sweepFileCache()
             SkrepkaLog.noteConcealedOffers(in: actions)
         }
@@ -82,6 +82,7 @@
             }
         }
 
+        /// The payload goes with it: `clip_representation` cascades.
         /// - Parameter ids: the rows the plan was made for, by content hash.
         private func perform(_ write: HistoryWrite, ids: inout [String: UUID]) throws {
             switch write {
@@ -90,7 +91,6 @@
             case .update(let contentHash, let clip):
                 if let id = ids[contentHash] { try update(id, to: clip) }
             case .delete(let contentHash):
-                // The payload goes with it: `clip_representation` cascades.
                 try database.run("DELETE FROM clip WHERE content_hash = ?", [.value(contentHash)])
             case .recordTombstone(let tombstone):
                 try replaceTombstone(tombstone)
@@ -117,7 +117,7 @@
         @discardableResult
         public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
             SkrepkaLog.noteConcealedOffers(in: [.insert(meta)])
-            let result = try database.transaction {
+            let result = try writeHistory {
                 let row = try clipRow(contentHash: meta.contentHash)
                 let deletion = try tombstone(for: meta.contentHash)
                 guard HistoryRules.admits(meta, onto: row?.clip, deletion: deletion, now: Date()) else {

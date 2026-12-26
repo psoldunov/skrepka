@@ -15,15 +15,18 @@
         /// decoder. A picture row carries its dimensions, and a copied picture
         /// file arrives already called `.imageFile` by ``ImageFileProbe``;
         /// `skrepka-gui` decodes the picture itself when it draws the row.
+        ///
+        /// `.file` is what the capture rules call any file, and what
+        /// the probe leaves when it could not look.
+        /// - Parameter item: The captured clipboard content to store.
+        /// - Returns: Whether persistence succeeded.
         @discardableResult
         public func capture(_ item: ClipItem) -> Bool {
             do {
-                try database.transaction {
+                try writeHistory {
                     let held = try clipRow(contentHash: item.contentHash)
                     let clip = HistoryRules.copied(
                         ClipState(item, imageSize: item.imageSize, originDeviceID: localDeviceID),
-                        // `.file` is what the capture rules call any file, and what
-                        // the probe leaves when it could not look.
                         provenKind: item.kind == .file ? nil : item.kind.rawValue,
                         onto: held?.clip,
                         deletion: try tombstone(for: item.contentHash),

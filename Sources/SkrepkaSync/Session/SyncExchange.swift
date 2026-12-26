@@ -19,10 +19,9 @@ struct SyncExchange: Sendable {
     /// Bytes this exchange may fetch — ``PeerLink/payloadBudgetPerSync``
     /// outside a test.
     let budget: Int
-    /// The committed merge counts and any failure that followed during payload fetching.
+    /// The committed learned count and any failure that followed during payload fetching.
     struct Outcome: Sendable {
         let learned: Int
-        let changes: Int
         let payloadFailure: (any Error)?
     }
 
@@ -67,7 +66,7 @@ struct SyncExchange: Sendable {
     }
 
     /// Runs an index exchange and fetches missing payloads.
-    /// - Returns: Committed history counts and any subsequent payload failure.
+    /// - Returns: Committed learned count and any subsequent payload failure.
     /// - Throws: Index retrieval or merge failures, before a completed merge can be reported.
     ///
     /// **The whole index, every time, rather than a cursor.** A cursor would
@@ -88,18 +87,12 @@ struct SyncExchange: Sendable {
             if case .insert = $0 { return true }
             return false
         }
-        let changes = plan.count {
-            switch $0 {
-            case .insert, .bumpCreatedAt, .applyPin, .deleteLocally, .evictLocally: true
-            case .recordTombstone, .dropTombstone: false
-            }
-        }
         do {
             try await fetchPayloads(offered: offer.items, holding: localItems, after: plan)
         } catch {
-            return Outcome(learned: learned, changes: changes, payloadFailure: error)
+            return Outcome(learned: learned, payloadFailure: error)
         }
-        return Outcome(learned: learned, changes: changes, payloadFailure: nil)
+        return Outcome(learned: learned, payloadFailure: nil)
     }
 
     // MARK: - Payloads

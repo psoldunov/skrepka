@@ -5,7 +5,6 @@ import Foundation
 package protocol CaptureSink: Sendable {
     /// One copy's right to be offered.
     associatedtype Ticket: Sendable
-
     /// The most bytes of copied files' contents the user lets Skrepka keep.
     var fileLimit: Int { get async }
 
@@ -14,26 +13,21 @@ package protocol CaptureSink: Sendable {
     ///
     /// - Returns: the ticket ``offer(_:ticket:)`` is made with.
     func noteCopy(_ contentHash: String) async -> Ticket
-
     /// Something was copied that the rules refused, which ends a waiting push
     /// as a recorded copy does.
     func noteRefusedCopy() async
-
     /// Notes a captured own write without outdating a newer pick.
     func noteOwnCopy(_ contentHash: String) async -> Ticket
-
     /// Stores a copy, opening the files it names for what its row shows. Asked
     /// for one file copy at a time.
     ///
     /// - Returns: the item as it was stored, or nil when it was not.
     func record(_ item: ClipItem) async -> ClipItem?
-
     /// Stores a file copy as the clipboard described it, without touching the
     /// disk its files are on.
     ///
     /// - Returns: the item as it was stored, or nil when it was not.
     func recordUnread(_ item: ClipItem) async -> ClipItem?
-
     /// Offers a stored copy to peers.
     func offer(_ item: ClipItem, ticket: Ticket) async
 }
@@ -54,12 +48,13 @@ package actor CaptureIntake {
         case recorded(contentHash: String)
         case storeFailed
         case refused
-        /// The intake stopped first.
+        /// The intake stopped first, or the capture was invalidated.
         case dropped
     }
 
     private struct Copy {
         let item: ClipItem
+        let generation: Int
         let fileLimit: Int
         /// Offers the copy as it was stored. Nil when something newer was on the
         /// clipboard already.
@@ -68,6 +63,7 @@ package actor CaptureIntake {
         let sink: any CaptureSink
     }
 
+    private var generation = 0
     private var newest: ClipItem.ID?
     private var isReadingFile = false
     /// Tells the waiting file copy whether it may read its files. Nil while
@@ -99,6 +95,7 @@ package actor CaptureIntake {
             if decision.isRefusedCopy { await sink.noteRefusedCopy() }
             return Task { .refused }
         }
+        let acceptedGeneration = generation
         newest = item.id
         let fileLimit = await sink.fileLimit
         let isNewest = await watcher?.isNewest(item.id) ?? true
@@ -110,16 +107,27 @@ package actor CaptureIntake {
             : nil
         let copy = Copy(
             item: item,
+            generation: acceptedGeneration,
             fileLimit: fileLimit,
             offer: ticket.map { ticket in { @Sendable item in await sink.offer(item, ticket: ticket) } },
             watcher: watcher,
             sink: sink
         )
+        guard acceptedGeneration == generation, !isStopped else { return Task { .dropped } }
         guard item.kind.isFileSystemEntry else {
             let outcome = await finish(copy) { await $0.record(item) }
             return Task { outcome }
         }
         return queue(copy)
+    }
+
+    /// Invalidates captures accepted before a history clear.
+    /// A clear between the final generation check and the store's own write is an accepted limit.
+    package func invalidate() {
+        generation += 1
+        newest = nil
+        waitingFile?.yield(false)
+        waitingFile = nil
     }
 
     /// Drops the waiting file copy, and whatever the one being read finds.
@@ -130,6 +138,8 @@ package actor CaptureIntake {
     }
 
     /// Serializes file reads for `copy`, keeping at most one waiting.
+    /// - Parameter copy: The accepted copy to read.
+    /// - Returns: The task that records or drops the copy.
     private func queue(_ copy: Copy) -> Task<Outcome, Never> {
         guard isReadingFile else {
             isReadingFile = true
@@ -145,6 +155,8 @@ package actor CaptureIntake {
     }
 
     /// Reads `copy` under both file limits and releases the next waiting read.
+    /// - Parameter copy: The accepted copy to read.
+    /// - Returns: The storage outcome.
     private func read(_ copy: Copy) async -> Outcome {
         let limit = min(copy.fileLimit, await copy.sink.fileLimit)
         let bundled = await FileBundleReader.attachingBundle(to: copy.item, limit: limit)
@@ -156,13 +168,20 @@ package actor CaptureIntake {
     }
 
     /// Stores a copy with `record`, then offers it while it is the newest.
+    /// - Parameters:
+    ///   - copy: The accepted copy and its clear generation.
+    ///   - record: The sink operation that prepares and stores the copy.
+    /// - Returns: The storage outcome, or dropped when invalidated.
     private func finish(
         _ copy: Copy, record: @Sendable (any CaptureSink) async -> ClipItem?
     ) async -> Outcome {
-        guard !isStopped else { return .dropped }
-        guard let stored = await record(copy.sink) else { return .storeFailed }
+        guard !isStopped, copy.generation == generation else { return .dropped }
+        let recorded = await record(copy.sink)
         let id = copy.item.id
-        if let offer = copy.offer, newest == id, await copy.watcher?.isNewest(id) ?? true {
+        let isNewest = await copy.watcher?.isNewest(id) ?? true
+        guard !isStopped, copy.generation == generation else { return .dropped }
+        guard let stored = recorded else { return .storeFailed }
+        if let offer = copy.offer, newest == id, isNewest {
             await offer(stored)
         }
         return .recorded(contentHash: stored.contentHash)

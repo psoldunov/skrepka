@@ -23,6 +23,9 @@
     /// in `+Merge.swift`, and paired peers in `+Pairing.swift`.
     public actor SQLiteHistoryStore {
         let database: SQLiteDatabase
+        /// One invalidation stream, consumed by the daemon and fanned out to its clients.
+        public nonisolated let historyChanges: AsyncStream<Void>
+        let historyContinuation: AsyncStream<Void>.Continuation
         /// Settable at runtime through ``setRetention(_:)``, which also applies
         /// it — see `SQLiteHistoryStore+Retention.swift`.
         var retention: RetentionPolicy
@@ -40,17 +43,22 @@
 
         /// - Parameter location: where the database lives, or nil for a private
         ///   in-memory one that dies with this instance (used by tests).
+        /// - Parameter retention: The local history limits.
+        /// - Parameter localDeviceID: This device's identity, when sync has loaded it.
         public init(
             location: URL?,
             retention: RetentionPolicy = .default,
             localDeviceID: SyncDeviceID? = nil
         ) throws {
+            (historyChanges, historyContinuation) = AsyncStream.makeStream(
+                bufferingPolicy: .bufferingNewest(1))
             self.retention = retention
             self.localDeviceID = localDeviceID
 
             if let location { try Self.prepareOnDisk(location) }
             database = try SQLiteDatabase(path: location?.path ?? ":memory:")
             try HistorySchema.install(on: database)
+            try Self.installHistoryObservation(on: database)
         }
 
         /// Creates the data directory and the database file the connection is about
@@ -75,6 +83,13 @@
         /// The `-wal` and `-shm` sidecars are SQLite's to create and it derives
         /// their mode from the database file's. Asserted rather than assumed, by
         /// `SQLiteHistoryStoreTests.anOnDiskStoreIsReadableOnlyByItsOwner`.
+        ///
+        /// An existing database is left alone: re-creating it would truncate the
+        /// history, and its mode was chosen when it was first made.
+        ///
+        /// `createFile` reports failure as `false` and swallows the reason,
+        /// so this says what was being attempted instead of guessing why.
+        /// - Parameter location: The database file to prepare before SQLite opens it.
         private static func prepareOnDisk(_ location: URL) throws {
             let manager = FileManager.default
             try manager.createDirectory(
@@ -82,8 +97,6 @@
                 withIntermediateDirectories: true,
                 attributes: [.posixPermissions: NSNumber(value: 0o700)]
             )
-            // An existing database is left alone: re-creating it would truncate the
-            // history, and its mode was chosen when it was first made.
             guard !manager.fileExists(atPath: location.path) else { return }
             guard
                 manager.createFile(
@@ -92,8 +105,6 @@
                     attributes: [.posixPermissions: NSNumber(value: 0o600)]
                 )
             else {
-                // `createFile` reports failure as `false` and swallows the reason,
-                // so this says what was being attempted instead of guessing why.
                 throw LocationError.cannotCreateStoreFile(path: location.path)
             }
         }
@@ -135,6 +146,7 @@
         /// asserts the order on both engines: if the framework ever changes its
         /// mind, that fails on macOS instead of the two stores silently disagreeing
         /// about what the top of the history is.
+        /// - Returns: The same ClipProjection ordering used by the macOS store.
         public func summaries() throws -> [ClipSummary] {
             let rows = try clipRows(.everything, trailing: "ORDER BY created_at DESC, rowid ASC")
             return ClipProjection(ordered: rows.map(\.summary)).items
@@ -150,6 +162,8 @@
         /// The payload and the file list together, matching `HistoryStore`: a
         /// copy of several files pastes as several items and the payload carries
         /// only the first — see ``ClipContents``.
+        /// - Parameter id: The history row to load.
+        /// - Returns: Nil for an absent row or read failure; an empty payload for unfetched bytes.
         public func contents(for id: UUID) -> ClipContents? {
             do {
                 guard let row = try clipRow(id: id) else { return nil }
@@ -173,18 +187,11 @@
         /// Writing `is_pinned` alone would leave the register frozen at whatever
         /// wrote it last, so the pin would never win a merge and the change would
         /// silently fail to propagate.
+        /// - Parameter id: The history row to pin or unpin.
         public func togglePin(_ id: UUID) {
             do {
-                try database.run(
-                    """
-                    UPDATE clip
-                    SET is_pinned = CASE WHEN is_pinned = 0 THEN 1 ELSE 0 END,
-                        pinned_at = ?,
-                        pinned_by = ?
-                    WHERE id = ?
-                    """,
-                    [.value(Date()), .value(localDeviceID?.hex), .value(id)]
-                )
+                guard let row = try clipRow(id: id) else { return }
+                try setPinned(id, to: !row.clip.isPinned)
             } catch {
                 SkrepkaLog.store.error("Failed to update entry: \(error.localizedDescription)")
             }
