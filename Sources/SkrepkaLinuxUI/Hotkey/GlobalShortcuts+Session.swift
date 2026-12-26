@@ -105,12 +105,15 @@ extension GlobalShortcuts {
         apply(shortcuts: PortalShortcut.parseList(values.dropFirst().first))
     }
 
+    /// Takes the shortcuts the portal says it now has.
+    ///
+    /// - Parameter shortcuts: The session's whole list.
     private func apply(shortcuts: [PortalShortcut]) {
-        guard let shortcut = shortcuts.first(where: { $0.identifier == Self.pickerShortcutID }) else {
+        guard let trigger = ShortcutStep.trigger(in: shortcuts) else {
             setState(.unbound(ShortcutStep.noKey))
             return
         }
-        setState(.bound(shortcut.triggerDescription ?? GlobalShortcutTrigger.showPicker))
+        setState(.bound(trigger))
     }
 
     /// A request's outcome in words, for the state and the journal.
