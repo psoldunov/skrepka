@@ -45,7 +45,7 @@ actor MDNSAnnouncer {
     static let recentMulticastWindow: Duration = .seconds(30)
 
     let logger: Logger
-    let eventLoops: any EventLoopGroup
+    let eventLoops: any EventLoopGroup = MultiThreadedEventLoopGroup.singleton
 
     var phase = Phase.idle
     var descriptor: ServiceDescriptor?
@@ -76,24 +76,18 @@ actor MDNSAnnouncer {
     var interfaceWatch: Task<Void, Never>?
     var announcing: Task<Void, Never>?
 
-    init(
-        logger: Logger = Logger(label: "skrepka.mdns"),
-        eventLoops: any EventLoopGroup = MultiThreadedEventLoopGroup.singleton
-    ) {
+    /// An idle responder.
+    ///
+    /// - Parameter logger: Where it reports.
+    init(logger: Logger = Logger(label: "skrepka.mdns")) {
         self.logger = logger
-        self.eventLoops = eventLoops
         (losses, lossSink) = AsyncStream<MDNSAnnouncerError>.makeStream()
     }
 
-    /// The name and port being answered for, once the probe has settled.
+    /// The name being answered for, once the probe has settled.
     var registration: ServiceRegistration? {
         guard phase == .established, let descriptor else { return nil }
-        return ServiceRegistration(
-            name: instanceLabel(for: descriptor),
-            serviceType: ServiceDescriptor.serviceType,
-            domain: "local",
-            port: descriptor.port
-        )
+        return ServiceRegistration(name: instanceLabel(for: descriptor))
     }
 
     /// Opens the sockets, claims the names and announces them.

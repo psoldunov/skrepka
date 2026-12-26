@@ -87,7 +87,8 @@ public struct ServiceDescriptor: Sendable, Hashable {
         protocolVersion: ProtocolVersion = .current,
         pairingPort: UInt16? = nil
     ) {
-        self.displayName = ServiceDescriptor.clamped(displayName)
+        self.displayName = ServiceDescriptor.clamped(
+            displayName, toBytes: ServiceDescriptor.maximumDisplayNameBytes)
         self.port = port
         self.deviceID = deviceID
         self.platform = platform
@@ -130,13 +131,18 @@ public struct ServiceDescriptor: Sendable, Hashable {
 
     /// Truncates on a character boundary, so a clamp never splits a grapheme
     /// into bytes that are not text.
-    static func clamped(_ name: String) -> String {
-        guard name.utf8.count > maximumDisplayNameBytes else { return name }
+    ///
+    /// - Parameters:
+    ///   - name: The text to truncate.
+    ///   - limit: The most UTF-8 bytes to keep.
+    /// - Returns: The longest run of whole leading characters within the limit.
+    public static func clamped(_ name: String, toBytes limit: Int) -> String {
+        guard name.utf8.count > limit else { return name }
         var clamped = ""
         var bytes = 0
         for character in name {
             let size = String(character).utf8.count
-            guard bytes + size <= maximumDisplayNameBytes else { break }
+            guard bytes + size <= limit else { break }
             clamped.append(character)
             bytes += size
         }

@@ -254,18 +254,27 @@ public struct DaemonProxy: Sendable {
 
 extension DBusMessage {
     /// The `errorName` header, which the library carries but exposes no
-    /// accessor for.
-    var errorName: String? {
-        guard
-            case .string(let name) = headerFields.first(where: { $0.code == .errorName })?
-                .variant.value
+    /// accessor for; nil when the message has none.
+    public var errorName: String? {
+        Self.errorName(in: headerFields.map { (code: $0.code, value: $0.variant.value) })
+    }
+
+    /// Reads the error name from header values, so that captured headers can
+    /// be checked without a live bus.
+    ///
+    /// - Parameter fields: Each header's code and value.
+    /// - Returns: The name, or nil when there is no string-valued one.
+    public static func errorName(
+        in fields: [(code: HeaderField.Code, value: DBusValue)]
+    ) -> String? {
+        guard case .string(let name) = fields.first(where: { $0.code == .errorName })?.value
         else { return nil }
         return name
     }
 
     /// The human half of an error reply. D-Bus convention puts it first in the
     /// body as a string; a service that omits it is within its rights.
-    var errorDetail: String {
+    public var errorDetail: String {
         guard case .string(let detail) = body.first else { return "" }
         return detail
     }

@@ -9,9 +9,7 @@ import Synchronization
 
 /// A real compositor or X server, started for the duration of a test.
 ///
-/// The phase plan called a nested headless compositor "worth trying", and said
-/// that if it worked it would be "the difference between a backend that is
-/// tested and one that is merely demonstrated". It works, on both halves:
+/// A nested headless compositor or X server works on both halves:
 ///
 /// - **Sway** runs against `WLR_BACKENDS=headless` with no DRM device and no
 ///   display, and advertises `zwlr_data_control_manager_v1` version 2. So the
@@ -27,7 +25,7 @@ import Synchronization
 /// the backend as an explicit name and to the outside tools in their own
 /// environment, so two of these can exist at once without agreeing on
 /// `WAYLAND_DISPLAY` or `DISPLAY` — which is what the two integration suites
-/// do, and what made them fail each other when this used `setenv`.
+/// do.
 final class HeadlessSession {
     enum Kind {
         case sway

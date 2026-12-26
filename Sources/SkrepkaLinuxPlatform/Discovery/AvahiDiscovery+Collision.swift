@@ -77,6 +77,12 @@ extension AvahiDiscovery {
     /// the commit loop went round, and a ``SkrepkaSync/ServiceRegistration``
     /// holding the requested name would have `UpdateServiceTxt` address a
     /// service that is not there — which avahi answers by doing nothing.
+    ///
+    /// - Parameters:
+    ///   - name: The granted name.
+    ///   - descriptor: The service now published.
+    ///   - losses: The entry group's state signals.
+    ///   - path: The entry group's object path.
     private func grant(
         _ name: String,
         of descriptor: ServiceDescriptor,
@@ -85,12 +91,7 @@ extension AvahiDiscovery {
     ) {
         published = descriptor
         recordAdvertisementWorking()
-        registrationValue = ServiceRegistration(
-            name: name,
-            serviceType: ServiceDescriptor.serviceType,
-            domain: "local",
-            port: descriptor.port
-        )
+        registrationValue = ServiceRegistration(name: name)
         watchForLoss(losses, at: path)
     }
 

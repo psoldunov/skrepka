@@ -32,14 +32,6 @@ import Synchronization
 /// confinement is enforced structurally — by the object never escaping — rather
 /// than claimed in a comment.
 final class DataControlSession: DataControlSessionEvents {
-    /// A request from the actor to the loop.
-    enum Command: Sendable {
-        case stop
-        /// Take ownership of the selection and serve these bytes, keyed by MIME
-        /// target. `nil` clears the selection.
-        case setSelection([String: Data]?, as: SelectionWrite)
-    }
-
     let binding: any DataControlProtocolBinding
     let state: LinuxClipboardState
     let notify: AsyncStream<Void>.Continuation

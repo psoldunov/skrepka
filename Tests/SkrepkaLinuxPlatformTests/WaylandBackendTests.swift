@@ -200,32 +200,7 @@ struct WaylandBackendTests {
                 Issue.record("a Wayland backend must offer notifications")
                 return
             }
-            let counter = NotificationCounter()
-            let pump = Task { for await _ in stream { await counter.bump() } }
-            defer { pump.cancel() }
-
-            // `start()` publishes the clipboard's existing contents, so the
-            // stream already holds one notification before the test does
-            // anything — `AsyncStream.makeStream()` buffers without bound.
-            // Draining it first is what makes the assertion about the copy.
-            try? await Task.sleep(for: .milliseconds(300))
-            let before = await counter.value
-            #expect(session.copy("notify me"))
-
-            var notified = false
-            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-            while ContinuousClock.now < deadline, !notified {
-                notified = await counter.value > before
-                if !notified { try? await Task.sleep(for: .milliseconds(20)) }
-            }
-            #expect(notified)
+            await BackendHarness.assertNotifiesOnCopy(session: session, stream: stream)
         }
     }
-}
-
-/// Counts notifications from a background task, so a test can assert one
-/// arrived *after* a particular moment rather than at all.
-private actor NotificationCounter {
-    private(set) var value = 0
-    func bump() { value += 1 }
 }

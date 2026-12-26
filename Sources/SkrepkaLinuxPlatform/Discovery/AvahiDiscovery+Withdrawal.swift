@@ -52,13 +52,7 @@ extension AvahiDiscovery {
     /// Against a daemon that really did restart the call is answered
     /// `org.freedesktop.Avahi.InvalidObject`, which is exactly what
     /// ``free(path:interface:method:)`` exists to discard.
-    /// **The `Free` is awaited**, and that is the whole difference from
-    /// ``stopAdvertising()``. Every caller of this one publishes again
-    /// immediately afterwards, so sending `Free` without waiting lets
-    /// `EntryGroupNew` run while avahi is still destroying the old group — and
-    /// for the moment both exist this device advertises `_skrepka._tcp` twice
-    /// under one name, which is the duplicate-record case
-    /// ``SkrepkaSync/ServiceRegistration`` exists to reason about.
+    /// **The `Free` is awaited**; see the note on this file.
     ///
     /// Awaited directly on the actor rather than from a `Task { [weak self] }`,
     /// so the caller genuinely waits. The unstructured version could outlive

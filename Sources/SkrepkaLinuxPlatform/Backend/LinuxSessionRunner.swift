@@ -1,21 +1,15 @@
 import Foundation
 import Synchronization
 
-/// How a backend's own thread is asked to do something.
-///
-/// Both session command enums already have exactly these two cases, so both
-/// conform with an empty extension — an enum case satisfies a static protocol
-/// requirement of the same shape.
-protocol LinuxSessionCommand: Sendable {
-    static var stop: Self { get }
-    static func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) -> Self
+/// What a backend's own thread is asked to do.
+enum LinuxSessionCommand: Sendable {
+    case stop
+    /// Take ownership of the selection and serve these bytes, keyed by MIME
+    /// target on Wayland and by target name on X11. `nil` gives it up.
+    case setSelection([String: Data]?, as: SelectionWrite)
 }
 
 /// How long a reader waits for its session, in one place.
-///
-/// Previously spelled twice: `DataControlReader` owned both constants and
-/// `XFixesReader` reached across for the timeout and re-typed the interval as a
-/// literal, so the two backends could drift apart without anything noticing.
 enum LinuxSessionTiming {
     /// How long ``LinuxSessionRunner/start(threadNamed:body:)`` waits for the
     /// session to connect and read the clipboard's current contents.
@@ -51,25 +45,20 @@ public enum LinuxSessionStartError: Error, Equatable {
 
 /// The lifecycle both Linux clipboard readers run.
 ///
-/// ``DataControlReader`` and ``XFixesReader`` were the same class typed out
-/// twice: strip the doc comments and they differed in a thread name, the
-/// session they constructed, and — on the Wayland side — the protocol binding.
-/// Everything else was duplicated, which is the argument
-/// ``DataControlReader`` already makes for driving both data-control protocols
-/// from one engine, applied one level up. Actors cannot inherit, so the shared
-/// part is a type the actor holds rather than a base class.
+/// Actors cannot inherit, so the part ``DataControlReader`` and
+/// ``XFixesReader`` share is a type each holds rather than a base class.
 ///
 /// `Sendable` by the same means `LinuxClipboardState` and `CommandQueue` use: a
 /// `Mutex` over a small value, so the actor holding this needs no isolation
 /// ceremony to call it. Nothing here stores the `Thread` itself — it was only
 /// ever read as a flag, and a `Bool` is both honest about that and the reason
 /// this type can be `Sendable` at all.
-final class LinuxSessionRunner<Command: LinuxSessionCommand>: Sendable {
+final class LinuxSessionRunner: Sendable {
     /// Everything the loop thread needs, handed over as one value so the thread
     /// body captures nothing belonging to the actor.
     struct SessionContext: Sendable {
         let state: LinuxClipboardState
-        let commands: CommandQueue<Command>
+        let commands: CommandQueue<LinuxSessionCommand>
         let wakeup: WakePipe
         let notify: AsyncStream<Void>.Continuation
     }
@@ -81,7 +70,7 @@ final class LinuxSessionRunner<Command: LinuxSessionCommand>: Sendable {
     }
 
     let state = LinuxClipboardState()
-    let commands = CommandQueue<Command>()
+    let commands = CommandQueue<LinuxSessionCommand>()
     private let storage = Mutex(Storage())
 
     var isRunning: Bool { storage.withLock { $0.isThreadLive } }
@@ -99,10 +88,19 @@ final class LinuxSessionRunner<Command: LinuxSessionCommand>: Sendable {
     /// it stops, and hiding that inside the first `changeCount()` would make
     /// every caller pay a three-second timeout for a mistake in configuration.
     ///
-    /// - Parameter body: builds the session and runs its loop. Called on the
-    ///   new thread, and given everything it needs, so it captures nothing the
-    ///   actor owns — which is what lets a non-`Sendable` session hold a
-    ///   `wl_display` or an Xlib `Display` without an unchecked conformance.
+    /// A call that loses the race to another one closes the pipe it allocated
+    /// and returns. The thread slot is claimed before the thread starts, so
+    /// every way out of the baseline wait gives it back through ``stop()``:
+    /// otherwise a timeout, a cancellation or a failed connect would leave the
+    /// next `start` returning early, with the pipe and stream retained.
+    ///
+    /// - Parameters:
+    ///   - name: The thread's name.
+    ///   - body: Builds the session and runs its loop. Called on the new
+    ///     thread, and given everything it needs, so it captures nothing the
+    ///     actor owns, which lets a non-`Sendable` session hold a
+    ///     `wl_display` or an Xlib `Display` without an unchecked conformance.
+    /// - Throws: ``LinuxSessionStartError``, or `CancellationError`.
     func start(
         threadNamed name: String,
         body: @escaping @Sendable (SessionContext) -> Void
@@ -112,8 +110,6 @@ final class LinuxSessionRunner<Command: LinuxSessionCommand>: Sendable {
 
         let (stream, continuation) = AsyncStream<Void>.makeStream()
         guard claimThread(wakeup: wakeup, notifications: stream) else {
-            // Lost the race to another `start()`. The pipe this one allocated
-            // is unreachable from here on, so it is closed rather than leaked.
             wakeup.close()
             return
         }
@@ -128,41 +124,27 @@ final class LinuxSessionRunner<Command: LinuxSessionCommand>: Sendable {
         do {
             try await waitForBaseline()
         } catch {
-            // The thread slot was claimed before the thread was started, so
-            // every way out of the wait has to give it back. Otherwise a
-            // timeout, a cancellation, or a session that failed on connect all
-            // leave `isThreadLive` true, and the next `start()` returns at the
-            // guard above without starting anything — a reader that reports no
-            // failure and never captures. The pipe and the stream would be
-            // retained for the life of the process besides.
-            await release()
+            await stop()
             throw error
         }
     }
 
-    /// Stops the session and waits for its thread to unwind.
+    /// Stops the session, waits for its thread to unwind, and gives back
+    /// everything ``start(threadNamed:body:)`` took.
     ///
     /// Waits rather than signals and returns: the thread owns a display
     /// connection and a handful of pipes, and a caller that started a second
     /// reader while the first was still tearing down would have two clients
     /// bound to one seat's selection.
-    func stop() async {
-        await release()
-    }
-
-    /// Tells the loop to stop, waits for it, and gives back everything
-    /// ``start(threadNamed:body:)`` took.
     ///
     /// The wait runs inside an unstructured `Task` so that cancellation cannot
     /// skip it. `Task {}` inherits actor context and priority but not
-    /// cancellation, and that difference is load-bearing here: the failure path
-    /// above is reached *by* cancellation, and cutting the wait short would
-    /// close the wakeup pipe while the loop is still polling that descriptor —
-    /// closing a file descriptor out from under a blocked `poll` in another
-    /// thread, which is the one thing this ordering exists to prevent. Waiting
-    /// is bounded by ``LinuxSessionTiming/startupTimeout`` either way, so a
-    /// wedged loop cannot hold the caller indefinitely.
-    private func release() async {
+    /// cancellation, and the failure path of `start` is reached *by*
+    /// cancellation: cutting the wait short would close the wakeup pipe under
+    /// a loop still blocked in `poll` on it. Waiting is bounded by
+    /// ``LinuxSessionTiming/startupTimeout``, so a wedged loop cannot hold the
+    /// caller indefinitely.
+    func stop() async {
         guard let wakeup = storage.withLock({ $0.isThreadLive ? $0.wakeup : nil }) else { return }
         commands.append(.stop)
         wakeup.signal()
@@ -218,7 +200,7 @@ final class LinuxSessionRunner<Command: LinuxSessionCommand>: Sendable {
 
     /// Waits for the loop to report that it has unwound, or gives up.
     ///
-    /// Called only from ``release()``, which runs it inside an unstructured
+    /// Called only from ``stop()``, which runs it inside an unstructured
     /// `Task` precisely so the caller's cancellation cannot reach it — the pipe
     /// must not be closed while the loop is still polling it. The `catch` is
     /// therefore a backstop rather than a live path: `Task.sleep` throws only on
