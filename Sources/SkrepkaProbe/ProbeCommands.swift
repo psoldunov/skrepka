@@ -56,7 +56,7 @@ public struct ProbeCommands: Sendable {
     /// history does, and what the peers do. One switch over fourteen verbs is
     /// past the complexity this repo allows, and the split is where a reader
     /// would draw it anyway.
-    private func handle(_ verb: String, arguments: [String], rest: String) async throws -> String {
+    func handle(_ verb: String, arguments: [String], rest: String) async throws -> String {
         switch verb {
         case "add": try await add(text(after: "add", in: rest))
         case "list": render(await store.syncIndex(since: nil), title: "syncable")
@@ -94,8 +94,13 @@ public struct ProbeCommands: Sendable {
 
     /// Everything after the verb, unsplit, so `add hello there` records one
     /// clipping rather than two words.
-    private func text(after verb: String, in line: String) -> String {
-        String(line.dropFirst(verb.count)).trimmingCharacters(in: .whitespaces)
+    ///
+    /// - Parameters:
+    ///   - verb: The command the line starts with, after any spaces.
+    ///   - line: The line as it was typed.
+    /// - Returns: The rest of the line, without the spaces around it.
+    func text(after verb: String, in line: String) -> String {
+        String(line.drop { $0 == " " }.dropFirst(verb.count)).trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: - History
