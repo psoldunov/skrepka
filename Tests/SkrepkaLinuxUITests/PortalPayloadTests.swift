@@ -65,12 +65,13 @@ struct PortalPayloadTests {
     func handleToken() {
         let options = RemoteDesktopPortalPayload.createOptions(request: "request_1", session: "session_1")
         #expect(PortalRequest.handleToken(in: [options]) == "request_1")
+        let shortcut = DBusValue.tuple([
+            .string("show-picker"), .dictionary(["handle_token": .string("other")]),
+        ])
         #expect(
             PortalRequest.handleToken(in: [
                 .objectPath("/session"),
-                .array(
-                    elementSignature: "(sa{sv})",
-                    values: [.tuple([.string("show-picker"), .dictionary(["handle_token": .string("other")])])]),
+                .array(elementSignature: "(sa{sv})", values: [shortcut]),
                 .string(""),
                 .dictionary(["handle_token": .string("request_2")]),
             ]) == "request_2")
