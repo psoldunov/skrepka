@@ -130,21 +130,18 @@ extension DataControlSession {
     ///
     /// Returns the read end, already non-blocking, or nil when the pipe could
     /// not be set up — in which case both ends are closed rather than leaked.
+    /// - Parameters:
+    ///   - offer: The compositor offer receiving the write end.
+    ///   - target: The MIME type requested from the offer.
     private func openTransferPipe(offer: OpaquePointer, target: String) -> Int32? {
         var ends: [Int32] = [-1, -1]
-        guard pipe(&ends) == 0 else { return nil }
-        // Neither end should survive into a child process. Skrepka spawns none
-        // today; the Phase 6 daemon may, and a leaked clipboard pipe there is a
-        // transfer that never reaches EOF.
-        for end in ends { _ = fcntl(end, F_SETFD, FD_CLOEXEC) }
+        guard pipe2(&ends, O_CLOEXEC) == 0 else { return nil }
         guard makeNonBlocking(ends[0]) else {
             close(ends[0])
             close(ends[1])
             return nil
         }
         binding.receive(offer: offer, mimeType: target, fileDescriptor: ends[1])
-        // Closed only after the loop's next successful flush — see the note on
-        // `beginCapture(from:targets:)`. Held here until then.
         queuedWriteEnds.append(ends[1])
         return ends[0]
     }
