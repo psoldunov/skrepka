@@ -79,7 +79,7 @@ final class SettingsSidebar {
 
     private static func row(_ section: SettingsSection) -> GtkWidgetPointer? {
         guard let line = GtkBuild.box(vertical: false, spacing: 12),
-            let icon = SettingsWidgets.icon(section.iconNames),
+            let icon = Build.icon(section.iconNames),
             let label = GtkBuild.label(section.title)
         else { return nil }
         gtk_widget_set_valign(line, GTK_ALIGN_CENTER)
