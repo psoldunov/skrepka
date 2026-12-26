@@ -15,7 +15,7 @@ import Testing
 /// are on that machine.
 @Suite("Avahi discovery without a responder")
 struct AvahiDiscoveryTests {
-    /// A socket path that cannot exist, under a directory that cannot exist.
+    /// A session pointed at a socket nothing is listening on, on every machine.
     ///
     /// The point of naming one rather than passing `.system`: `.system` is the
     /// real system bus, so on any machine that runs avahi — the Steam Deck this
@@ -23,11 +23,10 @@ struct AvahiDiscoveryTests {
     /// live daemon and `advertisingFailsCleanly` would have published a real
     /// `_skrepka._tcp` record on the network. The build container has neither a
     /// bus nor avahi, which hid that everywhere except the one place it mattered.
-    static let deadAddress = "/nonexistent/skrepka-tests/there-is-no-bus-here"
-
-    /// A session pointed at a socket nothing is listening on, on every machine.
+    ///
+    /// - Returns: The session, not connected.
     static func deadSession() -> BusSession {
-        BusSession(bus: .system, address: deadAddress)
+        BusSession(bus: .system, address: BusSessionTests.deadAddress)
     }
 
     @Test("an avahi error reply keeps its D-Bus error name")
@@ -77,7 +76,7 @@ struct AvahiDiscoveryTests {
     @Test("probing without a daemon reports responderUnavailable, with a reason")
     func probeReportsNoResponder() async throws {
         let discovery = AvahiDiscovery(session: Self.deadSession())
-        // No live-bus branch to allow for: ``deadAddress`` cannot be connected
+        // No live-bus branch to allow for: ``BusSessionTests/deadAddress`` cannot be connected
         // to on any machine, so the no-responder path is the only path and an
         // answer of any other shape is a real failure.
         var failure: DiscoveryError?
