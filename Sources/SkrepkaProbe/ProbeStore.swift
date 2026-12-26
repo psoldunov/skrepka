@@ -31,7 +31,7 @@ public actor ProbeStore: HistoryStoring {
         var payloads: [String: Data]
     }
 
-    private struct Contents: Codable, Sendable {
+    struct Contents: Codable, Sendable {
         var items: [String: Entry] = [:]
         var tombstones: [String: Tombstone] = [:]
         var peers: [String: StoredPeer] = [:]
@@ -49,11 +49,13 @@ public actor ProbeStore: HistoryStoring {
     }
 
     private let url: URL
-    private var contents: Contents
+
+    /// Internal rather than private: Swift scopes `private` to the file, and
+    /// the writes are in `ProbeStore+Rules.swift`.
+    var contents: Contents
 
     /// The peer table, for the `PairedDeviceStoring` half in
-    /// `ProbeStore+Pairing.swift`. Internal rather than private: Swift scopes
-    /// `private` to the file, and that extension is the other half of this type.
+    /// `ProbeStore+Pairing.swift`.
     var storedPeers: [String: StoredPeer] {
         get { contents.peers }
         set { contents.peers = newValue }
@@ -67,6 +69,8 @@ public actor ProbeStore: HistoryStoring {
     /// A store whose file will not parse is refused rather than silently
     /// replaced: the runbook's whole value is that a surprising result is worth
     /// investigating, and quietly starting over destroys the evidence.
+    /// - Parameters:
+    ///   - url: The probe history file.
     public init(url: URL) throws {
         self.url = url
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -110,7 +114,7 @@ public actor ProbeStore: HistoryStoring {
     }
 
     public func recordTombstone(_ tombstone: Tombstone) throws {
-        merge(tombstone)
+        perform([.recordTombstone(tombstone)])
         try save()
     }
 
@@ -124,27 +128,32 @@ public actor ProbeStore: HistoryStoring {
         return entry.payloads[key.canonical]
     }
 
-    /// Stores visible peer content and fills missing representations, returning whether the offer was accepted.
+    /// Stores visible peer content and fills missing representations.
+    /// - Parameters:
+    ///   - meta: The offered row.
+    ///   - payloads: The payload bytes supplied with the offer.
+    /// - Returns: Whether the offer was accepted.
     @discardableResult
     public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
-        guard !meta.isConcealed else { return false }
-        if let deletion = contents.tombstones[meta.contentHash], deletion.deletedAt >= meta.createdAt {
-            guard deletion.isExpired(at: Date()) else { return false }
-        }
-        var entry =
-            contents.items[meta.contentHash]
-            ?? Entry(meta: meta, payloads: [:])
-        entry.meta = entry.meta.combining(meta)
-        for (key, data) in payloads where entry.payloads[key.canonical] == nil {
-            entry.payloads[key.canonical] = data
-        }
-        contents.items[meta.contentHash] = entry
+        let entry = contents.items[meta.contentHash]
+        let held = entry.map { ClipState($0.meta) }
+        let deletion = contents.tombstones[meta.contentHash]
+        guard HistoryRules.admits(meta, onto: held, deletion: deletion, now: Date()) else { return false }
+        store(
+            HistoryRules.received(meta, onto: held, picture: nil),
+            for: meta,
+            payloads: Self.canonical(payloads).merging(entry?.payloads ?? [:]) { _, held in held }
+        )
         try save()
         return true
     }
 
     /// Plans and applies the peer's items and tombstones at `receivedAt` without leaving store isolation.
-    /// Returns the pre-merge index and the actions for payload fetch planning.
+    /// - Parameters:
+    ///   - items: The peer's offered rows.
+    ///   - tombstones: The peer's deletions.
+    ///   - receivedAt: The merge clock.
+    /// - Returns: The pre-merge index and actions for payload fetch planning.
     @discardableResult
     public func mergeRemote(
         items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
@@ -159,31 +168,42 @@ public actor ProbeStore: HistoryStoring {
                 now: receivedAt
             )
         )
-        try applyRemote(plan)
+        perform(plan)
+        try save()
         return (localItems, plan)
     }
 
+    /// Applies a peer history plan.
+    /// - Parameter actions: The proposed writes.
     public func applyRemote(_ actions: [MergeAction]) throws {
-        for action in actions {
-            apply(action)
-        }
+        perform(actions)
         try save()
     }
 
     // MARK: - Local edits, for the runbook
 
     /// Records something copied on this peer.
+    /// - Parameters:
+    ///   - meta: The copied row.
+    ///   - payloads: Its locally captured bytes.
+    /// - Returns: Whether a new row was inserted.
     @discardableResult
     public func add(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
-        let isNew = contents.items[meta.contentHash] == nil
-        var entry = contents.items[meta.contentHash] ?? Entry(meta: meta, payloads: [:])
-        entry.meta = isNew ? meta : entry.meta.combining(meta)
-        for (key, data) in payloads {
-            entry.payloads[key.canonical] = data
-        }
-        contents.items[meta.contentHash] = entry
+        let entry = contents.items[meta.contentHash]
+        let clip = HistoryRules.copied(
+            ClipState(meta),
+            provenKind: nil,
+            onto: entry.map { ClipState($0.meta) },
+            deletion: contents.tombstones[meta.contentHash],
+            now: Date()
+        )
+        store(
+            clip,
+            for: meta,
+            payloads: (entry?.payloads ?? [:]).merging(Self.canonical(payloads)) { _, copied in copied }
+        )
         try save()
-        return isNew
+        return entry == nil
     }
 
     /// Flips a pin and stamps the register that carries it to peers.
@@ -197,9 +217,12 @@ public actor ProbeStore: HistoryStoring {
         deviceID: SyncDeviceID,
         at now: Date
     ) throws -> Bool {
-        guard var entry = contents.items[contentHash] else { return false }
-        entry.meta = Self.repinned(entry.meta, isPinned: isPinned, deviceID: deviceID, at: now)
-        contents.items[contentHash] = entry
+        guard let entry = contents.items[contentHash] else { return false }
+        var clip = ClipState(entry.meta)
+        clip.isPinned = isPinned
+        clip.pinnedAt = now
+        clip.pinnedBy = deviceID.hex
+        rewrite(contentHash, to: clip)
         try save()
         return true
     }
@@ -208,9 +231,14 @@ public actor ProbeStore: HistoryStoring {
     /// back.
     public func delete(contentHash: String, deviceID: SyncDeviceID, at now: Date) throws -> Bool {
         guard let entry = contents.items.removeValue(forKey: contentHash) else { return false }
-        if !entry.meta.isConcealed {
-            merge(Tombstone(contentHash: contentHash, deletedAt: now, deviceID: deviceID))
-        }
+        let tombstone = HistoryRules.tombstone(
+            deleting: contentHash,
+            createdAt: entry.meta.createdAt,
+            isConcealed: entry.meta.isConcealed,
+            by: deviceID,
+            now: now
+        )
+        if let tombstone { perform([.recordTombstone(tombstone)]) }
         try save()
         return true
     }
@@ -230,52 +258,6 @@ public actor ProbeStore: HistoryStoring {
     }
 
     // MARK: - Internals
-
-    /// The item as a peer is allowed to see it: only the representations this
-    /// store actually holds bytes for.
-    private static func servable(_ entry: Entry) -> SyncClipMeta {
-        let held = entry.meta.representations.filter { entry.payloads[$0.key.canonical] != nil }
-        guard held.count != entry.meta.representations.count else { return entry.meta }
-        return rebuilt(entry.meta, representations: held)
-    }
-
-    private func merge(_ tombstone: Tombstone) {
-        contents.tombstones[tombstone.contentHash] =
-            contents.tombstones[tombstone.contentHash]?.merged(with: tombstone) ?? tombstone
-    }
-
-    private func apply(_ action: MergeAction) {
-        switch action {
-        case .insert(let meta):
-            // Concealed content never crosses the wire, so a plan that carries
-            // some is a peer misbehaving rather than a case to honour.
-            guard !meta.isConcealed else { return }
-            contents.items[meta.contentHash] =
-                contents.items[meta.contentHash].map { held in
-                    Entry(meta: held.meta.combining(meta), payloads: held.payloads)
-                } ?? Entry(meta: meta, payloads: [:])
-        case .deleteLocally(let contentHash):
-            contents.items[contentHash] = nil
-        case .recordTombstone(let tombstone):
-            merge(tombstone)
-        case .dropTombstone(let contentHash):
-            // The graveyard is pruned rather than merely ignored: a store that
-            // keeps expired rows reads them into every later merge only to
-            // discard them again.
-            contents.tombstones[contentHash] = nil
-        case .bumpCreatedAt(let contentHash, let date):
-            edit(contentHash) { Self.rebuilt($0, createdAt: date) }
-        case .applyPin(let contentHash, let register):
-            edit(contentHash) { Self.rebuilt($0, isPinned: register) }
-        }
-    }
-
-    /// Rewrites one item's metadata, or does nothing when it is not held.
-    private func edit(_ contentHash: String, _ change: (SyncClipMeta) -> SyncClipMeta) {
-        guard var entry = contents.items[contentHash] else { return }
-        entry.meta = change(entry.meta)
-        contents.items[contentHash] = entry
-    }
 
     private func save() throws {
         try Self.write(contents, to: url)

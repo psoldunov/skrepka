@@ -95,18 +95,29 @@ TTY_ARGS=()
 [[ -t 0 && -t 1 ]] && TTY_ARGS=(-it)
 
 # SwiftPM writes into .build-linux and ~/.cache as the container's user. Running
-# as the host user keeps every artefact owned by whoever ran the script, so a
-# later macOS build is not blocked by root-owned files in the tree.
+# as the host user keeps every artefact owned by whoever ran the script. The
+# bootstrap registers that UID for D-Bus authentication, then drops privileges
+# before executing the command; it creates no files in the checkout.
 #
 # SKREPKA_LINUX_ENV tells scripts/lib/linux-env.sh it is already inside a
 # runner, so a script that re-enters itself through it runs here rather than
 # asking for another container.
 docker run --rm ${TTY_ARGS[@]+"${TTY_ARGS[@]}"} \
 	${PLATFORM_ARGS[@]+"${PLATFORM_ARGS[@]}"} \
-	-u "$(id -u):$(id -g)" \
+	-u 0:0 \
 	-e HOME=/tmp/skrepka-linux-home \
 	-e SKREPKA_LINUX_ENV=container \
 	-v "${REPO}:${REPO}" \
 	-w "${REPO}" \
-	"${IMAGE}" \
-	"${@:-bash}"
+	"${IMAGE}" bash -euc '
+        uid="$1" gid="$2"
+        shift 2
+        if ! getent group "$gid" > /dev/null; then
+            groupadd --gid "$gid" "skrepka-$gid"
+        fi
+        if ! getent passwd "$uid" > /dev/null; then
+            useradd --uid "$uid" --gid "$gid" --no-create-home --no-log-init \
+                --home-dir "$HOME" -K UID_MIN=0 "skrepka-$uid"
+        fi
+        exec setpriv --reuid "$uid" --regid "$gid" --clear-groups -- "$@"
+    ' skrepka-linux "$(id -u)" "$(id -g)" "${@:-bash}"

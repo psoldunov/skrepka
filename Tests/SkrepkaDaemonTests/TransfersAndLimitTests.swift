@@ -1,29 +1,19 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
 /// Interface version 5: the file-size limit and automatic paste in the
 /// settings, and the transfers a picker draws progress from.
-@Suite("Version-5 settings and transfers")
+@Suite("Version-5 settings and transfers", .temporaryFolders)
 struct TransfersAndLimitTests {
-    @Test("the limits the CLI's target restates are the protocol's")
-    func restatedConstantsAgree() {
-        #expect(SettingsDocument.FileSync.ceiling == FileSyncLimit.ceiling)
-        #expect(SettingsDocument.FileSync.choices == FileSyncLimit.choices)
-        #expect(SettingsDocument.FileSync.default.maximumBytes == FileSyncLimit.defaultBytes)
-    }
-
-    @Test("a limit past the ceiling or below zero is refused, and every choice is accepted")
-    func patchValidation() {
-        #expect(SettingsPatch(maximumFileSyncBytes: -1).refusal?.contains("file size limit") == true)
-        #expect(SettingsPatch(maximumFileSyncBytes: FileSyncLimit.ceiling + 1).refusal != nil)
-        for choice in FileSyncLimit.choices {
-            #expect(SettingsPatch(maximumFileSyncBytes: choice).refusal == nil)
-        }
-        #expect(!SettingsPatch(pasteAutomatically: false).isEmpty)
+    @Test("the file limit the CLI accepts is the protocol's own ceiling")
+    func ceilingsAgree() {
+        #expect(SettingLimit.fileBytes.maximum == FileSyncLimit.ceiling)
     }
 
     @Test("a settings document from a version-4 daemon reads the new members as their defaults")
@@ -42,6 +32,7 @@ struct TransfersAndLimitTests {
     func applyingTheLimit() async throws {
         let options = DaemonSettingsMemberTests.options()
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let changes = await daemon.historyChanges()
 
         let answer = await daemon.applySettings(
@@ -56,12 +47,14 @@ struct TransfersAndLimitTests {
         var iterator = changes.makeAsyncIterator()
         #expect(await iterator.next() != nil)
         let restarted = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await restarted.stop() }
         #expect(await restarted.fileSync.maximumBytes == 5 * FileSyncLimit.megabyte)
     }
 
     @Test("transfers read as the bus carries them, and nothing is in flight at rest")
     func transfersDocument() async throws {
         let daemon = try Daemon(options: DaemonSettingsMemberTests.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         #expect(await daemon.transfersDocument().transfers.isEmpty)
 
         let document = Daemon.document([
@@ -76,6 +69,7 @@ struct TransfersAndLimitTests {
     @Test("a transfer the monitor reports reaches whoever follows the daemon's updates")
     func updatesFollowTheMonitor() async throws {
         let daemon = try Daemon(options: DaemonSettingsMemberTests.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         var updates = await daemon.transferUpdates().makeAsyncIterator()
         #expect(await updates.next()?.isEmpty == true)
         let total = TransferMonitor.reportingThreshold * 2

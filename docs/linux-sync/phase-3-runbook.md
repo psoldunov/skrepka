@@ -33,11 +33,11 @@ five times while this was written and was green each time.
 | 1 | **Pairing** — same code both sides, both persist, relaunch reconnects | `probe-runbook.sh cross` | **Pass.** Both ends derive the same code — sixteen hex digits since [OQ-15](open-questions.md#oq-15) widened it; the initiator pins the peer; a relaunch against the same stores keeps the device identity, keeps the pin, and raises no second sheet. |
 | 2 | **Mismatch** — refusing leaves nothing paired on either end | `probe-runbook.sh apple` | **Pass, by the refusal path.** The probe is told to `reject`; the initiator reports "the peer declined the pairing" and neither side records a peer. See the note below on what this does *not* prove. |
 | 3 | **History both ways** | `probe-runbook.sh cross` | **Pass.** Each peer holds the other's clipping after one exchange in each direction. |
-| 4 | **Live push is on**, because the probe advertises `plat=linux` | `probe-runbook.sh cross` (protocol half) | **Partial, and limited by design in this phase.** The push crosses the wire and the receiving peer stores it. **Landing on the Mac's pasteboard is not covered** — the probe has no clipboard, which is the point of it. Separately, **only an item whose bytes came inline is written to the clipboard at all** — see the note below. |
+| 4 | **Live push is on**, because the probe advertises `plat=linux` | `probe-runbook.sh cross` (protocol half) | **Partial.** The push crosses the wire and the receiving peer stores it. **Landing on the Mac's pasteboard is not covered** — the probe has no clipboard, which is the point of it. An item over 256 KB is fetched before it is written; see the note below. |
 | 5 | **No echo loop** | `RecentHashesTests`, `LivePushPolicyTests` | **Partial.** The suppression rule is asserted directly: a hash accepted from a peer is not re-broadcast, the set is bounded by count and by age, and suppression lapses so a deliberate re-copy still syncs. **A real two-machine loop is not exercised**, because reproducing one needs two pasteboards. |
 | 6 | **Pins propagate**, both directions, and an unpin too | `probe-runbook.sh cross` | **Pass.** A pin made on one peer reaches the other, and since 2026-09-18 the unpin that follows it does too: the script reads only the newest `list`, because the earlier "pinned" row is still in the log. |
 | 7 | **Deletes do not resurrect** | `probe-runbook.sh cross` | **Pass.** Deleted on one peer, two forced re-syncs later it is still gone from the other. |
-| 8 | **Retention leaves the peer alone** | `HistoryStoringTests`, `MergeEngineTests` | **Not run end to end.** The probe has no retention policy to set. The rule is unit-tested from both sides: eviction writes no tombstone, and the merge engine never emits one for an item merely absent locally. |
+| 8 | **Retention leaves the peer alone** | `HistoryStoringTests`, `MergeEngineTests` | **Not run end to end.** The probe has no retention policy. `RetentionExchangeTests` uses a test store with the shared retention rules to exercise skipping old payloads and raising the local limit over loopback; store tests check that retention writes no tombstone. |
 | 9 | **Concealed content never crosses** | `HistoryStoringContractTests`, `HistoryStoringTests` | **Partial.** Every `HistoryStoring` conformance is asserted to filter concealed content out of *both* the index and the payload, and to refuse one offered by a peer. **The end-to-end path — copy from a password manager on the Mac, check `probe dump` — is not automatable** and has not been run. |
 | 10 | **Large payloads** — chunked fetch, resume after a kill, never blocking a small push | `LivePushTests`, `LoopbackSyncTests` | **Partial.** A payload over `SyncLimits.livePushInlineLimit` is asserted to cross as metadata alone, leaving the peer to fetch; chunked fetch itself is covered by the loopback suite. **Resuming after the connection is killed mid-transfer has not been tested.** |
 | 11 | **`plat=macos` turns live push off**, and the row says why | `probe-runbook.sh apple`, `LivePushPolicyTests` | **Pass.** Two `plat=macos` peers exchange history and never live-push. The reason a row shows is asserted as a value; the row itself is a SwiftUI view and is not. |
@@ -45,29 +45,19 @@ five times while this was written and was green each time.
 
 ---
 
-## A known limitation of step 4, not a gap in the testing
+## Step 4: pushes too large to carry their bytes
 
-**A live push over 256 KB reaches history and never reaches the clipboard.**
-`LivePushPayload.inline` sends no bytes at all when a push's representations
-total more than `SyncLimits.livePushInlineLimit`, and
-`SyncCoordinator.receiveLivePush` declines an empty set. Design §11 says to
-"push metadata and let the peer fetch lazily"; this phase implements the first
-half. Most images are over the limit, so for images live push currently means
-"the row appears in the picker" rather than "the clipboard is handed over".
+When a push's representations total more than `SyncLimits.livePushInlineLimit`
+(256 KB), it crosses the wire as metadata alone, which is the case for most
+images. The receiver adds the entry to its history, then fetches the bytes over
+its own link to the sender and writes them to the clipboard. `FetchOnPushTests`
+covers the fetch, and `SyncSessionLivePushTests` covers the clipboard write.
 
-The item is not lost: it is in history immediately, its bytes arrive on the next
-exchange within `PeerLink.resyncInterval`, and it pastes normally from the
-picker. What the user does not get is the ⌘V-and-it-is-there path.
-
-Wiring the fetch is blocked on something structural rather than on effort.
-`LivePushSink` carries no peer identity, so the receiving side cannot name the
-link to fetch over — and if it could, that fetch would be a second concurrent
-requester on a `SyncInitiator` whose `fetchPayload` suspends between its `send`
-and its `expect`. Two interleaved requests on one initiator take each other's
-`payloadChunk` replies. Live push is safe on a turn-taking protocol *only*
-because it expects no answer; a fetch expects one. So this needs a request lock
-on `SyncInitiator` first, which is the same change that would end the argument
-in that type's doc comment for why no message needs a correlation identifier.
+Only the newest push can still reach the clipboard: `PeerLink.fetchPushed`
+replaces the one waiting before it. Its bytes have to arrive within 60 seconds of
+the push (`PeerLink.pushFetchWindow`). Bytes that arrive later, or that belong to
+a replaced push, still go into the history, but the clipboard is left alone. A
+copy made on the receiver in the meantime also wins.
 
 ## What the automated half does not prove
 
@@ -137,8 +127,10 @@ swift build --product skrepka-sync-probe
 It prints its identity, its two ports and where its store is, then takes commands
 on standard input — `help` lists them. The two ports are different and both
 matter: `pairing` accepts a device that has never paired with this one, `sync`
-accepts one that has. On a network with no mDNS, `connect HOST PAIRING_PORT
-SYNC_PORT` pairs and records where to reach the peer afterwards.
+accepts one that has. `--pair` accepts one new device and then closes. On a
+network with no mDNS, `connect HOST PAIRING_PORT SYNC_PORT DEVICE` pairs and
+records where to reach the peer afterwards; `DEVICE` is the identifier the other
+probe prints on its `device` line.
 
 `sync` forces an index exchange rather than waiting out `PeerLink.resyncInterval`
 — which is what step 7's "force a re-sync" needs. The Mac has the same thing as

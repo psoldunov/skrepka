@@ -91,7 +91,7 @@ public enum RepresentationKeyMap {
     /// caller that cannot tell "no mapping exists" from "I spelled the UTI
     /// wrong" will paper over the first case, and RTFD is exactly the case
     /// where papering over it loses the user's attachments.
-    public static let unmappableUTIs: [String: String] = [
+    static let unmappableUTIs: [String: String] = [
         "com.apple.flat-rtfd": """
         Total. RTFD is an Apple bundle — RTF plus embedded attachments. It must be flattened \
         to HTML plus PNG before it crosses, which is a transformation and not a mapping.
@@ -151,5 +151,29 @@ public enum RepresentationKeyMap {
             result[uti] = data
         }
         return result
+    }
+
+    /// Describes held representations to a peer.
+    ///
+    /// A type with no canonical media type is dropped rather than offered under
+    /// a made-up name; see ``unmappableUTIs``.
+    ///
+    /// - Parameter byteCounts: sizes keyed by pasteboard type.
+    public static func descriptors(from byteCounts: [String: Int]) -> [RepresentationDescriptor] {
+        byteCounts.compactMap { uti, byteCount in
+            key(forUTI: uti).map { RepresentationDescriptor(key: $0, byteCount: byteCount) }
+        }
+        .sorted()
+    }
+
+    /// The sizes a peer's descriptors claim, keyed by local pasteboard type.
+    ///
+    /// Goes by the canonical type: ``RepresentationKey/origin`` may be a Linux
+    /// target, which no store indexes by. One with no local type is dropped.
+    public static func byteCounts(from descriptors: [RepresentationDescriptor]) -> [String: Int] {
+        descriptors.reduce(into: [:]) { counts, descriptor in
+            guard let uti = uti(forCanonical: descriptor.key.canonical) else { return }
+            counts[uti] = descriptor.byteCount
+        }
     }
 }

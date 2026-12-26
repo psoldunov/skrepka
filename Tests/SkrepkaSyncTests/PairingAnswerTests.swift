@@ -244,6 +244,9 @@ private actor PairingTestTrustStore: TrustStore {
         saveCount += 1
     }
 
+    /// Ignores proven identities because pairing carries none.
+    func refreshPeerIdentity(_ identity: PeerIdentity) {}
+
     /// Removes the pin for the given device.
     func forgetPairedPeer(_ deviceID: SyncDeviceID) { peers[deviceID] = nil }
 

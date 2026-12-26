@@ -127,9 +127,12 @@ enum AvahiNames {
         static let itemNew = "ItemNew"
         /// The same signature.
         static let itemRemove = "ItemRemove"
-        // `AllForNow` `()` is deliberately not listened for. It says every
-        // answer the cache and the first round of queries had has arrived, and
-        // is not the end of anything — more may arrive later.
+        /// `()`
+        ///
+        /// Sent once, a second after the browser's first query
+        /// (`avahi-core/multicast-lookup.c`). Not the end of anything: a slower
+        /// peer still arrives as an ``itemNew`` later.
+        static let allForNow = "AllForNow"
         /// `(s error)`
         static let failure = "Failure"
         /// `()`

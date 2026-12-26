@@ -20,9 +20,6 @@ final class AppCoordinator {
     /// Where history actually landed, for the diagnostics pane. In-memory when
     /// the on-disk store could not be opened.
     let storage: DiagnosticsSnapshot.Storage
-    /// Where files received from peers are written. Nil when the system names
-    /// no caches folder; a synced file row then pastes its files' names.
-    let fileCache: FileCache?
     /// What the capture loop has been doing. Drives the menu bar badge and the
     /// diagnostics pane.
     let captureHealth = CaptureHealth()
@@ -31,23 +28,23 @@ final class AppCoordinator {
     // other half of this type, and Swift scopes `private` to the file.
     let gatherer = DiagnosticsGatherer()
     let watcher: ClipboardWatcher
-    /// Everything sync owns: identity, the two listeners, discovery, one link
-    /// per paired peer. Built here so there stays exactly one place to look for
-    /// what owns what; it does nothing until the user switches sync on.
-    let sync: SyncCoordinator
+    /// Sync, as the app shows and steers it. Touches no network until the user
+    /// switches sync on.
+    let sync: SyncModel
     var statusItem: StatusItemController?
     var welcomeWindow: WelcomeWindowController?
 
-    private let pasteService = PasteService()
+    private let pasteService: PasteService
     private let pickerModel: PickerModel
     private let panelController: PickerPanelController
     /// Created in `start()` so Settings receives the initialized coordinator.
     private var settingsWindow: SettingsWindowController?
     private static let maximumPendingDecisions = 2
-    private let fileCapture = BoundedFileCapture()
+    private let intake = CaptureIntake()
     private var captureTask: Task<Void, Never>?
     /// The app that should receive a paste, captured before opening the picker.
     private var pasteTarget: NSRunningApplication?
+    private var pasteChoices = PasteChoices()
     /// Skrepka asks for Accessibility at most once per launch, at the moment the
     /// user actually needs it — not on a cold first run, when the request has
     /// no context.
@@ -68,7 +65,6 @@ final class AppCoordinator {
         // row from here on removes the files received for it.
         let fileCache = FileCache.application()
         store.fileCache = fileCache
-        self.fileCache = fileCache
 
         let appActivations = WorkspaceAppActivations()
         watcher = ClipboardWatcher(
@@ -76,6 +72,7 @@ final class AppCoordinator {
             rules: preferences.captureRules,
             sourceProvider: { await appActivations.observe() }
         )
+        pasteService = PasteService(watcher: watcher, fileCache: fileCache)
         let transferProgress = TransferProgress()
         pickerModel = PickerModel(
             store: store,
@@ -85,12 +82,11 @@ final class AppCoordinator {
         )
         let panelController = PickerPanelController(model: pickerModel)
         self.panelController = panelController
-        sync = SyncCoordinator(
+        sync = SyncModel(
             preferences: preferences,
             store: store,
-            livePushReceiver: LivePushReceiver(
-                watcher: watcher,
-                fileCache: fileCache,
+            receiver: LivePushReceiver(
+                pasteService: pasteService,
                 // Read through a closure rather than handed the controller: the
                 // receiver's one rule about the picker is "not while it is
                 // open", and that needs a boolean rather than a panel.
@@ -127,18 +123,19 @@ final class AppCoordinator {
 
         // Files left behind by rows removed while the app was not running.
         store.sweepFileCache()
+        Task { [store] in await RetentionPolicy.keepSweeping { store.sweepRetention() } }
         startCaptureLoop()
         refreshHealth()
         showWelcomeIfNeeded()
-        Task { [sync] in await sync.start() }
+        sync.start()
     }
 
-    /// Stops accepting clipboard changes and invalidates pending file offers.
+    /// Stops accepting clipboard changes and drops file copies still being read.
     func stop() {
-        fileCapture.stop()
         captureTask?.cancel()
         captureTask = nil
-        Task { [sync, watcher] in
+        Task { [sync, watcher, intake] in
+            await intake.stop()
             await watcher.stop()
             await sync.stop()
         }
@@ -156,40 +153,14 @@ final class AppCoordinator {
 
     /// Starts recording watcher decisions and offers eligible stored copies to peers.
     private func startCaptureLoop() {
-        captureTask = Task { [weak self, watcher, store] in
+        captureTask = Task { [weak self, watcher] in
             let stream = await watcher.start(maximumPendingDecisions: Self.maximumPendingDecisions)
             for await decision in stream {
                 guard !Task.isCancelled, let self else { return }
                 reportCapture(decision)
-                let isFile = decision.item?.kind.isFileSystemEntry == true
-                let fileChangeCount = isFile ? await currentFileChangeCount(for: decision.item) : nil
-                let observedItem = isFile && fileChangeCount == nil ? nil : decision.item
-                let deferredCopy = observedItem.map { sync.observeDeferredCopy($0.contentHash) }
-                await fileCapture.process(
-                    decision,
-                    fileLimit: preferences.maximumFileSyncBytes,
-                    capture: { await store.capture($0) },
-                    offer: { [weak self] item in
-                        guard let self, let deferredCopy,
-                            !item.kind.isFileSystemEntry
-                                || NSPasteboard.general.changeCount == fileChangeCount
-                        else { return }
-                        sync.offerLivePush(item, deferredCopy: deferredCopy)
-                    },
-                    unrecorded: { [weak self] hash in
-                        if decision.isRefusedCopy { self?.sync.noteUnrecordedCopy(hash) }
-                    })
+                await intake.take(decision, from: watcher, into: self)
             }
         }
-    }
-
-    /// Returns the watcher's observed count when the file copy still owns the clipboard.
-    private func currentFileChangeCount(for item: ClipItem?) async -> Int? {
-        guard let item, item.kind.isFileSystemEntry,
-            let count = await watcher.observedChangeCount(forFile: item.id),
-            NSPasteboard.general.changeCount == count
-        else { return nil }
-        return count
     }
 
     // MARK: - Picker
@@ -221,35 +192,42 @@ final class AppCoordinator {
     private func choose(_ item: ClipSummary, style: PasteStyle) {
         panelController.dismiss()
 
-        guard let contents = store.contents(for: item.id) else {
+        guard let contents = store.contents(for: item.id), let origin = store.origin(for: item.id) else {
             presentNotice("That entry could not be loaded.")
             return
         }
 
+        let choice = pasteChoices.choose(changeCount: NSPasteboard.general.changeCount)
         let target = pasteTarget
         let shouldPaste = preferences.pasteAutomatically
         let didPrompt = shouldPaste && requestAccessibilityIfNeeded()
-        let foreignRow = foreignFileRow(for: item, contents: contents, style: style)
-        let pasteable = pasteableContents(for: item, contents: contents)
-        Task { [pasteService, watcher, fileCache] in
-            let fileItems = await Self.fileItems(for: foreignRow, cache: fileCache)
-            await watcher.pause()
+        let row = PastePlan.Row(
+            kind: item.kind,
+            contents: contents,
+            text: item.text,
+            contentHash: origin.contentHash,
+            isForeign: origin.isForeign
+        )
+        Task { [pasteService] in
+            guard let items = await pasteService.items(for: row, style: style) else {
+                presentNotice("That entry has nothing to paste on this Mac.")
+                return
+            }
             let outcome = await pasteService.deliver(
                 PasteService.Request(
-                    contents: pasteable,
-                    fileItems: fileItems,
-                    plainText: item.text,
-                    style: style,
+                    items: items,
                     sourceBundleID: item.sourceBundleID,
                     target: target,
                     shouldPaste: shouldPaste,
                     staysOnThisMac: false,
-                    isConcealed: item.isConcealed
+                    isConcealed: item.isConcealed,
+                    mayWrite: { changeCount, _ in
+                        self.pasteChoices.mayWrite(choice, currentChangeCount: changeCount)
+                    }
                 )
             )
-            await watcher.resume()
 
-            if case .copiedOnly(let reason) = outcome, let reason, !didPrompt {
+            if case .copiedOnly(let reason) = outcome, let reason, !didPrompt, pasteChoices.isLatest(choice) {
                 presentNotice(reason)
             }
         }
@@ -284,8 +262,32 @@ final class AppCoordinator {
         settingsWindow?.show(tab: tab)
     }
 
+    /// Asks for confirmation before clearing unpinned history.
     private func confirmClearHistory() {
         guard UserAlert.confirmClearingHistory() else { return }
         store.clear(keepingPinned: true)
+    }
+}
+
+// MARK: - Recorded copies
+
+extension AppCoordinator: CaptureSink {
+    var fileLimit: Int { preferences.maximumFileSyncBytes }
+
+    func noteCopy(_ contentHash: String) async -> CopyTicket { await sync.session.copied(contentHash) }
+
+    func noteRefusedCopy() async { await sync.session.copied(nil) }
+
+    func record(_ item: ClipItem) async -> ClipItem? {
+        await store.capture(item) ? item : nil
+    }
+
+    func recordUnread(_ item: ClipItem) -> ClipItem? {
+        store.captureUnread(item) ? item : nil
+    }
+
+    func offer(_ item: ClipItem, ticket: CopyTicket) async {
+        guard let stored = store.livePushSummary(for: item) else { return }
+        await ticket.offer { item.livePush(storedAs: stored, from: $0) }
     }
 }

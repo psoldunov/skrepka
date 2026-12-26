@@ -15,14 +15,18 @@ extension AvahiDiscovery {
     /// and it is the wrong shape for this protocol: a peer's address outlives
     /// neither sleep nor a network change, so the answer is only true at the
     /// moment it is asked for, and callers are told to resolve immediately
-    /// before connecting.
+    /// before connecting. For the same reason a peer whose interface has gone
+    /// is resolved on one it is still reported on.
     public func resolve(_ peer: DiscoveredPeer, timeout: Duration) async throws -> ResolvedPeer {
         let found = try await signals(
             interface: AvahiNames.Interface.serviceResolver, member: AvahiNames.Resolver.found)
         let failures = try await signals(
             interface: AvahiNames.Interface.serviceResolver, member: AvahiNames.Resolver.failure)
 
-        let path = try await newResolver(for: peer)
+        guard let standing = browsed.standing(peer) else {
+            throw DiscoveryError.resolutionFailed(peer: peer.instanceName, reason: "no longer on the network")
+        }
+        let path = try await newResolver(for: standing)
         defer {
             Task { [weak self] in
                 await self?.free(

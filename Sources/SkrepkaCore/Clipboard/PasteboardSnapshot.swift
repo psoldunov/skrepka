@@ -18,14 +18,25 @@ public struct PasteboardSnapshot: Sendable, Hashable {
     /// Empty for a copy that named no file at all.
     public let fileURLs: [URL]
     public let sourceBundleID: String?
+    /// When the change was seen or the read began, never when a slow owner
+    /// finished answering: a history clear made meanwhile has to cover it.
     public let capturedAt: Date
 
+    /// Freezes one clipboard read.
+    ///
+    /// - Parameters:
+    ///   - representations: The first item's data, keyed by type.
+    ///   - declaredTypes: Every type present, with or without data.
+    ///   - fileURLs: Every file the copy names.
+    ///   - sourceBundleID: The app it came from, where known.
+    ///   - capturedAt: The time of the copy. Required, so that no caller dates
+    ///     it at construction by accident.
     public init(
         representations: [String: Data],
         declaredTypes: [String],
         fileURLs: [URL] = [],
         sourceBundleID: String? = nil,
-        capturedAt: Date = Date()
+        capturedAt: Date
     ) {
         self.representations = representations
         self.declaredTypes = declaredTypes

@@ -13,8 +13,6 @@ import Testing
 /// stopped taking input.
 @Suite("Picker key map")
 struct PickerCommandTests {
-    private static let pageJump = 5
-
     /// `keycode: 0` is "no hardware key reported", which no real press carries
     /// — the number row starts at 10. Every test that does not name a keycode
     /// is therefore asserting the keysym path alone.
@@ -24,23 +22,23 @@ struct PickerCommandTests {
         keycode: UInt32 = 0
     ) -> PickerCommand {
         PickerKeyMap.command(
-            keysym: keysym, keycode: keycode, modifiers: modifiers, pageJump: pageJump)
+            keysym: keysym, keycode: keycode, modifiers: modifiers)
     }
 
     // MARK: - Navigation
 
     @Test("Arrows move one row, page keys move a page")
     func navigationKeysMove() {
-        #expect(Self.command(Keysym.up) == .moveSelection(by: -1))
-        #expect(Self.command(Keysym.down) == .moveSelection(by: 1))
-        #expect(Self.command(Keysym.pageUp) == .moveSelection(by: -Self.pageJump))
-        #expect(Self.command(Keysym.pageDown) == .moveSelection(by: Self.pageJump))
+        #expect(Self.command(Keysym.up) == .move(.up))
+        #expect(Self.command(Keysym.down) == .move(.down))
+        #expect(Self.command(Keysym.pageUp) == .move(.pageUp))
+        #expect(Self.command(Keysym.pageDown) == .move(.pageDown))
     }
 
     @Test("Home and End jump to the ends")
     func homeAndEnd() {
-        #expect(Self.command(Keysym.home) == .selectFirst)
-        #expect(Self.command(Keysym.end) == .selectLast)
+        #expect(Self.command(Keysym.home) == .move(.first))
+        #expect(Self.command(Keysym.end) == .move(.last))
     }
 
     @Test("Escape dismisses")

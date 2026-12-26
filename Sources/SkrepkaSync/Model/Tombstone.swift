@@ -24,8 +24,29 @@ public struct Tombstone: Sendable, Hashable, Codable {
     ///
     /// Takes the instant rather than reading a clock, so the caller stays the
     /// only thing in the model that knows what time it is.
-    public func isExpired(at now: Date) -> Bool {
+    public func isExpired(at now: Date) -> Bool { Self.isExpired(deletedAt: deletedAt, at: now) }
+
+    /// ``isExpired(at:)`` for a stored deletion whose device will not parse. It
+    /// is invisible to every merge, and still has to be cleared.
+    public static func isExpired(deletedAt: Date, at now: Date) -> Bool {
         now.timeIntervalSince(deletedAt) >= SyncLimits.tombstoneRetention
+    }
+
+    /// No deletion recorded after this instant can have expired at `now`.
+    ///
+    /// For narrowing a query, never for deciding: `Date` arithmetic is `Double`
+    /// arithmetic, so this and ``isExpired(deletedAt:at:)`` may differ in the
+    /// last bit, and a tombstone dropped early brings deleted content back.
+    public static func expiryCutoff(at now: Date) -> Date {
+        now.addingTimeInterval(-SyncLimits.tombstoneRetention)
+    }
+
+    /// Whether this deletion is live and covers content created at `createdAt`.
+    ///
+    /// Compared at the wire's precision, so both peers reach one answer. A tie
+    /// goes to the deletion, as in ``MergeEngine``.
+    func covers(_ createdAt: Date, at now: Date) -> Bool {
+        WireTimestamp(createdAt) <= WireTimestamp(deletedAt) && !isExpired(at: now)
     }
 
     /// Resolves two records of the same deletion.

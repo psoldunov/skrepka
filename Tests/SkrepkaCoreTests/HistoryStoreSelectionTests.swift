@@ -6,12 +6,13 @@
 
     import Foundation
     import Testing
+    import SkrepkaTestSupport
 
     @testable import SkrepkaCore
 
     /// What the store makes of a copy holding more than one file: how many it says
     /// it has, what it calls them, and whether all of them come back for the paste.
-    @Suite("History store selections")
+    @Suite("History store selections", .temporaryFolders)
     @MainActor
     struct HistoryStoreSelectionTests {
         private func makeStore() throws -> HistoryStore {
@@ -34,17 +35,12 @@
             let store = try makeStore()
             let first = try Fixtures.writePNG(width: 8, height: 8, named: "one.png")
             let second = try Fixtures.writePNG(width: 8, height: 8, named: "two.png")
-            defer {
-                for url in [first, second] {
-                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-                }
-            }
 
             await store.capture(selectionItem([first, second]))
 
             let summary = try #require(store.items.first)
             #expect(summary.fileCount == 2)
-            #expect(summary.typeLabel == "2 Images")
+            #expect(PickerRow(summary).typeLabel == "2 Images")
             // Both files come back for the paste, not just the one in the payload.
             let contents = try #require(store.contents(for: summary.id))
             #expect(contents.fileURLs == [first, second])
@@ -56,20 +52,14 @@
             let store = try makeStore()
             let picture = try Fixtures.writePNG(width: 8, height: 8, named: "one.png")
             let document = try Fixtures.writeTextFile(named: "notes.txt")
-            defer {
-                for url in [picture, document] {
-                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-                }
-            }
 
             await store.capture(selectionItem([picture, document]))
 
             let summary = try #require(store.items.first)
-            #expect(summary.typeLabel == "2 Files")
-            // Previewed by its first file all the same — the picture is still worth
-            // showing, it just does not describe the document beside it.
+            #expect(PickerRow(summary).typeLabel == "2 Files")
+            // Previewed by its first file all the same: the picture is still worth
+            // showing.
             #expect(summary.hasThumbnail)
-            #expect(summary.imageSizeText == nil)
         }
 
         @Test("A row holding one file lists that one file for the paste")
@@ -79,7 +69,6 @@
             // the payload names.
             let store = try makeStore()
             let url = try Fixtures.writeTextFile(named: "notes.txt")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             await store.capture(
                 ClipItem(kind: .file, text: "notes.txt", payload: Fixtures.fileURLPayload(url))
@@ -87,7 +76,7 @@
 
             let summary = try #require(store.items.first)
             #expect(summary.fileCount == 1)
-            #expect(summary.typeLabel == "File")
+            #expect(PickerRow(summary).typeLabel == "File")
             let contents = try #require(store.contents(for: summary.id))
             #expect(contents.fileURLs == [url])
         }
@@ -100,11 +89,6 @@
             let shared = try Fixtures.writeTextFile(named: "report.txt")
             let january = try Fixtures.writeTextFile(named: "jan.txt")
             let february = try Fixtures.writeTextFile(named: "feb.txt")
-            defer {
-                for url in [shared, january, february] {
-                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-                }
-            }
 
             await store.capture(selectionItem([shared, january]))
             await store.capture(selectionItem([shared, february]))
@@ -125,11 +109,6 @@
             let store = try makeStore()
             let first = try Fixtures.writeTextFile(named: "a.txt")
             let second = try Fixtures.writeTextFile(named: "b.txt")
-            defer {
-                for url in [first, second] {
-                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-                }
-            }
 
             await store.capture(selectionItem([first, second]))
             await store.capture(selectionItem([second, first]))
@@ -149,11 +128,6 @@
             let store = try makeStore()
             let picture = try Fixtures.writePNG(width: 300, height: 200, named: "one.png")
             let document = try Fixtures.writeTextFile(named: "notes.txt")
-            defer {
-                for url in [picture, document] {
-                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-                }
-            }
 
             await store.capture(selectionItem([picture, document]))
 
@@ -174,7 +148,6 @@
             // a way to draw a single file.
             let store = try makeStore()
             let url = try Fixtures.writeTextFile(named: "notes.txt")
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
             await store.capture(
                 ClipItem(kind: .file, text: "notes.txt", payload: Fixtures.fileURLPayload(url))
@@ -191,11 +164,6 @@
             let store = try makeStore()
             let first = try Fixtures.writeTextFile(named: "a.txt")
             let second = try Fixtures.writePNG(width: 8, height: 8, named: "b.png")
-            defer {
-                for url in [first, second] {
-                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-                }
-            }
 
             await store.capture(selectionItem([first, second]))
             let before = store.stackIcons(for: try #require(store.items.first).id)
@@ -221,7 +189,7 @@
 
             let summary = try #require(store.items.first)
             #expect(summary.fileCount == urls.count)
-            #expect(summary.typeLabel == "\(urls.count) Files")
+            #expect(PickerRow(summary).typeLabel == "\(urls.count) Files")
             let contents = try #require(store.contents(for: summary.id))
             #expect(contents.fileURLs == urls)
         }

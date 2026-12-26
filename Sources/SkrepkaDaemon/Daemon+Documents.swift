@@ -2,6 +2,7 @@ import Foundation
 import Logging
 import SkrepkaCore
 import SkrepkaIPC
+import SkrepkaRules
 import SkrepkaSync
 
 extension Daemon {
@@ -27,9 +28,9 @@ extension Daemon {
         }
         let local = await localDeviceHex(ifAnyOf: listing)
         let fileLimit = settings.fileSync.maximumBytes
-        let clips = listing.map { Self.clipDocument($0, localDeviceHex: local, fileLimit: fileLimit) }
-        let limited = limit == 0 ? clips : Array(clips.prefix(Int(limit)))
-        return HistoryDocument(clips: limited, total: clips.count)
+        let shown = limit == 0 ? listing : Array(listing.prefix(Int(limit)))
+        let clips = shown.map { Self.clipDocument($0, localDeviceHex: local, fileLimit: fileLimit) }
+        return HistoryDocument(clips: clips, total: listing.count)
     }
 
     static func clipDocument(
@@ -66,7 +67,7 @@ extension Daemon {
             isConcealed: summary.isConcealed,
             hasPreview: !summary.isConcealed
                 && Self.hasPicture(
-                    listing, isForeign: isForeign(listing, local: localDeviceHex)),
+                    listing, isForeign: listing.isForeign(to: localDeviceHex)),
             filesStatus: Self.filesStatus(listing, localDeviceHex: localDeviceHex, fileLimit: fileLimit)
         )
     }
@@ -94,7 +95,7 @@ extension Daemon {
     ) -> String? {
         let status = SyncedFilesStatus.of(
             kind: listing.summary.kind,
-            isForeign: isForeign(listing, local: localDeviceHex),
+            isForeign: listing.isForeign(to: localDeviceHex),
             offeredTypes: Set(listing.representationTypes),
             heldTypes: Set(listing.localRepresentationTypes),
             offeredBundleBytes: listing.fileBundleBytes,
@@ -121,93 +122,70 @@ extension Daemon {
 
     // MARK: - Peers
 
+    /// Every paired device, then every other one in sight, each group by name
+    /// so that the list does not reorder itself as links change state.
     public func peersDocument() async -> PeersDocument {
-        // Logged and then treated as none: `PeersDocument` carries no error
-        // field either, and the sighted-but-unpaired half of the list is still
-        // worth answering with. Reporting it is what stops "no peers are
-        // paired with this device" being the only trace of a store that is
-        // merely locked.
-        var paired: [PairedPeer] = []
-        do {
-            paired = try await trust.pairedPeers()
-        } catch {
-            logger.error(
-                "could not read the paired devices for a client",
-                metadata: ["error": .string(String(describing: error))]
-            )
-        }
-        let pairedByID = Dictionary(paired.map { ($0.deviceID, $0) }) { first, _ in first }
-
-        var documents: [PeerDocument] = []
-        for peer in paired {
-            documents.append(await peerDocument(deviceID: peer.deviceID, paired: peer))
-        }
-        for (deviceID, sighting) in sighted where pairedByID[deviceID] == nil {
-            documents.append(await unpairedDocument(deviceID: deviceID, sighting: sighting))
-        }
-
+        let state = await session.state
         return PeersDocument(
-            localDeviceID: runtime?.deviceID.hex ?? "",
-            localFingerprint: runtime?.deviceID.fingerprint ?? "",
+            localDeviceID: state.deviceID?.hex ?? "",
+            localFingerprint: state.deviceID?.fingerprint ?? "",
             localName: displayName,
-            // Paired first, then sighted-but-unpaired; by name inside each
-            // group, so the list does not reorder itself as links change state.
-            peers: documents.sorted {
+            peers: state.peers.map(Self.document).sorted {
                 ($0.isPaired ? 0 : 1, $0.name ?? $0.fingerprint)
                     < ($1.isPaired ? 0 : 1, $1.name ?? $1.fingerprint)
             },
-            pairingPort: pairingServer.map { UInt16($0.port) }
+            pairingPort: state.window.map { UInt16($0.port) },
+            pairingRequests: Self.waitingRequests(in: state).map(Self.document)
         )
     }
 
-    private func peerDocument(deviceID: SyncDeviceID, paired: PairedPeer) async -> PeerDocument {
-        let entry = progress[deviceID] ?? PeerProgress()
-        let sighting = sighted[deviceID]
-        let livePush = await livePushSetting(for: deviceID)
+    static func document(_ peer: SyncPeer) -> PeerDocument {
+        let isPaired = peer.paired != nil
         return PeerDocument(
-            deviceID: deviceID.hex,
-            fingerprint: deviceID.fingerprint,
-            // The same name every sentence about this peer uses — see
-            // ``PeerLabels/name(of:progress:paired:)``.
-            name: PeerLabels.name(of: deviceID, progress: progress, paired: paired),
-            platform: (entry.platform == .unknown ? paired.platform : entry.platform).rawValue,
-            isPaired: true,
-            isSighted: sighting != nil,
-            isAcceptingPairing: sighting?.advertisement.isAcceptingPairing ?? false,
-            linkState: entry.state,
-            livePush: livePush.isOn,
-            lastSyncedAt: entry.lastSyncedAt,
-            livePushChoice: livePush.choice.rawValue,
-            livePushDefault: Self.wireName(livePush.reason)
+            deviceID: peer.id.hex,
+            fingerprint: peer.id.fingerprint,
+            name: PeerLabels.name(of: peer),
+            platform: peer.platform.rawValue,
+            isPaired: isPaired,
+            isSighted: peer.sighting != nil,
+            isAcceptingPairing: peer.sighting?.advertisement.isAcceptingPairing ?? false,
+            link: isPaired ? peer.activity.linkStatus : .idle,
+            linkState: isPaired ? linkState(peer.activity.link) : "not paired",
+            // Live push to a device that is not paired is not a setting, it is
+            // impossible: off, with no choice and no default to explain.
+            livePush: isPaired && peer.livePush.isOn,
+            lastSyncedAt: peer.activity.lastSyncedAt,
+            livePushChoice: isPaired ? peer.livePush.choice.rawValue : nil,
+            livePushDefault: isPaired ? peer.livePush.reason.rawValue : nil
         )
     }
 
-    private func unpairedDocument(deviceID: SyncDeviceID, sighting: Sighting) async -> PeerDocument {
-        PeerDocument(
-            deviceID: deviceID.hex,
-            fingerprint: deviceID.fingerprint,
-            // The worst case for this whole helper: an unpaired peer's name is
-            // whatever anyone on the LAN put in a TXT record.
-            name: SafeText.oneLine(
-                ifPresent: sighting.advertisement.displayName ?? sighting.peer.instanceName,
-                limit: SafeText.nameLimit
-            ),
-            platform: sighting.advertisement.platform.rawValue,
-            isPaired: false,
-            isSighted: true,
-            isAcceptingPairing: sighting.advertisement.isAcceptingPairing,
-            linkState: "not paired",
-            // Off, and not "the default for this platform pair": live push to a
-            // device that is not paired is not a setting, it is impossible.
-            livePush: false,
-            lastSyncedAt: nil
-        )
+    /// A link's last event as ``SkrepkaIPC/PeerDocument/linkState`` spells it.
+    ///
+    /// For clients from before version 8, and the one place a failure this build
+    /// has no name for is spelled out — in words a peer can influence, so they
+    /// are sanitised as a name is.
+    /// - Parameter event: The most recent link report, if any.
+    /// - Returns: The status spelling for clients predating version 8.
+    static func linkState(_ event: LinkEvent?) -> String {
+        switch event {
+        case nil: "idle"
+        case .connecting: "connecting"
+        case .connected: "connected"
+        case .synced(let learned): learned > 0 ? "synced, learned \(learned)" : "synced"
+        case .pushed: "pushed"
+        case .failed(let error):
+            switch LinkFailure(error) {
+            case .other: "failed: \(SafeText.oneLine(String(describing: error), limit: SafeText.nameLimit))"
+            case let failure: "failed: \(failure.sentence)"
+            }
+        }
     }
 
     /// Exchanges indexes with every live peer now rather than on the timer.
     public func syncNow() async -> ActionDocument {
-        guard !links.isEmpty else { return .refused("no peers are paired with this device") }
-        for link in links.values { await link.resync() }
-        return .succeeded("asked \(links.count) peer\(links.count == 1 ? "" : "s") to sync")
+        let asked = await session.resync()
+        guard asked > 0 else { return .refused("no peers are paired with this device") }
+        return .succeeded("asked \(asked) peer\(asked == 1 ? "" : "s") to sync")
     }
 }

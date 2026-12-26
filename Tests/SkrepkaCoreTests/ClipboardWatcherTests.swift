@@ -82,55 +82,32 @@ struct ClipboardWatcherTests {
         #expect(await source.readCount == 1)
     }
 
-    @Test("Nothing is captured while paused")
-    func pauseSuppressesCapture() async {
-        let source = FakeClipboardSource()
-        let watcher = makeWatcher(source: source)
-        _ = await watcher.start()
-
-        await watcher.pause()
-        await source.put(text: "pasted back by Skrepka itself")
-        await watcher.checkForChange()
-
-        #expect(await source.readCount == 0)
-    }
-
-    @Test("Resuming discards what happened while paused")
-    func resumeDiscardsWhatHappenedWhilePaused() async throws {
-        let source = FakeClipboardSource()
+    @Test("Skrepka's own write is not captured, and a copy straight after it is")
+    func ownWriteIsSkipped() async throws {
+        let source = FakeClipboardSource(pushes: true)
         let watcher = makeWatcher(source: source)
         let stream = await watcher.start()
 
-        await watcher.pause()
+        // The user copies before the watcher hears which change was Skrepka's:
+        // two writes land, and only the first is named.
         await source.put(text: "pasted back by Skrepka itself")
+        await source.put(text: "copied by the user")
+        await watcher.makeOwnWrite { _ in (changeCount: 1, answer: ()) }
         await watcher.checkForChange()
-        await watcher.resume()
 
-        // The paused change is gone for good — a look straight after resume
-        // sees nothing new, because resume re-baselined onto it.
-        await watcher.checkForChange()
-        #expect(await source.readCount == 0)
-
-        // The next genuine copy still lands.
-        await source.put(text: "typed by the user")
-        await watcher.checkForChange()
-        let item = try #require(await next(stream)?.item)
-        #expect(item.text == "typed by the user")
+        #expect(try #require(await next(stream)?.item).text == "copied by the user")
     }
 
-    /// The race `AppCoordinator` opens on every paste: `pause()` and `resume()`
-    /// run either side of a write to the clipboard, and a check that has already
-    /// passed its guards is suspended in `sourceProvider` — off the actor, so
-    /// both of them get to run. Before the counter and the pause state were
-    /// re-read after each suspension, the resumed check read the *pasted* clip
-    /// and yielded it as a capture: a duplicate that reorders history, or, for a
-    /// concealed clip pasted as plain text, a new unconcealed row carrying the
-    /// secret into `syncIndex`.
+    /// The race every paste opens: a check that has already passed its guards
+    /// is suspended in `sourceProvider` while Skrepka writes. Resumed, it must
+    /// not read the *pasted* clip and yield it as a capture: a duplicate that
+    /// reorders history, or, for a concealed clip pasted as plain text, a new
+    /// unconcealed row carrying the secret to peers.
     ///
     /// Driven by a gate rather than by sleeping, so this asserts the ordering
     /// rather than outrunning it.
-    @Test("A paste that lands mid-check is not captured")
-    func pauseDuringACheckSuppressesTheCapture() async {
+    @Test("An own write that lands mid-check is not captured")
+    func ownWriteDuringACheckIsNotCaptured() async {
         let source = FakeClipboardSource(pushes: true)
         let gate = CheckGate()
         let watcher = ClipboardWatcher(
@@ -148,10 +125,8 @@ struct ClipboardWatcherTests {
         let check = Task { await watcher.checkForChange() }
         await gate.waitForFirstEntry()
 
-        // Exactly what pasting does, while the check above is suspended.
-        await watcher.pause()
         await source.put(text: "pasted back by Skrepka itself")
-        await watcher.resume()
+        await watcher.makeOwnWrite { _ in (changeCount: 2, answer: ()) }
 
         await gate.open()
         await check.value
@@ -159,10 +134,42 @@ struct ClipboardWatcherTests {
         #expect(await source.readCount == 0)
     }
 
-    /// The other half of the guard: a check that spans no pause still captures.
+    @Test("A captured copy is the newest until something else is on the clipboard")
+    func newestCopy() async throws {
+        let source = FakeClipboardSource(pushes: true)
+        let watcher = makeWatcher(source: source)
+        let stream = await watcher.start()
+        await source.put(text: "first")
+        await watcher.checkForChange()
+        let first = try #require(await next(stream)?.item)
+
+        #expect(await watcher.isNewest(first.id))
+        await source.put(text: "second")
+        #expect(await watcher.isNewest(first.id) == false)
+        await watcher.checkForChange()
+        #expect(await watcher.isNewest(first.id) == false)
+    }
+
+    @Test("A bounded watcher keeps only the newest decisions while its consumer is busy")
+    func boundedWatcherKeepsNewest() async {
+        let source = FakeClipboardSource(pushes: true)
+        let watcher = makeWatcher(source: source)
+        let stream = await watcher.start(maximumPendingDecisions: 2)
+        for text in ["first", "second", "third"] {
+            await source.put(text: text)
+            await watcher.checkForChange()
+        }
+        await watcher.stop()
+
+        var copies: [String] = []
+        for await decision in stream { copies.append(decision.item?.text ?? "") }
+        #expect(copies == ["second", "third"])
+    }
+
+    /// The other half of the guard: a check that spans no write still captures.
     /// Re-reading the state after a suspension must not turn every slow
     /// `sourceProvider` into a dropped copy.
-    @Test("A check suspended across no pause still captures")
+    @Test("A check suspended across no write still captures")
     func aSuspendedCheckStillCaptures() async throws {
         let source = FakeClipboardSource(pushes: true)
         let gate = CheckGate()

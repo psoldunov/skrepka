@@ -1,15 +1,18 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaLinuxUI
 
 /// `app.json`: the interface size survives a restart, and no file the user
 /// could leave behind stops the app starting or draws it at a size it refuses.
-@Suite("App preferences file")
+@Suite("App preferences file", .temporaryFolders)
 struct AppPreferencesTests {
+    /// A preferences file in the test's folder.
+    ///
+    /// - Returns: The file, not yet written.
     private static func temporaryFile() -> AppPreferencesFile {
-        let directory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-app-preferences-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let directory = TemporaryFolders.path("app-preferences")
         return AppPreferencesFile(
             url: directory.appending(path: "nested/app.json", directoryHint: .notDirectory))
     }

@@ -245,6 +245,9 @@ wider question of what the probe found, and nowhere else. `isBlocking` is
 derived from whether the finding has a `DiagnosticsProblem` counterpart, so the
 two cannot drift apart.
 
+**Later change.** `SessionProblem` is gone: its two cases are now part of
+`DiagnosticsProblem` itself.
+
 ## Tests
 
 Honest about what is testable:

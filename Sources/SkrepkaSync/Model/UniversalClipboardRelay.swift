@@ -45,7 +45,7 @@ public enum UniversalClipboardRelay {
     ///
     /// Something has to follow the folder: the folder itself is not a staged
     /// file.
-    public static func isStaged(_ url: URL) -> Bool {
+    static func isStaged(_ url: URL) -> Bool {
         guard url.isFileURL else { return false }
         let components = url.pathComponents
         let width = stagingFolder.count
@@ -111,16 +111,15 @@ public enum UniversalClipboardRelay {
         by deviceID: SyncDeviceID,
         at now: Date
     ) -> [MergeAction] {
-        [
-            .deleteLocally(contentHash: meta.contentHash),
-            .recordTombstone(
-                Tombstone(
-                    contentHash: meta.contentHash,
-                    deletedAt: max(now, meta.createdAt),
-                    deviceID: deviceID
-                )
-            ),
-        ]
+        let tombstone = HistoryRules.tombstone(
+            deleting: meta.contentHash,
+            createdAt: meta.createdAt,
+            isConcealed: meta.isConcealed,
+            by: deviceID,
+            now: now
+        )
+        return [.deleteLocally(contentHash: meta.contentHash)]
+            + (tombstone.map { [.recordTombstone($0)] } ?? [])
     }
 
     /// The URLs one file-list representation names, or none if it is not UTF-8

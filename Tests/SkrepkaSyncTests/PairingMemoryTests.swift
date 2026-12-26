@@ -55,7 +55,7 @@ struct PairingMemoryTests {
         answer.yield(true)
         answer.finish()
         _ = await serving.result
-        let pins = try await harness.serverTrust.pinnedDeviceIDs()
+        let pins = await harness.serverTrust.pinnedDeviceIDs
 
         #expect(pins.isEmpty)
         await pair.close()

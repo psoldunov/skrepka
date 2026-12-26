@@ -27,12 +27,12 @@ public struct DeviceCertificate: Sendable, Hashable {
     ///
     /// Carries no identity: the certificate is pinned by hash, and the name is
     /// only what a human sees in `openssl x509 -text`.
-    public static let commonName = "skrepka-device"
+    static let commonName = "skrepka-device"
 
     /// The subject alternative name. Present because a TLS stack expects one,
     /// and never checked — hostname verification is off on both sides and the
     /// pin is the whole of the check.
-    public static let subjectAlternativeName = "skrepka.local"
+    static let subjectAlternativeName = "skrepka.local"
 
     /// How long a generated certificate is valid for.
     ///
@@ -40,10 +40,10 @@ public struct DeviceCertificate: Sendable, Hashable {
     /// trusted by hash and the verification callback overrides BoringSSL's
     /// date checks along with everything else. A shorter window would only
     /// break re-pairing on a clock that had drifted.
-    public static let validity: TimeInterval = 60 * 60 * 24 * 365 * 10
+    static let validity: TimeInterval = 60 * 60 * 24 * 365 * 10
 
     /// Backdating, against a peer whose clock runs behind this one.
-    public static let clockSkewAllowance: TimeInterval = 60 * 60 * 24
+    static let clockSkewAllowance: TimeInterval = 60 * 60 * 24
 
     /// The certificate, DER-encoded. These exact bytes are what ``deviceID``
     /// hashes and what a peer pins.
@@ -62,7 +62,7 @@ public struct DeviceCertificate: Sendable, Hashable {
 
     /// The public key's canonical bytes, which is what the short authentication
     /// string hashes. See ``ShortAuthString``.
-    public let publicKeyBytes: Data
+    let publicKeyBytes: Data
 
     /// Adopts a certificate and key that already exist — read back from a
     /// keychain, a file, or a test fixture.
@@ -129,7 +129,7 @@ public struct DeviceCertificate: Sendable, Hashable {
 
     /// The public-key bytes of a certificate that arrived from a peer, for the
     /// short authentication string.
-    public static func publicKeyBytes(fromCertificateDER der: Data) throws -> Data {
+    static func publicKeyBytes(fromCertificateDER der: Data) throws -> Data {
         do {
             return Data(try Certificate(derEncoded: Array(der)).publicKey.subjectPublicKeyInfoBytes)
         } catch {

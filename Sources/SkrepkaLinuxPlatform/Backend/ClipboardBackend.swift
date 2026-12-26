@@ -1,39 +1,44 @@
 import Foundation
 import SkrepkaCore
 
+/// A live connection to a Linux clipboard: the source that watches it, and the
+/// owner that offers content on it.
+public protocol ClipboardSession: ClipboardSource {
+    /// When the latest foreign nonempty selection was observed, or nil before one.
+    ///
+    /// Synchronously reads mutex-protected state without an actor hop. The date
+    /// is recorded before reading bytes and also dates the resulting capture.
+    /// Own copies, handoffs, clipboard clears and completed reads leave it unchanged.
+    nonisolated var lastForeignCopyAt: Date? { get }
+
+    /// Connects, and returns once the clipboard's current contents are read.
+    func start() async throws
+
+    /// Puts a payload on the clipboard, keyed by MIME target on Wayland and by
+    /// selection-target name on X11 — which are the same strings for every
+    /// target that matters, because X11 toolkits have advertised MIME type
+    /// names as atoms for twenty years.
+    ///
+    /// - Parameter write: whether the write's own echo is a capture — see
+    ///   ``SelectionWrite``.
+    func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) async
+
+    /// Disconnects, giving up any selection it owns.
+    func stop() async
+}
+
+extension DataControlReader: ClipboardSession {}
+extension XFixesReader: ClipboardSession {}
+
 /// Picks a clipboard backend for this session and starts it.
 ///
 /// The one place the probe's decision becomes a running object. Everything
-/// above it — the watcher, the capture rules, the store — sees a
-/// ``SkrepkaCore/ClipboardSource`` and never learns which one.
+/// above it sees a ``ClipboardSession`` and never learns which one.
 public enum ClipboardBackend {
     /// A started backend, and what the probe found on the way to choosing it.
     public struct Running: Sendable {
-        public let source: any ClipboardSource
+        public let session: any ClipboardSession
         public let report: SessionProbe.Report
-
-        /// Puts a payload on the clipboard, keyed by MIME target on Wayland and
-        /// by selection-target name on X11 — which are the same strings for
-        /// every target that matters, because X11 toolkits have advertised MIME
-        /// type names as atoms for twenty years.
-        ///
-        /// - Parameter write: whether the write's own echo is a capture — see
-        ///   ``SelectionWrite``.
-        public func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) async {
-            switch source {
-            case let reader as DataControlReader: await reader.setSelection(payload, as: write)
-            case let reader as XFixesReader: await reader.setSelection(payload, as: write)
-            default: break
-            }
-        }
-
-        public func stop() async {
-            switch source {
-            case let reader as DataControlReader: await reader.stop()
-            case let reader as XFixesReader: await reader.stop()
-            default: break
-            }
-        }
     }
 
     public enum StartError: Error {
@@ -59,22 +64,21 @@ public enum ClipboardBackend {
         let report = SessionProbe().run(environment: environment)
         guard let backend = report.backend else { throw StartError.unsupportedSession(report) }
 
-        do {
+        // The name the probe connected to, not the one in this process's
+        // environment — they are the same in production and deliberately
+        // different under test.
+        let session: any ClipboardSession =
             switch backend {
             case .extDataControl, .wlrDataControl:
-                // The name the probe connected to, not the one in this
-                // process's environment — they are the same in production and
-                // deliberately different under test.
-                let reader = DataControlReader(backend, displayName: report.waylandDisplay)
-                try await reader.start()
-                return Running(source: reader, report: report)
+                DataControlReader(backend, displayName: report.waylandDisplay)
             case .xFixes:
-                let reader = XFixesReader(displayName: report.x11Display)
-                try await reader.start()
-                return Running(source: reader, report: report)
+                XFixesReader(displayName: report.x11Display)
             }
+        do {
+            try await session.start()
         } catch {
             throw StartError.backendFailed(report, error)
         }
+        return Running(session: session, report: report)
     }
 }

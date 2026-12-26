@@ -35,9 +35,16 @@ public enum GtkSession {
     /// the answer decides whether the picker can exist in this session rather
     /// than how it looks.
     ///
-    /// False on GNOME, whose Mutter implements no layer shell, and on X11.
+    /// False on GNOME, whose Mutter implements no layer shell, and on X11,
+    /// where the question is not put: the library asserts on an X display.
     public static var isLayerShellAvailable: Bool {
-        gtk_layer_is_supported() != 0
+        !isX11 && gtk_layer_is_supported() != 0
+    }
+
+    /// Whether the display GTK opened is an X server's rather than a Wayland
+    /// compositor's.
+    static var isX11: Bool {
+        skrepka_display_is_x11() != 0
     }
 
     /// The layer-shell protocol version the compositor speaks, or 0.

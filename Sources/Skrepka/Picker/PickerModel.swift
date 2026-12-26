@@ -7,8 +7,8 @@ import SkrepkaCore
 ///
 /// Makes no decisions about pasteboards or windows — the coordinator owns
 /// those. This is the seam that keeps the view declarative. The one piece of
-/// AppKit it touches is ``thumbnail(for:)``, which hands the list a decoded
-/// `NSImage` so a row does not resolve its own picture.
+/// AppKit it touches is ``pictures(for:leading:)``, which hands the list decoded
+/// `NSImage`s so a row does not resolve its own.
 @MainActor
 @Observable
 final class PickerModel {
@@ -16,8 +16,7 @@ final class PickerModel {
     var query = "" {
         didSet {
             guard query != oldValue else { return }
-            selectedIndex = 0
-            selectionSource = .keyboard
+            selection = selection.searching()
             refreshResults()
         }
     }
@@ -29,15 +28,8 @@ final class PickerModel {
     /// of scans of hundreds of entries inside one frame, on every keystroke.
     private(set) var results: [ClipSummary] = []
 
-    /// Index into ``results``. Clamped on every read of ``selection``.
-    private(set) var selectedIndex = 0
-
-    /// What moved the selection last.
-    ///
-    /// The list only scrolls to reveal a keyboard selection. Scrolling for a
-    /// hover means the list slides around under the pointer as it crosses rows,
-    /// which reads as the view fighting the user.
-    private(set) var selectionSource: SelectionSource = .keyboard
+    /// Which of ``results`` is selected. Its rows are always their ids.
+    private(set) var selection = PickerSelection<UUID>()
 
     /// Bumped every time the search field should take focus.
     ///
@@ -52,18 +44,17 @@ final class PickerModel {
     /// scroll position, the same reason ``focusToken`` exists.
     private(set) var scrollResetToken = 0
 
-    private var hasPointerMoved = false
-    private var firstPointerLocation: CGPoint?
-    private static let pointerMovementThreshold: CGFloat = 4
-
     private let store: HistoryStore
     /// Read by the empty state so it can say why the list is empty rather than
     /// assuming nobody has copied anything.
     let captureHealth: CaptureHealth
     private let matcher = Matcher()
     private let thumbnails: ThumbnailCache
-    private let filesNotes: SyncedFilesNoteCache
+    private let filesStatuses: SyncedFilesStatusCache
     private let transfers: TransferProgress
+    /// ``ClipSummary/lineCount`` of each row drawn so far. An entry's text never
+    /// changes, unless it lists files, and those rows show no line count.
+    @ObservationIgnored private var lineCounts: [UUID: Int] = [:]
 
     /// Sends a chosen entry back to the coordinator.
     var onChoose: ((ClipSummary, PasteStyle) -> Void)?
@@ -86,34 +77,39 @@ final class PickerModel {
         self.store = store
         self.transfers = transfers
         thumbnails = ThumbnailCache(store: store)
-        filesNotes = SyncedFilesNoteCache(store: store, fileLimit: fileLimit)
+        filesStatuses = SyncedFilesStatusCache(store: store, fileLimit: fileLimit)
         refreshResults()
         observeStore()
     }
 
     var isEmpty: Bool { results.isEmpty }
 
-    /// The row's picture, decoded once and cached.
+    /// What a row says and leads with.
+    func row(for item: ClipSummary) -> PickerRow {
+        PickerRow(
+            item,
+            lineCount: item.kind.isFileSystemEntry ? nil : lineCount(of: item),
+            filesStatus: filesStatuses.status(for: item),
+            sourceApp: item.sourceBundleID.flatMap(AppNameCache.shared.displayName(forBundleID:))
+        )
+    }
+
+    private func lineCount(of item: ClipSummary) -> Int {
+        if let known = lineCounts[item.id] { return known }
+        let count = item.lineCount
+        lineCounts[item.id] = count
+        return count
+    }
+
+    /// The pictures `visual` draws for a row, front first, decoded once and
+    /// cached.
     ///
     /// Asked for by the list as it builds each row, so only rows that are drawn
     /// read anything: `ClipSummary` no longer carries the bytes, and a
     /// `LazyVStack` builds about twenty rows for a history of thousands.
     /// Synchronous, so a row never draws a placeholder it then replaces.
-    func thumbnail(for item: ClipSummary) -> NSImage? {
-        thumbnails.image(for: item)
-    }
-
-    /// The icons of the files a row holds, front first, asked for and cached on
-    /// the same terms as ``thumbnail(for:)``. Empty for every row that holds
-    /// fewer than two files.
-    func stackImages(for item: ClipSummary) -> [NSImage] {
-        thumbnails.stackImages(for: item)
-    }
-
-    /// "contents not synced" for a file row from another device whose files
-    /// did not come, so pasting its names is never a surprise. Nil otherwise.
-    func filesNote(for item: ClipSummary) -> String? {
-        filesNotes.note(for: item)
+    func pictures(for item: ClipSummary, leading visual: PickerRow.Visual) -> [NSImage] {
+        thumbnails.pictures(for: item, leading: visual)
     }
 
     /// How far a row's bytes have got on their way from a peer, from 0 to 1,
@@ -123,11 +119,7 @@ final class PickerModel {
         transfers.fraction(for: item.id)
     }
 
-    var selection: ClipSummary? {
-        let results = results
-        guard !results.isEmpty else { return nil }
-        return results[min(selectedIndex, results.count - 1)]
-    }
+    private var selectedItem: ClipSummary? { selection.index.map { results[$0] } }
 
     /// Called once the panel is key, to put the caret in the search field.
     func requestSearchFocus() {
@@ -142,23 +134,18 @@ final class PickerModel {
     /// played out in front of them as the panel appeared.
     func reset() {
         query = ""
-        selectedIndex = 0
-        // After `query`, whose `didSet` would otherwise leave it at `.keyboard`
-        // and have the list animate after the first row as well.
-        selectionSource = .reset
-        hasPointerMoved = false
-        firstPointerLocation = nil
         scrollResetToken += 1
         // Unconditional: `query` was already empty on a second open, so its
         // `didSet` does not fire, and the panel is sized from `results`.
         refreshResults()
+        selection = PickerSelection(rows: selection.rows)
     }
 
     // MARK: - Results
 
     private func refreshResults() {
         results = matcher.filter(store.items, query: query)
-        selectedIndex = min(selectedIndex, max(0, results.count - 1))
+        selection = selection.showing(results.map(\.id))
         onResultsChange?()
     }
 
@@ -180,62 +167,32 @@ final class PickerModel {
         }
     }
 
-    // MARK: - Keyboard navigation
+    // MARK: - Moving the selection
 
-    func moveSelection(by offset: Int) {
-        let count = results.count
-        guard count > 0 else { return }
-        selectionSource = .keyboard
-        selectedIndex = (selectedIndex + offset).clamped(to: 0...(count - 1))
+    /// Moves the selection for a navigation key.
+    func move(_ move: PickerMove) {
+        selection = selection.moving(move)
     }
 
-    func selectFirst() {
-        selectionSource = .keyboard
-        selectedIndex = 0
+    /// The pointer entered a row.
+    func hover(_ item: ClipSummary) {
+        update(selection.hovering(over: item.id))
     }
 
-    func selectLast() {
-        selectionSource = .keyboard
-        selectedIndex = max(0, results.count - 1)
-    }
-
-    /// Hover selection, ignored until the pointer actually moves.
-    ///
-    /// The panel opens under wherever the cursor happens to be, and without
-    /// this the row beneath it is selected instantly — so Return pastes
-    /// something the user never chose.
-    func hoverSelect(_ item: ClipSummary) {
-        guard hasPointerMoved else { return }
-        guard let index = results.firstIndex(of: item) else { return }
-        selectionSource = .pointer
-        selectedIndex = index
-    }
-
-    /// Called as the pointer moves over the panel.
-    ///
-    /// `onContinuousHover` reports `.active` as soon as the cursor is inside,
-    /// which happens on open without the user moving anything — so hover only
-    /// counts once the position has actually changed.
+    /// The pointer is at a point of the panel.
     func notePointer(at location: CGPoint) {
-        guard let origin = firstPointerLocation else {
-            firstPointerLocation = location
-            return
-        }
-        guard !hasPointerMoved else { return }
-        let distance = hypot(location.x - origin.x, location.y - origin.y)
-        hasPointerMoved = distance > Self.pointerMovementThreshold
+        update(selection.pointerMoved(toX: location.x, y: location.y))
     }
 
-    /// Called while the list is scrolling, from any cause.
-    ///
-    /// A scroll slides rows under a stationary pointer, and every row that
-    /// passes beneath it reports a hover — so the selection races down the list
-    /// while the user is only trying to look at it. Distrusting hover again is
-    /// the same state the panel opens in: the pointer has to travel under its
-    /// own power before it may select anything.
+    /// The list is scrolling, from any cause.
     func noteScrolling() {
-        hasPointerMoved = false
-        firstPointerLocation = nil
+        update(selection.scrolled())
+    }
+
+    /// Stores `next` when it differs: the pointer and the scroll position report
+    /// many times a second, and every store redraws the view.
+    private func update(_ next: PickerSelection<UUID>) {
+        if next != selection { selection = next }
     }
 
     /// ⌘1–9 chooses that row outright.
@@ -246,8 +203,8 @@ final class PickerModel {
     }
 
     func chooseSelection(style: PasteStyle = .rich) {
-        guard let selection else { return }
-        onChoose?(selection, style)
+        guard let selectedItem else { return }
+        onChoose?(selectedItem, style)
     }
 
     // MARK: - Row actions
@@ -260,31 +217,18 @@ final class PickerModel {
     }
 
     func togglePinSelection() {
-        guard let selection else { return }
-        togglePin(selection)
+        guard let selectedItem else { return }
+        togglePin(selectedItem)
     }
 
     func delete(_ item: ClipSummary) {
-        let previousIndex = selectedIndex
         store.delete(item.id)
         refreshResults()
-        // Keep the selection where the deleted row was, so a run of deletes
-        // walks down the list rather than snapping back to the top.
-        selectedIndex = previousIndex.clamped(to: 0...max(0, results.count - 1))
     }
 
     func dismiss() {
         onDismiss?()
     }
-}
-
-/// What last moved the selection.
-enum SelectionSource {
-    case keyboard
-    case pointer
-    /// ``PickerModel/reset()`` put it back on the first row. The list goes back
-    /// to its top with it, so there is no row to scroll after.
-    case reset
 }
 
 extension Comparable {

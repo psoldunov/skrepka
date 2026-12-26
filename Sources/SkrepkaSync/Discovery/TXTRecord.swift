@@ -44,7 +44,7 @@ public struct TXTRecord: Sendable, Hashable {
 
         /// The `key=value` bytes with no length prefix — exactly one element of
         /// Avahi's `aay`.
-        public var rawBytes: [UInt8] {
+        var rawBytes: [UInt8] {
             guard let value else { return Array(key.utf8) }
             return Array(key.utf8) + [UInt8(ascii: "=")] + value
         }
@@ -65,11 +65,11 @@ public struct TXTRecord: Sendable, Hashable {
 
     /// RFC 6763 §6.1: one entry is length-prefixed by a single octet, so at
     /// most 255 bytes of `key=value` follow it.
-    public static let maximumEntryBytes = 255
+    static let maximumEntryBytes = 255
 
     /// RFC 6763 §6.2's advice, taken as a rule: keep the whole record inside a
     /// single 1500-byte Ethernet packet so it never has to be fragmented.
-    public static let maximumRecordBytes = 1300
+    static let maximumRecordBytes = 1300
 
     /// In advertised order. Order is not significant to DNS-SD, but keeping it
     /// makes a record byte-identical across runs, which is what lets a test

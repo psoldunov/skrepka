@@ -1,17 +1,11 @@
 import Foundation
+import SkrepkaRules
 import Testing
 
 @testable import SkrepkaSync
 
 /// Design §3's rule, the per-peer override that can beat it, and the two things
 /// that stop a push looping or leaking.
-///
-/// These are the assertions the phase document asks for as
-/// `SyncCoordinatorTests.livePushOffForApplePeers` and
-/// `livePushSuppressesEcho`. They live here rather than against the coordinator
-/// because the decisions themselves were put here — the coordinator holds a
-/// socket and a settings pane, and a rule that only exists inside it is a rule
-/// the Linux daemon will have to write a second time.
 @Suite("Live push policy")
 struct LivePushPolicyTests {
     // MARK: - The platform rule
@@ -195,5 +189,13 @@ struct LivePushPolicyTests {
     /// Past the thirty-second window the gate keeps only the hand-over.
     private func later(than now: Date) -> Date {
         now.addingTimeInterval(RecentHashes.defaultLifetime + 1)
+    }
+}
+
+extension LivePushGate {
+    /// Notes a copy and asks for it at once, as one with nothing to prepare.
+    mutating func admitCopy(_ contentHash: String, isConcealed: Bool, at now: Date) -> Bool {
+        let ticket = noteDeferredCopy(contentHash)
+        return admitDeferredCopy(contentHash, ticket: ticket, isConcealed: isConcealed, at: now)
     }
 }

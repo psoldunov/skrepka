@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -8,7 +9,7 @@ import Testing
 ///
 /// Plasma's login is that case: `skrepkad.service` is wanted by
 /// `default.target`, which the user manager reaches before KWin runs.
-@Suite("The daemon waits for a display")
+@Suite("The daemon waits for a display", .temporaryFolders)
 struct DisplayWaitTests {
     /// A Wayland display name nothing listens on, so the probe that follows
     /// the wait finds no compositor and never reaches the test machine's.
@@ -34,14 +35,22 @@ struct DisplayWaitTests {
         }
     }
 
+    /// A daemon with sync off, its data in the test's folder.
+    ///
+    /// - Parameters:
+    ///   - environment: The environment the daemon reads.
+    ///   - userManager: Where it asks for a display, if anywhere.
+    /// - Returns: The daemon, not started.
+    /// - Throws: What `Daemon.init` throws.
     private static func daemon(
         environment: [String: String], userManager: UserManagerSource? = nil
     ) throws -> Daemon {
         var options = DaemonOptions()
         options.syncEnabled = false
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-display-wait-\(UUID().uuidString)", directoryHint: .isDirectory)
-        return try Daemon(options: options, environment: environment, userManager: userManager)
+        options.dataDirectory = TemporaryFolders.path("display-wait")
+        let daemon = try Daemon(options: options, environment: environment, userManager: userManager)
+        TemporaryFolders.atEnd { await daemon.stop() }
+        return daemon
     }
 
     @Test("with a user-manager bus and no display, start leaves a wait running")

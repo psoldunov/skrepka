@@ -35,8 +35,11 @@ load-bearing:
   settings. No SwiftUI views, no `NSWindow`, no hotkey registration. It compiles
   on both platforms and most of the tests live here, so anything you want tested
   goes here.
-- `Sources/SkrepkaSync/` — the sync protocol, wire codec, merge engine and TLS
-  transport. Both platforms, and deliberately no dependency on `SkrepkaCore`.
+- `Sources/SkrepkaSync/` — the sync protocol, wire codec, merge engine, history
+  rules, TLS transport and `SyncSession`. Both platforms, and deliberately no
+  dependency on `SkrepkaCore`.
+- `Sources/SkrepkaRules/` — peer status, firewall advice and setting limits,
+  shared by both platforms' surfaces. Foundation only.
 - `Sources/Skrepka/` — the Mac app. SwiftUI scenes, `NSPanel` glue,
   `NSStatusItem`, hotkey registration, paste synthesis. Only what cannot run
   without a window server. `Package.swift` declares it on macOS alone.

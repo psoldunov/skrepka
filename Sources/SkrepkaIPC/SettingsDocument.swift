@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaRules
 
 /// The daemon's settings, as ``SkrepkaInterface/Member/settings`` answers them:
 /// what the Settings window's History and Sync panes draw, and what
@@ -19,11 +20,6 @@ public struct SettingsDocument: SkrepkaDocument, Hashable {
             self.maximumItems = maximumItems
             self.maximumAgeDays = maximumAgeDays
         }
-
-        /// The choices a client offers, in order — the macOS History pane's,
-        /// with 0 standing for its "Unlimited" and "Never".
-        public static let itemChoices = [100, 250, 500, 1000, 5000, 0]
-        public static let ageChoices = [1, 7, 30, 90, 365, 0]
     }
 
     /// Whether this device shares history with paired devices.
@@ -113,19 +109,8 @@ public struct SettingsDocument: SkrepkaDocument, Hashable {
 extension SettingsDocument {
     /// How large a copy of files may be and still have its contents synced.
     public struct FileSync: Codable, Sendable, Hashable {
-        /// The largest limit there is, in bytes: the protocol's payload ceiling.
-        ///
-        /// Restated from `SkrepkaSync.FileSyncLimit.ceiling`, because this
-        /// target is the CLI's and links nothing but D-Bus. The daemon's tests
-        /// link both and fail the moment the two disagree.
-        public static let ceiling = 32 * 1024 * 1024
-
-        /// What a client offers, smallest first — `FileSyncLimit.choices`,
-        /// restated and checked the same way. 0 is "don't sync file contents".
-        public static let choices = [0, 1, 5, 10, 20, 32].map { $0 * 1024 * 1024 }
-
-        /// The ceiling, which is what every daemon did before the setting.
-        public static let `default` = FileSync(maximumBytes: ceiling)
+        /// What every daemon did before the setting.
+        public static let `default` = FileSync(maximumBytes: SettingLimit.fileBytes.defaultValue)
 
         /// The largest copy of files whose contents sync, in bytes. 0 means
         /// file contents never sync — the one limit here where 0 is not "no

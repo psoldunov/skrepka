@@ -16,6 +16,8 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
     public let sourceBundleID: String?
     public let createdAt: Date
     public let isPinned: Bool
+    /// Last pin change, used by retention without changing the picker order.
+    public let pinnedAt: Date?
     public let isConcealed: Bool
     public let imageSize: ClipItem.ImageSize?
     /// Size of the copied content, when one could be measured.
@@ -52,6 +54,21 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
     /// nothing can render one yet.
     public let hasStackIcons: Bool
 
+    /// Creates a payload-free history row for listing and retention.
+    /// - Parameters:
+    ///   - id: The local row identity.
+    ///   - kind: The content kind.
+    ///   - text: The copied text or file names.
+    ///   - sourceBundleID: The originating application, when known.
+    ///   - createdAt: The most recent copy time, used for list order.
+    ///   - isPinned: Whether retention exempts the row.
+    ///   - isConcealed: Whether the row hides sensitive content.
+    ///   - imageSize: The image dimensions, when known.
+    ///   - byteCount: The locally measured content size.
+    ///   - fileCount: The number of copied files.
+    ///   - hasThumbnail: Whether a rendered preview is stored.
+    ///   - hasStackIcons: Whether file icons are stored.
+    ///   - pinnedAt: The recorded pin timestamp, or nil when none is stored.
     public init(
         id: UUID,
         kind: ClipKind,
@@ -64,7 +81,8 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         byteCount: Int?,
         fileCount: Int = 0,
         hasThumbnail: Bool,
-        hasStackIcons: Bool = false
+        hasStackIcons: Bool = false,
+        pinnedAt: Date? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -72,6 +90,7 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         self.sourceBundleID = sourceBundleID
         self.createdAt = createdAt
         self.isPinned = isPinned
+        self.pinnedAt = pinnedAt
         self.isConcealed = isConcealed
         self.imageSize = imageSize
         self.byteCount = byteCount
@@ -80,24 +99,27 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         self.hasStackIcons = hasStackIcons
     }
 
-    /// The content's size as the row subtitle shows it, or nil when there is
-    /// nothing to show.
+    /// How many lines of ``text`` have something on them, at least 1, ending one
+    /// wherever `Character.isNewline` would. For a file entry that counts names,
+    /// so a row never shows it there.
     ///
-    /// Decimal units, matching what Finder reports for the same file: the
-    /// `.file` style counts a kilobyte as 1000 bytes, so a row and Get Info do
-    /// not disagree about the same file.
-    ///
-    /// Withheld from a concealed entry along with everything else about it. A
-    /// password manager's payload is text and gets no size anyway, but the rule
-    /// belongs with the other one rather than resting on that.
-    ///
-    /// - Parameter locale: defaults to the user's, which is what the picker
-    ///   wants — a French Mac says `1,5 Mo` where an American one says
-    ///   `1.5 MB`. Named so tests can pin one; asserting against the machine's
-    ///   locale is a test that passes in Cupertino and fails in Zurich.
-    public func sizeText(locale: Locale = .autoupdatingCurrent) -> String? {
-        guard !isConcealed, let byteCount else { return nil }
-        return byteCount.formatted(.byteCount(style: .file, spellsOutZero: false).locale(locale))
+    /// Scans the whole text, which can be tens of megabytes: ask once, and only
+    /// for a row that is shown. By scalar, because finding the characters of a
+    /// long text takes many times longer.
+    public var lineCount: Int {
+        guard !isConcealed else { return 1 }
+        var count = 0
+        var isInLine = false
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x0A...0x0D, 0x85, 0x2028, 0x2029:
+                isInLine = false
+            default:
+                if !isInLine { count += 1 }
+                isInLine = true
+            }
+        }
+        return max(1, count)
     }
 
     /// Single-line preview, masked when the entry came from a password manager.
@@ -113,42 +135,6 @@ public struct ClipSummary: Identifiable, Sendable, Hashable {
         if let collapsed = PreviewText.collapsed(text, separator: separator) { return collapsed }
         if kind == .image, let imageSize { return imageSize.description }
         return kind.displayName
-    }
-
-    /// What the row calls this entry: "Image", or "3 Images" when it holds
-    /// several files.
-    ///
-    /// Counted from ``fileCount`` rather than from the lines of ``text``, so a
-    /// row only ever claims files it can actually paste back.
-    public var typeLabel: String {
-        guard kind.isFileSystemEntry, fileCount > 1 else { return kind.displayName }
-        return "\(fileCount) \(kind.pluralDisplayName)"
-    }
-
-    /// Line count of the original text, shown as "3 lines" on multi-line rows.
-    public var lineCount: Int {
-        guard !isConcealed else { return 1 }
-        return max(1, text.split(whereSeparator: \.isNewline).count)
-    }
-
-    /// The "3 lines" a row shows, or nil when there is nothing worth saying.
-    ///
-    /// A file entry never has one. Its text is a list of file names, so counting
-    /// lines counts files — and it counted them from names the pasteboard
-    /// supplied rather than from files Skrepka kept, which is how a copy of
-    /// three pictures came to read "1402 × 578 · 3 lines" while holding one.
-    /// ``typeLabel`` says it properly.
-    public var lineCountText: String? {
-        guard !kind.isFileSystemEntry, lineCount > 1 else { return nil }
-        return "\(lineCount) lines"
-    }
-
-    /// The `1402 × 578` a row shows, or nil when no single picture is being
-    /// described — a selection of several files is previewed by its first, and
-    /// labelling the row with that one's dimensions describes the other two.
-    public var imageSizeText: String? {
-        guard !isConcealed, fileCount <= 1, let imageSize else { return nil }
-        return imageSize.description
     }
 
     /// Whether this entry is a picture, for counting and for anything that

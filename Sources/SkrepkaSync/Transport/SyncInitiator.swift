@@ -29,7 +29,7 @@ import Foundation
 /// ``SyncPolicyError/refusedToSendOutsidePairing(_:)`` from their first
 /// ``SyncConnection/send(_:)``, before any bytes leave, so this side cannot ask
 /// a peer for history it has not yet agreed to trust.
-public actor SyncInitiator {
+actor SyncInitiator {
     private let connection: SyncConnection
     private let session: PairingSession
     private let trust: any TrustStore
@@ -63,7 +63,7 @@ public actor SyncInitiator {
     /// `expecting` has no default: a caller that genuinely does not know who it
     /// is about to meet — first contact, where there is nothing pinned yet —
     /// says so by passing nil, and one that does know cannot forget to say it.
-    public init(
+    init(
         connection: SyncConnection,
         session: PairingSession,
         trust: any TrustStore,
@@ -91,7 +91,7 @@ public actor SyncInitiator {
     /// The returned proposal is what the user is shown. Saving the peer is the
     /// caller's, after the two strings have been compared — this refuses only
     /// the failures a machine can see.
-    public func pair(at pairedAt: Date) async throws -> PairingProposal {
+    func pair(at pairedAt: Date) async throws -> PairingProposal {
         try await connection.send(session.pairRequest(at: pairedAt))
         let reply = try await expect(.pairConfirm)
         guard case .pairConfirm(let deviceID, let accepted, let remoteString) = reply else {
@@ -140,7 +140,7 @@ public actor SyncInitiator {
     /// certificate proved is what makes the pre-TLS claim unable to lie about
     /// anything that matters.
     @discardableResult
-    public func handshake() async throws -> PeerIdentity {
+    func handshake() async throws -> PeerIdentity {
         try await connection.send(session.localIdentity.hello)
         let reply = try await expect(.hello)
         guard let peer = PeerIdentity(hello: reply) else {
@@ -196,7 +196,7 @@ public actor SyncInitiator {
     /// inline limit is then measured over what actually travels. A bundle over
     /// this device's own file-size limit is withheld the same way, so the peer
     /// never shows a row waiting for bytes this device will not offer.
-    public func push(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws {
+    func push(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws {
         let filter = peerFilter.limitingFiles(to: await fileSync.maximumBytes)
         try await connection.send(
             .livePush(
@@ -219,7 +219,7 @@ public actor SyncInitiator {
     /// window. Each page is checked at the instant it lands rather than all of
     /// them at the end, because a large index pages over a long enough stretch
     /// that one reading of the clock would be the wrong one for most of it.
-    public func requestIndex(
+    func requestIndex(
         since cursor: Date?
     ) async throws -> (items: [SyncClipMeta], tombstones: [Tombstone]) {
         try await connection.send(.indexRequest(since: cursor))
@@ -251,7 +251,7 @@ public actor SyncInitiator {
     /// `onChunk` hears the running byte count after every chunk, for a progress
     /// bar. It is awaited between requests, so it must be quick — ``SyncExchange``
     /// hands it to ``TransferMonitor``, which only stores a number.
-    public func fetchPayload(
+    func fetchPayload(
         contentHash: String,
         key: RepresentationKey,
         atMost limit: Int = SyncLimits.maximumPayloadBytes,

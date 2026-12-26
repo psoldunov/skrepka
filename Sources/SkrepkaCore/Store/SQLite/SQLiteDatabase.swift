@@ -19,6 +19,8 @@
     /// uncontended mutex per call.
     final class SQLiteDatabase {
         private let handle: OpaquePointer
+        /// Statements ``run(_:_:)`` has prepared, by their SQL.
+        private var writes: [String: SQLiteStatement] = [:]
 
         /// Whether the linked library was built `SQLITE_THREADSAFE=1`.
         ///
@@ -73,11 +75,16 @@
             try SQLiteStatement(database: handle, sql: sql)
         }
 
-        /// Prepares, binds and runs a statement that returns no rows.
+        /// Binds and runs a statement that returns no rows, preparing it the first
+        /// time. A merge runs one statement hundreds of times, and preparing it
+        /// costs more than running it.
         func run(_ sql: String, _ values: [SQLiteValue] = []) throws {
-            let statement = try prepare(sql)
+            let statement = try writes[sql] ?? prepare(sql)
+            writes[sql] = statement
             try statement.bind(values)
             try statement.run()
+            // Lets go of the values, which may hold a whole payload.
+            try statement.reset()
         }
 
         /// Prepares, binds and reads every row, handing each to `read`.

@@ -3,22 +3,23 @@ import CGtk4
 /// The picker's floating window: an undecorated, keyboard-driven surface that
 /// appears over the frontmost app, hosting the one ``PickerPanel``.
 ///
-/// There are two ways to raise it, chosen by what the session offers. Where the
+/// There are three ways to raise it, chosen by ``PickerSurface``. Where the
 /// compositor speaks `zwlr_layer_shell_v1` — KWin and sway — it is an overlay
 /// layer surface with exclusive keyboard focus, which is the only Wayland
 /// mechanism that puts a keyboard-driven surface over the frontmost app without
 /// stealing its selection. That surface covers the whole output and is
 /// transparent outside the panel — see `PaletteWindow+Overlay.swift` for why.
-/// Where there is no layer-shell — every X11 session, and GNOME — it falls back
-/// to an ordinary undecorated toplevel the size of the panel; on X11 that
-/// toplevel is marked above/skip-taskbar and grabs the keyboard on map, the way
-/// rofi does, so the first keystroke after the hotkey still lands in the search
-/// field. See `PaletteWindow+Plain.swift`.
+/// On Wayland without it — GNOME — the same content goes in a maximized
+/// toplevel, so a click beside the panel still lands on the picker. On X11 it is
+/// an undecorated toplevel the size of the panel, marked above/skip-taskbar,
+/// which grabs the keyboard on map the way rofi does, so the first keystroke
+/// after the hotkey still lands in the search field. See
+/// `PaletteWindow+Plain.swift`.
 ///
 /// Either way it closes when it stops being what the user is working with, as
 /// the macOS panel closes when it resigns key: when keyboard focus moves to
-/// another window, and — on the overlay, where a click elsewhere lands on the
-/// overlay itself — when a click falls outside the panel. KWin moves focus off
+/// another window, and — on Wayland, where a click elsewhere lands on the
+/// picker's own window — when a click falls outside the panel. KWin moves focus off
 /// even an exclusive layer surface when another window is clicked (it treats
 /// exclusive and on-demand alike), and GDK turns that `wl_keyboard.leave` into
 /// the window going inactive; sway keeps focus there, and the click does the
@@ -41,12 +42,11 @@ public final class PaletteWindow {
         }
     }
 
-    /// Rows Page Up and Page Down move, matching the macOS picker.
-    public static let pageJump = 5
-
     /// Sends a decoded key press — or a click away — out; the window decides
     /// nothing.
     public var onCommand: ((PickerCommand) -> Void)?
+    /// Called once a row's context menu has closed.
+    var onMenuClosed: (() -> Void)?
 
     /// The panel the window hosts, for the controller to drive.
     let panel: PickerPanel
@@ -55,17 +55,16 @@ public final class PaletteWindow {
     let windowWidget: UnsafeMutablePointer<GtkWidget>
     private let keyController: OpaquePointer
     private let modifierWait: ModifierReleaseWait
-    /// The full-output overlay the panel is laid out in, on a layer-shell
-    /// session; nil for a plain window.
+    /// The overlay the panel is laid out in, in a window that covers the output
+    /// or the work area; nil for a plain window.
     var overlay: UnsafeMutablePointer<GtkWidget>?
+    /// Which kind of window this is.
+    private let kind = PickerSurface.current
     /// The panel's sizes at the interface size in force.
     var metrics = PaletteMetrics.standard
     /// How tall the panel wants to be for the rows on screen, before the
     /// output's ceiling — what both kinds of window size the panel by.
     var wantedHeight = PaletteMetrics.standard.minimumHeight
-    /// The tiles of the rows ``wantedHeight`` was last worked out for, so a
-    /// new interface size can work it out again.
-    private var sizedTiles: [PickerTile] = []
     /// The plain window's last size, so an unchanged resize is skipped.
     var lastPlainSize: (Int32, Int32)?
     /// Whether the window has been the active window since it was last shown.
@@ -99,27 +98,53 @@ public final class PaletteWindow {
 
         gtk_window_set_decorated(window, 0)
         gtk_widget_add_css_class(windowWidget, "skrepka-picker")
-        if GtkSession.isLayerShellAvailable {
+        switch kind {
+        case .layerShell:
             try buildOverlay()
-        } else {
+            Self.raiseAsOverlay(window)
+        case .maximized:
+            try buildOverlay()
+            GtkSignal.onChange(of: "maximized", on: UnsafeMutableRawPointer(window)) { [weak self] in
+                self?.keepMaximized()
+            }
+            dismissOnCloseRequest()
+        case .plain:
             buildPlainWindow()
         }
         connectKeys(keys)
         GtkSignal.onChange(of: "is-active", on: UnsafeMutableRawPointer(window)) { [weak self] in
             self?.activeChanged()
         }
-        panel.list.onMenuClosed = { [weak self] in self?.recheckFocusSoon() }
-        resize(for: [])
+        panel.list.onMenuClosed = { [weak self] in self?.menuClosed() }
+        resize()
     }
 
     // MARK: - Presenting
 
-    public func present() {
+    /// Shows the window and focuses the search field.
+    ///
+    /// - Parameter activationToken: The XDG activation token of the shortcut or
+    ///   tray click that asked, without which GNOME may refuse the window focus.
+    ///   A layer surface ignores it: it has the keyboard by its own mode.
+    public func present(activationToken: String? = nil) {
         modifierWait.cancel()
         hasBeenActive = false
+        if let activationToken, kind != .layerShell {
+            gtk_window_set_startup_id(window, activationToken)
+        }
+        keepMaximized()
         gtk_window_present(window)
         panel.list.scrollToTop()
         panel.searchBar.focus()
+    }
+
+    /// Asks for a maximized window again, on the one kind that needs it: before
+    /// every presentation, and when a person restores it — Super+Down on GNOME.
+    /// GTK keeps a restored window that way on later presentations, and with no
+    /// default size it comes back next to nothing.
+    private func keepMaximized() {
+        guard kind == .maximized, gtk_window_is_maximized(window) == 0 else { return }
+        gtk_window_maximize(window)
     }
 
     /// Hides the window, keeping it ready to open again — never destroys it, for
@@ -133,15 +158,9 @@ public final class PaletteWindow {
         gtk_widget_get_visible(windowWidget) != 0
     }
 
-    /// Sizes the panel to fit rows leading with `tiles`, clamped to the output.
-    /// The arithmetic is `PaletteMetrics`', over each row's tile rather than a
-    /// `ClipSummary`'s.
-    ///
-    /// - Parameter tiles: The tiles of the rows on screen, in order.
-    func resize(for tiles: [PickerTile]) {
-        sizedTiles = tiles
-        let metrics = metrics
-        wantedHeight = metrics.wantedHeight(rowHeights: tiles.map { metrics.rowHeight(for: $0) })
+    /// Sizes the panel to fit the rows of its list, clamped to the output.
+    func resize() {
+        wantedHeight = metrics.wantedHeight(rowHeights: panel.list.layout.heights)
         if let overlay {
             // The overlay covers the output whatever the panel's size, so only
             // the panel's place in it is laid out again — the layer surface
@@ -157,7 +176,7 @@ public final class PaletteWindow {
         guard metrics != self.metrics else { return }
         self.metrics = metrics
         panel.apply(metrics)
-        resize(for: sizedTiles)
+        resize()
     }
 
     /// Dismisses the picker as Escape would, unless its row menu is open — the
@@ -180,6 +199,12 @@ public final class PaletteWindow {
         guard hasBeenActive else { return }
         hasBeenActive = false
         dismissFromOutside()
+    }
+
+    /// Reports a closed row menu, then looks at focus again.
+    private func menuClosed() {
+        onMenuClosed?()
+        recheckFocusSoon()
     }
 
     /// Focus that left while the row menu was open was let go — the popup

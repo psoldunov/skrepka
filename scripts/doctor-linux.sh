@@ -133,7 +133,11 @@ if ((!FAST)); then
 	# builds out of. Pointed at a store by hand, it reports on everything the
 	# store indexed, the dependency checkouts under the scratch path included,
 	# hence the exclude.
+	#
+	# Swift 6.4 builds with Swift Build, which indexes into its arena's root,
+	# `out`. The older native build system keeps the store beside the products.
 	index_store="${bin_path}/index/store"
+	[[ -d "${index_store}" ]] || index_store="${PWD}/${SCRATCH}/out"
 	optional "dead code" periphery periphery scan --strict --quiet --skip-build \
 		--index-store-path "${index_store}" --index-exclude "**/${SCRATCH}/**/*"
 fi

@@ -60,6 +60,10 @@ nonisolated final class KeychainTrustStore: TrustStore {
 
     func savePairedPeer(_ peer: PairedPeer) async throws { try await peers.savePairedPeer(peer) }
 
+    func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
+        try await peers.refreshPeerIdentity(identity)
+    }
+
     func forgetPairedPeer(_ deviceID: SyncDeviceID) async throws {
         try await peers.forgetPairedPeer(deviceID)
     }

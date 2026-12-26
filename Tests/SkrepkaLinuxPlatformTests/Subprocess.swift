@@ -1,3 +1,4 @@
+import CWaylandClient
 import Foundation
 
 #if canImport(Glibc)
@@ -140,25 +141,25 @@ struct Subprocess {
 
     /// A pipe with one end wired to the child's `childEnd` descriptor.
     ///
-    /// The parent's end is closed **in the child** rather than merely inherited.
-    /// `posix_spawn` hands the child every descriptor the parent holds, so on
-    /// the standard-input side that would leave the child a writer on its own
-    /// input and reading EOF would never happen — which is a `wl-copy` hanging
-    /// forever on a clipping the parent already finished sending.
+    /// Both original ends close atomically on exec. The spawn dup2 action keeps
+    /// the child's standard stream open, including when source equals target.
+    ///
+    /// - Parameters:
+    ///   - actions: The spawn actions receiving the stream duplication.
+    ///   - childEnd: The child's standard stream descriptor.
+    ///   - executable: The executable named in a pipe creation failure.
+    /// - Returns: The parent's stream end and the original child end to close after spawning.
     private static func makePipe(
         _ actions: inout posix_spawn_file_actions_t,
         childEnd: Int32,
         executable: String
     ) throws -> (parent: Int32, child: Int32) {
         var ends: [Int32] = [-1, -1]
-        guard pipe(&ends) == 0 else { throw Failure.spawnFailed(executable, errno: errno) }
-        // Standard input reads, so the child takes the read end and the parent
-        // keeps the write end; every other stream is the other way round.
+        guard pipe2(&ends, O_CLOEXEC) == 0 else { throw Failure.spawnFailed(executable, errno: errno) }
         let isInput = childEnd == 0
         let forChild = isInput ? ends[0] : ends[1]
         let forParent = isInput ? ends[1] : ends[0]
         posix_spawn_file_actions_adddup2(&actions, forChild, childEnd)
-        posix_spawn_file_actions_addclose(&actions, forParent)
         return (parent: forParent, child: forChild)
     }
 

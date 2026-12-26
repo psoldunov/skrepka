@@ -13,7 +13,7 @@ import SkrepkaSync
 /// ``PeerRecordWatch`` for why this exists and what counts as a change.
 ///
 /// **Subscribed before any browser exists**, for the reason the service browse
-/// is: the signal library filters on interface and member, not path, so one
+/// is: the ordered signal stream filters on interface, not path, so one
 /// subscription taken at browse start hears every record browser this process
 /// will ever create. The one gap left is a signal arriving before the
 /// `RecordBrowserNew` reply has been read — avahi 0.8 starts the browser as it
@@ -34,48 +34,31 @@ extension AvahiDiscovery {
     /// without bound.
     static let unclaimedSignalLimit = 64
 
-    /// Subscribes to the three record-browser signals. Called by the browse
-    /// before `ServiceBrowserNew`.
+    /// Subscribes to every record-browser member before any browser is created.
+    /// Returns the single consumer task, preserving additions and removals in bus order.
     func subscribeToRecordSignals() async throws -> [Task<Void, Never>] {
-        let members = [
-            AvahiNames.RecordBrowser.itemNew,
-            AvahiNames.RecordBrowser.itemRemove,
-            AvahiNames.RecordBrowser.failure,
-        ]
-        var tasks: [Task<Void, Never>] = []
-        for member in members {
-            let stream = try await signals(interface: AvahiNames.RecordBrowser.interface, member: member)
-            tasks.append(
-                Task { [weak self] in
-                    for await message in stream {
-                        guard !Task.isCancelled else { return }
-                        await self?.receiveRecordSignal(message)
-                    }
-                })
-        }
-        return tasks
+        let stream = try await browserSignals(interface: AvahiNames.RecordBrowser.interface)
+        return [consumeBrowserSignals(stream)]
     }
 
     // MARK: - Following the service browser
 
-    /// The service browser reported `peer` on one interface and protocol.
-    func noteSighting(_ item: AvahiSignals.BrowseItem) {
-        let key = "\(item.interfaceIndex)/\(item.networkProtocol)"
-        let isNew = recordWatches[item.name] == nil
-        recordWatchSightings[item.name, default: []].insert(key)
-        guard isNew else { return }
-        recordWatches[item.name] = PeerRecordWatch(peer: item.peer)
-        browseTasks.append(Task { [weak self] in await self?.openRecordBrowser(for: item) })
+    /// Follows the record of the peer `item` is about for as long as the
+    /// service browser reports it anywhere, and under a report that stands.
+    func followRecord(of item: AvahiSignals.BrowseItem) {
+        guard let peer = browsed.peer(named: item.name) else { return stopFollowing(item.name) }
+        guard let watch = recordWatches[item.name] else {
+            recordWatches[item.name] = PeerRecordWatch(peer: peer)
+            browseTasks.append(Task { [weak self] in await self?.openRecordBrowser(for: item) })
+            return
+        }
+        recordWatches[item.name] = PeerRecordWatch(
+            peer: peer, current: watch.current, reported: watch.reported, records: watch.records)
     }
 
-    /// The service browser withdrew `peer` from one interface and protocol.
-    func noteDeparture(_ item: AvahiSignals.BrowseItem) {
-        let key = "\(item.interfaceIndex)/\(item.networkProtocol)"
-        recordWatchSightings[item.name]?.remove(key)
-        guard recordWatchSightings[item.name]?.isEmpty ?? true else { return }
-        recordWatchSightings[item.name] = nil
-        recordWatches[item.name] = nil
-        for (path, instance) in recordWatchPaths where instance == item.name {
+    private func stopFollowing(_ name: String) {
+        recordWatches[name] = nil
+        for (path, instance) in recordWatchPaths where instance == name {
             recordWatchPaths[path] = nil
             freeRecordBrowser(at: path)
         }
@@ -122,6 +105,7 @@ extension AvahiDiscovery {
 
     // MARK: - Signals
 
+    /// Applies one record-browser signal to its peer and reports advertisement changes.
     func receiveRecordSignal(_ message: DBusMessage) {
         guard let path = message.path else { return }
         guard let instance = recordWatchPaths[path] else {
@@ -134,7 +118,12 @@ extension AvahiDiscovery {
         case AvahiNames.RecordBrowser.itemRemove:
             guard let item = AvahiSignals.recordItem(message.body), let watch = recordWatches[instance]
             else { return }
-            recordWatches[instance] = watch.leaving(item.rdata)
+            let next = watch.leaving(
+                item.rdata, on: item.interfaceIndex, protocol: item.networkProtocol)
+            recordWatches[instance] = next
+            if let advertisement = next.reported, advertisement != watch.reported {
+                emit(.changed(next.changedPeer(advertisement)))
+            }
         case AvahiNames.RecordBrowser.failure:
             logger.notice(
                 "avahi stopped following a peer's record; changes to it will be missed",
@@ -158,11 +147,13 @@ extension AvahiDiscovery {
         }
     }
 
+    /// Decodes a TXT arrival and reports a changed or unreadable advertisement.
     private func recordArrived(_ body: [DBusValue], for instance: String) {
         guard let item = AvahiSignals.recordItem(body), item.recordType == AvahiNames.dnsTypeTXT,
             let watch = recordWatches[instance]
         else { return }
-        let (next, outcome) = watch.arriving(item.rdata)
+        let (next, outcome) = watch.arriving(
+            item.rdata, on: item.interfaceIndex, protocol: item.networkProtocol)
         recordWatches[instance] = next
         switch outcome {
         case .unchanged:
@@ -188,7 +179,6 @@ extension AvahiDiscovery {
     /// daemon has already gone, taking the objects with it.
     func forgetRecordWatches() {
         recordWatches = [:]
-        recordWatchSightings = [:]
         recordWatchPaths = [:]
         unclaimedRecordSignals = []
     }

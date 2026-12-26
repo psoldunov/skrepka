@@ -13,7 +13,7 @@ import SwiftUI
 /// app; paste-back is a convenience, and a user who wants to paste with ⌘V
 /// themselves is not misconfigured. The switch is what makes that true rather
 /// than merely stated: declining has to *turn the feature off*, because
-/// ``DiagnosticsProblem/ranked(storage:clipboardStatus:pasteBack:)`` badges the
+/// ``DiagnosticsProblem/primary(storage:clipboardStatus:pasteBack:)`` badges the
 /// menu bar for as long as paste-back is on and untrusted. A card that only
 /// said "skip it" would have moved the contradiction, not removed it.
 struct PasteBackCard: View {

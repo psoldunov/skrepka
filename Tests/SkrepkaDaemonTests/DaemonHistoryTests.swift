@@ -2,20 +2,26 @@ import Foundation
 import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
 
 /// The picker members act on the same stored rows the existing `History` member
 /// lists, so these tests keep the selector and ordering boundary local.
-@Suite("Daemon history members")
+@Suite("Daemon history members", .temporaryFolders)
 struct DaemonHistoryTests {
+    /// A daemon with sync off, its data in the test's folder.
+    ///
+    /// - Returns: The daemon, not started.
+    /// - Throws: What `Daemon.init` throws.
     private static func daemon() throws -> Daemon {
         var options = DaemonOptions()
         options.syncEnabled = false
-        options.dataDirectory = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-history-\(UUID().uuidString)", directoryHint: .isDirectory)
-        return try Daemon(options: options, environment: [:])
+        options.dataDirectory = TemporaryFolders.path("history")
+        let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
+        return daemon
     }
 
     private static func item(
@@ -40,7 +46,7 @@ struct DaemonHistoryTests {
     }
 
     private static func record(_ item: ClipItem, in daemon: Daemon) async {
-        _ = await daemon.historyStore.capture(item)
+        _ = await daemon.store.capture(item)
     }
 
     @Test("search keeps Matcher ranking, limits clips, and reports every match")
@@ -78,11 +84,11 @@ struct DaemonHistoryTests {
         let second = await daemon.setPinned(ClipSelector("1"), pinned: true)
         #expect(first.ok)
         #expect(second.ok)
-        #expect((try await daemon.historyStore.listing()).first?.summary.isPinned == true)
+        #expect((try await daemon.store.listing()).first?.summary.isPinned == true)
 
         let deleted = await daemon.delete(ClipSelector("1"))
         #expect(deleted.ok)
-        #expect(try await daemon.historyStore.listing().isEmpty)
+        #expect(try await daemon.store.listing().isEmpty)
     }
 
     @Test("clear counts removed entries and optionally keeps pins")
@@ -94,20 +100,11 @@ struct DaemonHistoryTests {
 
         let kept = await daemon.clear(keepingPinned: true)
         #expect(kept.detail == "cleared 1 entry")
-        #expect(try await daemon.historyStore.listing().map(\.summary.text) == ["pinned"])
+        #expect(try await daemon.store.listing().map(\.summary.text) == ["pinned"])
 
         let all = await daemon.clear(keepingPinned: false)
         #expect(all.detail == "cleared 1 entry")
-        #expect(try await daemon.historyStore.listing().isEmpty)
-    }
-
-    @Test("plain copy exposes only the text target and refuses entries without one")
-    func plainCopyTargets() {
-        let text = Data("hello".utf8)
-        let targets = Daemon.plainWritableTargets(
-            from: ["public.utf8-plain-text": text, "public.html": Data("<b>hello</b>".utf8)])
-        #expect(targets == ["text/plain;charset=utf-8": text])
-        #expect(Daemon.plainWritableTargets(from: ["public.png": Data([1])]).isEmpty)
+        #expect(try await daemon.store.listing().isEmpty)
     }
 
     @Test("preview refuses concealed and non-picture entries, and observes the byte limit")
@@ -181,7 +178,7 @@ struct DaemonHistoryTests {
         )
         await Self.record(image, in: daemon)
 
-        let listing = try #require(try await daemon.historyStore.listing().first)
+        let listing = try #require(try await daemon.store.listing().first)
         let document = Daemon.clipDocument(listing)
         #expect(document.lineCount == nil)
         #expect(document.imageWidth == 20)
@@ -206,9 +203,9 @@ struct DaemonHistoryTests {
             originDeviceID: device,
             representations: [RepresentationDescriptor(key: key, byteCount: 1)]
         )
-        try await daemon.historyStore.capture(meta, payloads: [:])
+        try await daemon.store.capture(meta, payloads: [:])
 
-        let listing = try #require(try await daemon.historyStore.listing().first)
+        let listing = try #require(try await daemon.store.listing().first)
         #expect(listing.representationTypes == ["public.png"])
         #expect(listing.localRepresentationTypes.isEmpty)
         #expect(Daemon.clipDocument(listing).hasPreview == false)

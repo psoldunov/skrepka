@@ -7,60 +7,69 @@ import Testing
 @testable import SkrepkaDaemon
 @testable import SkrepkaLinuxPlatform
 
-/// Turning wire-keyed bytes into a Linux selection, and back.
+/// Spelling a paste plan as a Linux selection.
 @Suite("Linux clipboard writer")
 struct ClipboardWriterTests {
-    @Test("a wire key becomes the Linux target, not the sender's own name")
-    func keysOffCanonicalNotOrigin() {
-        // `origin` is the *sender's* name for the representation, which is a
-        // macOS uniform type identifier when the sender was a Mac. Offering
-        // `public.utf8-plain-text` as an X11 target would advertise something
-        // no Linux application asks for, and the paste would come back empty.
-        let key = RepresentationKey(canonical: "text/plain;charset=utf-8", origin: "public.utf8-plain-text")
-        let targets = LinuxClipboardWriter.targets(for: [key: Data("hello".utf8)])
-        #expect(targets["text/plain;charset=utf-8"] == Data("hello".utf8))
-        #expect(targets["public.utf8-plain-text"] == nil)
+    private func targets(
+        kind: ClipKind = .text, _ held: [String: Data], files: [URL] = [], style: PasteStyle = .rich
+    ) throws -> [String: Data] {
+        let row = PastePlan.Row(
+            kind: kind,
+            contents: ClipContents(payload: ClipPayload(representations: held), fileURLs: files),
+            text: "",
+            contentHash: "",
+            isForeign: false
+        )
+        return LinuxClipboardWriter.targets(for: try #require(PastePlan(row, style: style) { _ in [] }))
     }
 
-    @Test("a key with no Linux target is dropped rather than invented")
-    func dropsUnmappableKeys() {
-        let key = RepresentationKey(canonical: "application/x-nothing-here")
-        #expect(LinuxClipboardWriter.targets(for: [key: Data([1, 2, 3])]).isEmpty)
+    @Test("a stored type becomes its Linux target, and one with no target is dropped")
+    func namesLinuxTargets() throws {
+        let held = [
+            PasteboardType.string: Data("hello".utf8), PasteboardType.html: Data("<b>hello</b>".utf8),
+            PasteboardType.rtfd: Data([1, 2, 3]),
+        ]
+
+        #expect(
+            try targets(held) == [
+                "text/plain;charset=utf-8": Data("hello".utf8), "text/html": Data("<b>hello</b>".utf8),
+            ])
+        #expect(try targets(held, style: .plainText) == ["text/plain;charset=utf-8": Data("hello".utf8)])
+        #expect(try targets([PasteboardType.rtfd: Data([1])]).isEmpty)
     }
 
-    @Test("an empty representation is dropped")
-    func dropsEmptyBytes() {
-        let key = RepresentationKey(canonical: "text/plain;charset=utf-8")
-        #expect(LinuxClipboardWriter.targets(for: [key: Data()]).isEmpty)
-    }
+    @Test("a local multi-file row offers every file in both list formats, and no text it did not have")
+    func offersEveryLocalFile() throws {
+        let files = [URL(filePath: "/home/deck/a.txt"), URL(filePath: "/home/deck/b.txt")]
 
-    /// Empty is a real answer and the caller must check it.
-    ///
-    /// Setting a selection with no targets claims the clipboard and serves
-    /// nothing, which loses whatever was on it — so both call sites guard on
-    /// this rather than passing an empty dictionary through.
-    @Test("nothing mappable produces an empty dictionary, not a nil-ish one")
-    func emptyIsAnAnswer() {
-        #expect(LinuxClipboardWriter.targets(for: [:]).isEmpty)
+        let targets = try targets(
+            kind: .file, [PasteboardType.fileURL: Data(files[0].absoluteString.utf8)], files: files)
+
+        #expect(
+            targets == [
+                "text/uri-list": Data("file:///home/deck/a.txt\r\nfile:///home/deck/b.txt".utf8),
+                "x-special/gnome-copied-files":
+                    Data("copy\nfile:///home/deck/a.txt\nfile:///home/deck/b.txt".utf8),
+            ])
     }
 }
 
 /// A clip submitted over the bus rather than read off the clipboard.
 @Suite("Client submissions")
 struct SubmissionTests {
+    /// A client can name the window that had focus, where a backend reading the
+    /// clipboard cannot, which makes the exclusion list work on GNOME.
     @Test("a submission becomes a snapshot the ordinary capture rules judge")
     func submissionGoesThroughCaptureRules() {
         let snapshot = LinuxSubmission.snapshot(
             representations: ["text/plain;charset=utf-8": Data("hello".utf8)],
             sourceApplication: "org.gnome.Nautilus",
-            isConcealed: false
+            isConcealed: false,
+            capturedAt: Date()
         )
         let decision = CaptureRules().decide(snapshot)
         let item = decision.item
         #expect(item?.text == "hello")
-        // A client can name the window that had focus, where a backend reading
-        // the clipboard genuinely cannot — which is what makes the user's
-        // exclusion list work on GNOME.
         #expect(item?.sourceBundleID == "org.gnome.Nautilus")
     }
 
@@ -69,7 +78,8 @@ struct SubmissionTests {
         let snapshot = LinuxSubmission.snapshot(
             representations: ["text/plain;charset=utf-8": Data("hunter2".utf8)],
             sourceApplication: nil,
-            isConcealed: true
+            isConcealed: true,
+            capturedAt: Date()
         )
         let decision = CaptureRules().decide(snapshot)
         #expect(decision.item == nil)
@@ -81,21 +91,22 @@ struct SubmissionTests {
         let snapshot = LinuxSubmission.snapshot(
             representations: ["text/plain;charset=utf-8": Data("hello".utf8)],
             sourceApplication: "org.keepassxc.KeePassXC",
-            isConcealed: false
+            isConcealed: false,
+            capturedAt: Date()
         )
         let rules = CaptureRules(excludedBundleIDs: ["org.keepassxc.KeePassXC"])
         #expect(rules.decide(snapshot).item == nil)
     }
 
+    /// The result is an empty snapshot, rejected as an unreadable clipboard is.
     @Test("a type this build cannot name is dropped, and nothing else is stored")
     func dropsUnmappableTypes() {
         let snapshot = LinuxSubmission.snapshot(
             representations: ["application/x-nothing-here": Data([1, 2, 3])],
             sourceApplication: nil,
-            isConcealed: false
+            isConcealed: false,
+            capturedAt: Date()
         )
-        // An empty snapshot, which `CaptureRules` rejects as empty — the same
-        // answer an unreadable clipboard gets.
         #expect(snapshot.representations.isEmpty)
         #expect(CaptureRules().decide(snapshot).item == nil)
     }

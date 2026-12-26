@@ -1,6 +1,7 @@
 import Foundation
 import SkrepkaCore
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -10,11 +11,14 @@ import Testing
 /// Two properties, and both are the kind that pass by accident and fail
 /// silently: the file has to be created `0600` rather than tightened into it
 /// afterwards, and the identity has to be the same one on every later read.
-@Suite("File-backed trust store")
+@Suite("File-backed trust store", .temporaryFolders)
 struct FileTrustStoreTests {
+    /// An empty directory inside the running test's folder.
+    ///
+    /// - Returns: The directory.
+    /// - Throws: The error that kept it from being created.
     static func temporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "skrepka-trust-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let url = TemporaryFolders.path("trust")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
@@ -45,7 +49,6 @@ struct FileTrustStoreTests {
     @Test("the key file is created 0600")
     func keyFileIsCreated0600() async throws {
         let directory = try Self.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "nested/device.key", directoryHint: .notDirectory)
 
         let store = try SQLiteHistoryStore(location: nil)
@@ -63,7 +66,6 @@ struct FileTrustStoreTests {
     @Test("the identity is stable across reads and across instances")
     func identityIsStable() async throws {
         let directory = try Self.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "device.key", directoryHint: .notDirectory)
         let store = try SQLiteHistoryStore(location: nil)
 
@@ -85,7 +87,6 @@ struct FileTrustStoreTests {
     @Test("an unreadable key is reported, never replaced")
     func refusesToReplaceAnUnreadableKey() async throws {
         let directory = try Self.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "device.key", directoryHint: .notDirectory)
         try Data("not a device identity".utf8).write(to: url)
         let before = try Data(contentsOf: url)
@@ -102,7 +103,6 @@ struct FileTrustStoreTests {
     @Test("the peer half is the store's, not a second copy")
     func delegatesPeersToTheStore() async throws {
         let directory = try Self.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let store = try SQLiteHistoryStore(location: nil)
         let trust = FileTrustStore(
             url: directory.appending(path: "device.key", directoryHint: .notDirectory),

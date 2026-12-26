@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 import Testing
 
 @testable import SkrepkaCLI
@@ -30,6 +31,7 @@ struct CLIPairingReportTests {
             isPaired: isPaired,
             isSighted: isSighted,
             isAcceptingPairing: !isPaired,
+            link: isPaired ? .up : .idle,
             linkState: isPaired ? "synced" : "idle",
             livePush: false,
             lastSyncedAt: lastSyncedAt
@@ -53,7 +55,7 @@ struct CLIPairingReportTests {
         #expect(text.contains("nothing else in sight"))
     }
 
-    @Test("a paired peer shows its link, and an unpaired one shows how to pair with it")
+    @Test("a paired peer shows its status, and an unpaired one shows how to pair with it")
     func peerSections() throws {
         let document = PeersDocument(
             localDeviceID: String(repeating: "b", count: 64),
@@ -65,9 +67,9 @@ struct CLIPairingReportTests {
             ],
             pairingPort: nil
         )
-        let text = PeersReport.text(document, timeZone: .gmt)
+        let text = PeersReport.text(document, now: try stamp() + 300, timeZone: .gmt)
         #expect(text.contains("  Studio  (11-22-33)  macos"))
-        #expect(text.contains("    link        synced"))
+        #expect(text.contains("    status      Synced 5 minutes ago"))
         #expect(text.contains("    live push   off"))
         #expect(text.contains("    last sync   01-02 03:04"))
         #expect(text.contains("  unnamed  (44-55-66)  macos"))

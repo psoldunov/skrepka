@@ -22,8 +22,7 @@ import Foundation
 ///   backend has one, event-driven or not — an event-driven backend bumps a
 ///   counter in its event handler. It answers "is this the same selection I
 ///   already saw?", which is what stops Skrepka's own paste-back from being
-///   recaptured, and what lets ``ClipboardWatcher/resume()`` discard whatever
-///   happened while it was paused without reading a byte of content.
+///   recaptured — see ``ClipboardWatcher/makeOwnWrite(_:)``.
 /// - ``changeNotifications()`` is the **schedule**. Returning a stream means
 ///   "I will tell you when to look"; returning `nil` means "I cannot, poll me".
 ///   It is defaulted to `nil`, so a polling backend writes two methods and an

@@ -165,6 +165,13 @@ struct WaylandBackendTests {
         }
     }
 
+    @Test("text is served under the names wl-copy gives it, and captured once as it was given")
+    func servesTextAliases() async throws {
+        try await BackendHarness.withWayland("aliases") { session, reader in
+            try await BackendHarness.assertServesTextAliases(session: session, reader: reader)
+        }
+    }
+
     /// Skrepka's own paste-back must not come back as a fresh capture from an
     /// unknown application — and when it does come back, it must carry the
     /// bytes Skrepka put there rather than an empty snapshot.
@@ -175,7 +182,7 @@ struct WaylandBackendTests {
             await reader.setSelection(["text/plain;charset=utf-8": Data("mine".utf8)], as: .copy)
             #expect(await BackendHarness.waitForChange(past: before, on: reader) != nil)
 
-            guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
+            guard case .ownWrite(let snapshot) = await reader.read(sourceBundleID: nil) else {
                 Issue.record("expected readable contents")
                 return
             }

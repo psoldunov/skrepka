@@ -2,9 +2,13 @@ import Foundation
 
 /// A peer that is speaking the protocol wrongly, as opposed to one that is
 /// speaking it and being refused.
-public enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertible {
+enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertible {
     /// The peer went away where an answer was required.
     case connectionClosed
+
+    /// The connection ended without the peer's side of the goodbye, so it may
+    /// have sent something that never arrived.
+    case closeUnanswered
 
     /// An index did not fit within the allowed number of pages.
     case indexOfferTooLarge
@@ -26,10 +30,12 @@ public enum SyncProtocolError: Error, Sendable, Hashable, CustomStringConvertibl
     /// chunks. Each chunk is inside the frame limit; their sum need not be.
     case payloadTooLarge(bytes: Int)
 
-    public var description: String {
+    var description: String {
         switch self {
         case .connectionClosed:
             "the peer closed the connection before answering"
+        case .closeUnanswered:
+            "the peer stopped answering"
         case .indexOfferTooLarge:
             "the index exceeds the \(SyncLimits.maximumIndexPages) page limit"
         case .indexEntryTooLarge:

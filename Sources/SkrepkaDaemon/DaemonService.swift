@@ -14,14 +14,12 @@ import SkrepkaSync
 /// that ships through a review queue and cannot be changed in step with the
 /// daemon.
 ///
-/// Every method here is thin on purpose: unpack the D-Bus arguments, call one
-/// method on ``Daemon``, encode the document. Nothing decides anything. A
-/// decision that lived here would be one the CLI and the extension could reach
-/// and the daemon's own tests could not.
+/// Binds the wire declarations to ``Daemon`` and broadcasts its change streams.
 public actor DaemonService {
     private let daemon: Daemon
     private let session: BusSession
     private let calls: CallGate<DBusMessage>
+    private let dispatch = CallDispatch<DBusMessage>()
     private let logger: Logger
     private var server: DBusObjectServer?
     private var historyTask: Task<Void, Never>?
@@ -66,27 +64,20 @@ public actor DaemonService {
     public func start() async throws {
         let connection = try await session.connection()
 
-        // `BusReplyConnection` rather than the live connection directly: the
-        // object server sends its method returns through this, and the live
-        // connection's `send(_:)` waits for a reply to each one — a reply a
-        // method return never gets — which parks the read loop after the first
-        // call. See `BusReplyConnection` for the whole of it.
         let server = DBusObjectServer(
             connection: BusReplyConnection(writer: connection),
             logger: logger
         )
-        await server.export(exportedObject())
+        let plan = exportPlan()
+        await server.export(plan.object)
         self.server = server
         startSignalPumps(on: connection)
-        // Every call the connection does not recognise as a reply reaches the
-        // gate, which has been its message handler since before the name was
-        // claimed. Opening it answers what it held while the daemon came up —
-        // the tray app's first calls, at login — and routes everything after
-        // straight here. `DBusObjectServer` answers the members it exports and
-        // returns `UnknownMethod` for the rest, which is what a D-Bus client
-        // expects.
-        await calls.open { [weak server] message in
-            await server?.handle(message: message)
+        await calls.open { [weak server, dispatch, waiting = plan.waiting] message in
+            let server = server
+            let key = waiting.contains(message.member ?? "") ? nil : message.sender
+            await dispatch.receive(message, orderedAs: key) { message in
+                await server?.handle(message: message)
+            }
         }
         logger.notice("exported \(SkrepkaInterface.name) on the session bus")
     }
@@ -98,6 +89,7 @@ public actor DaemonService {
     /// the connection out from under a caller that has not finished with it.
     /// The runner closes it last, after the daemon has stopped.
     public func stop() async {
+        await dispatch.stop()
         historyTask?.cancel()
         historyTask = nil
         pairingTask?.cancel()
@@ -113,48 +105,49 @@ public actor DaemonService {
     /// One pump per signal rather than one for all, because the signals mean
     /// different things to a subscriber and a client may want only one — a
     /// GNOME menu redraws on history and does not care about pairing.
+    ///
+    /// The history pump announces once as it starts, after subscribing so no
+    /// change falls between the two: a client that stayed subscribed across a
+    /// daemon restart would otherwise keep the old daemon's history until the
+    /// next copy.
+    ///
+    /// - Parameter connection: The bus connection the signals go out on.
     private func startSignalPumps(on connection: DBusClient.Connection) {
         historyTask = Task { [weak self] in
             guard let self else { return }
-            for await _ in await self.daemon.historyChanges() {
-                await self.emit(SkrepkaInterface.Signal.historyChanged, body: [], on: connection)
+            let changes = await self.daemon.historyChanges()
+            await self.emit(SkrepkaInterface.Signal.historyChanged, (), on: connection)
+            for await _ in changes {
+                await self.emit(SkrepkaInterface.Signal.historyChanged, (), on: connection)
             }
         }
         pairingTask = Task { [weak self] in
             guard let self else { return }
             for await proposal in await self.daemon.pairingProposals() {
-                guard let json = try? SkrepkaDocumentCoding.encode(proposal) else { continue }
-                await self.emit(
-                    SkrepkaInterface.Signal.pairingRequested,
-                    body: [.string(json)],
-                    on: connection
-                )
+                await self.emit(SkrepkaInterface.Signal.pairingRequested, proposal, on: connection)
             }
         }
         transfersTask = Task { [weak self] in
             guard let self else { return }
             for await transfers in await self.daemon.transferUpdates() {
-                // A snapshot that will not encode is skipped rather than
-                // reported: the next one replaces it, and `Transfers` answers
-                // the same state to whoever asks.
-                guard let json = try? SkrepkaDocumentCoding.encode(Daemon.document(transfers)) else {
-                    continue
-                }
                 await self.emit(
-                    SkrepkaInterface.Signal.transfersChanged, body: [.string(json)], on: connection)
+                    SkrepkaInterface.Signal.transfersChanged, Daemon.document(transfers), on: connection)
             }
         }
     }
 
-    private func emit(
-        _ member: String,
-        body: [DBusValue],
+    /// Broadcasts an encodable change. A later snapshot supersedes one that
+    /// cannot encode, and the current state remains readable through a call.
+    private func emit<Value>(
+        _ declaration: BusSignal<Value>,
+        _ value: Value,
         on connection: DBusClient.Connection
     ) async {
+        guard let body = try? declaration.body.encode(value) else { return }
         let signal = DBusRequest.createSignal(
             path: SkrepkaInterface.objectPath,
             interface: SkrepkaInterface.name,
-            name: member,
+            name: declaration.name,
             body: body
         )
         do {
@@ -165,7 +158,7 @@ public actor DaemonService {
             // daemon down — the state it was announcing is still readable by
             // calling the matching method.
             logger.debug(
-                "could not emit \(member)",
+                "could not emit \(declaration.name)",
                 metadata: ["error": .string(String(describing: error))]
             )
         }

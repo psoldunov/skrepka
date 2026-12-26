@@ -25,7 +25,8 @@ public struct SyncModel: Sendable, Hashable {
     public private(set) var pairingWindowEndsAt: Date?
     /// The pairing a person is being asked about.
     public private(set) var prompt: PairingPrompt?
-    /// Peers that dialled while ``prompt`` was already up, in arrival order.
+    /// Peers that dialled while ``prompt`` was already up, in arrival order, and
+    /// that the daemon still holds a request from.
     public private(set) var waiting: [PairingProposalDocument] = []
     public private(set) var notice: SyncNotice?
 
@@ -74,7 +75,7 @@ public struct SyncModel: Sendable, Hashable {
     public func applying(_ event: SyncEvent, now: Date) -> SyncTransition {
         switch event {
         case .refreshed(let document):
-            return SyncTransition(model: refreshed(document))
+            return SyncTransition(model: refreshed(document).promotingWaiting(now: now))
         case .unreachable(let failure):
             var next = self
             next.failure = failure
@@ -132,12 +133,18 @@ public struct SyncModel: Sendable, Hashable {
 
     // MARK: - Pieces
 
+    /// This model with the daemon's own account in place of what was pieced
+    /// together from its signals. Only the daemon knows which requests to pair
+    /// can still be answered; one older than version 8 does not say.
     func refreshed(_ document: PeersDocument) -> SyncModel {
         var next = self
         next.peers = document
         next.failure = nil
         if document.pairingPort == nil {
             next.pairingWindowEndsAt = nil
+        }
+        if let requests = document.pairingRequests {
+            next.waiting = requests.filter { $0.deviceID != prompt?.deviceID }
         }
         return next
     }

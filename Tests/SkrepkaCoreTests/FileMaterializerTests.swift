@@ -1,10 +1,11 @@
 import Foundation
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
 
-@Suite("Writing a peer's files to disk")
+@Suite("Writing a peer's files to disk", .temporaryFolders)
 struct FileMaterializerTests {
     static let hash = String(repeating: "c", count: 64)
 

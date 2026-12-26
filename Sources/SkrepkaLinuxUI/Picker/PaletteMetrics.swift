@@ -11,7 +11,7 @@ import SkrepkaCore
 /// stylesheet draws. What is *not* shared is the clamp: the Mac clamps against
 /// a laptop display, and the Linux test rig is a Steam Deck at **1280×800**,
 /// where the Mac's 540-point maximum is two thirds of the screen height.
-/// `height(rows:outputHeight:)` is the whole reason this type exists rather
+/// `ceiling(outputHeight:)` is the whole reason this type exists rather
 /// than a handful of constants.
 ///
 /// Pure arithmetic on purpose. Nothing here touches GTK, so the fit can be
@@ -66,17 +66,6 @@ public struct PaletteMetrics: Sendable, Equatable {
     /// screen being swallowed, not to grow the palette on a large one. A
     /// larger interface size raises the maximum, and the screen binds sooner.
     public static let maximumScreenFraction = 2.0 / 3.0
-
-    /// The height the palette wants for `rows`, fitted to a screen
-    /// `outputHeight` pixels tall.
-    ///
-    /// - Parameter outputHeight: the active output's height in pixels, or 0
-    ///   when it is not known yet — in which case only the fixed maximum
-    ///   applies, which is the same answer the Mac gives.
-    public func height(rows: [ClipSummary], outputHeight: Int32) -> Int32 {
-        let wanted = wantedHeight(rowHeights: rows.map(rowHeight(for:)))
-        return min(max(wanted, minimumHeight), ceiling(outputHeight: outputHeight))
-    }
 
     /// The height the panel wants for rows `rowHeights` tall, before any
     /// screen — the chrome and the empty state when there are none.
@@ -152,24 +141,15 @@ public struct PaletteMetrics: Sendable, Equatable {
     }
 
     /// Matches `PickerMetrics.rowHeight(for:)`.
-    func rowHeight(for item: ClipSummary) -> Int32 {
-        guard !item.isConcealed else { return standardRowHeight }
-        return rowHeight(isImage: item.hasThumbnail || item.hasStackIcons)
+    func rowHeight(for row: PickerRow) -> Int32 {
+        row.isTall ? imageRowHeight : standardRowHeight
     }
 
-    /// The height of a row that leads with `tile`.
+    /// Where `rows` go in the list, which ``PickerStyle`` pads by 6 pixels.
     ///
-    /// - Parameter tile: The row's leading visual.
-    /// - Returns: The taller height for a preview or a file stack.
-    func rowHeight(for tile: PickerTile) -> Int32 {
-        rowHeight(isImage: tile.isImageRow)
-    }
-
-    /// A row with a picture preview, or one with a kind tile.
-    ///
-    /// - Parameter isImage: Whether the row leads with a picture.
-    /// - Returns: The row's height.
-    func rowHeight(isImage: Bool) -> Int32 {
-        isImage ? imageRowHeight : standardRowHeight
+    /// - Parameter rows: The rows, in order.
+    /// - Returns: Their layout at these sizes.
+    func layout(of rows: [PickerRow]) -> PickerRowLayout {
+        PickerRowLayout(heights: rows.map(rowHeight(for:)), padding: scale.length(6))
     }
 }

@@ -49,24 +49,6 @@ struct SyncTextTests {
         #expect(SyncText.sentence(input) == expected)
     }
 
-    @Test(
-        "how long ago, to the minute",
-        arguments: [
-            (0.0, "just now"),
-            (59.0, "just now"),
-            (60.0, "1 minute ago"),
-            (125.0, "2 minutes ago"),
-            (3600.0, "1 hour ago"),
-            (7300.0, "2 hours ago"),
-            (90_000.0, "more than a day ago"),
-            (-30.0, "just now"),
-        ]
-    )
-    func ago(seconds: Double, expected: String) {
-        let now = SyncFixtures.now
-        #expect(SyncText.ago(now - seconds, now: now) == expected)
-    }
-
     @Test("a clock time is the zone's own, in 24 hours")
     func clock() throws {
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))

@@ -83,10 +83,9 @@
         ///
         /// Zero read as a measurement rather than as its absence is what made
         /// that row's subtitle say `0 × 0`, and both callers are written for the
-        /// nil this now returns instead: `ClipRecordMapping` falls back to
+        /// nil this now returns instead: `HistoryStore.capture(_:)` falls back to
         /// ``ClipItem/imageSize`` on the local capture path, and
-        /// ``HistoryStore/backfillPreview(_:into:)`` keeps the dimensions a peer
-        /// sent on the sync one. Neither can fire against a non-nil zero, so the
+        /// `HistoryRules` keeps the dimensions a peer sent on the sync one. Neither can fire against a non-nil zero, so the
         /// guard belongs here rather than in front of each of them.
         static func pixelSize(of image: NSImage) -> ClipItem.ImageSize? {
             guard let rep = image.representations.first,

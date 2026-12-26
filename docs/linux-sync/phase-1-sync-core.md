@@ -254,10 +254,10 @@ Three rules the engine encodes, and each gets its own test:
 2. **A tombstone beats an insert**, regardless of arrival order, until it
    expires.
 3. **Retention is not deletion.** The engine never emits `recordTombstone` for
-   an item that is merely absent locally. Absence means "evicted here", and
-   re-learning an evicted clip from a peer is correct behaviour — the local cap
-   simply re-evicts it. This is the single most important line in the model:
-   conflating the two verbs is how a sync feature quietly destroys history.
+   an item that is merely absent locally. A device skips unpinned offers its
+   retention would immediately remove, before fetching bytes. Newer rows
+   displace older ones locally; pinned rows always cross. Raising the limit
+   allows older rows to arrive at the next exchange.
 
 ## Tests
 

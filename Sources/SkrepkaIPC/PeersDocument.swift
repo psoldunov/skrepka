@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaRules
 
 /// One device, paired or merely visible.
 ///
@@ -31,9 +32,13 @@ public struct PeerDocument: Codable, Sendable, Hashable {
     /// while ``isSighted``.
     public let isAcceptingPairing: Bool
 
-    /// What the outbound link is doing: `idle`, `connecting`, `connected`,
-    /// `synced`, `pushed`, or a `failed: …` line. A string rather than an enum
-    /// for the reason ``ClipDocument/kind`` is one.
+    /// What the outbound link is doing, or nil from a daemon older than
+    /// interface version 8, which says it only in ``linkState``. ``status(now:)``
+    /// reads either.
+    public let link: LinkStatus?
+
+    /// ``link`` for a client older than version 8: `idle`, `connecting`,
+    /// `connected`, `synced`, `pushed`, or a `failed: …` line.
     public let linkState: String
 
     /// Whether live push is on for this peer, after the per-peer override has
@@ -53,8 +58,8 @@ public struct PeerDocument: Codable, Sendable, Hashable {
     /// this says what it is applying.
     public let livePushChoice: String?
 
-    /// Why live push is on or off while the user has chosen nothing, as one of
-    /// ``LivePushDefaultName``. Nil wherever ``livePushChoice`` is.
+    /// Why live push is on or off while the user has chosen nothing, as a
+    /// `LivePushDefault` raw value. Nil wherever ``livePushChoice`` is.
     ///
     /// Sent rather than rebuilt by each client from the two platforms, which
     /// would be design §3's rule written once per client — and a client that
@@ -81,6 +86,7 @@ public struct PeerDocument: Codable, Sendable, Hashable {
         isPaired: Bool,
         isSighted: Bool,
         isAcceptingPairing: Bool,
+        link: LinkStatus?,
         linkState: String,
         livePush: Bool,
         lastSyncedAt: Date?,
@@ -94,6 +100,7 @@ public struct PeerDocument: Codable, Sendable, Hashable {
         self.isPaired = isPaired
         self.isSighted = isSighted
         self.isAcceptingPairing = isAcceptingPairing
+        self.link = link
         self.linkState = linkState
         self.livePush = livePush
         self.lastSyncedAt = lastSyncedAt
@@ -113,21 +120,36 @@ public struct PeerDocument: Codable, Sendable, Hashable {
         public static let on = "on"
         public static let off = "off"
     }
+}
 
-    /// The values ``livePushDefault`` carries — `LivePushDefault`'s cases.
-    public enum LivePushDefaultName {
-        /// Two different systems, or two Linux machines: live push is the
-        /// point of pairing them.
-        public static let on = "on"
-        /// Two Apple devices, where Universal Clipboard already does this.
-        public static let offBetweenAppleDevices = "offBetweenAppleDevices"
-        /// Nothing says what the peer runs, or it runs something this build
-        /// does not recognise. On Linux a peer's platform is its link's: the one
-        /// the pairing recorded until the link connects, and its `hello`'s
-        /// after. So this is a peer with no link (sync is off), one paired from
-        /// this side that has not connected since, or one whose `hello` named a
-        /// platform newer than this daemon.
-        public static let offForUnrecognisedPlatform = "offForUnrecognisedPlatform"
+extension PeerDocument {
+    /// The line under the device's name, wherever this document is shown.
+    public func status(now: Date) -> PeerStatus {
+        guard isPaired else {
+            return PeerStatus(strangerWithFingerprint: fingerprint, isAcceptingPairing: isAcceptingPairing)
+        }
+        if link == nil, linkState.hasPrefix(Self.failurePrefix) {
+            return PeerStatus(failedBecause: String(linkState.dropFirst(Self.failurePrefix.count)))
+        }
+        return PeerStatus(
+            fingerprint: fingerprint,
+            link: link ?? Self.link(fromVersion7: linkState),
+            isSighted: isSighted,
+            lastSyncedAt: lastSyncedAt,
+            now: now
+        )
+    }
+
+    /// What a daemon older than version 8 puts before a failure's reason.
+    private static let failurePrefix = "failed: "
+
+    /// Reads a ``linkState`` that is not a failure.
+    private static func link(fromVersion7 state: String) -> LinkStatus {
+        switch state {
+        case "idle": .idle
+        case "connecting": .connecting
+        default: .up
+        }
     }
 }
 
@@ -149,12 +171,18 @@ public struct PeersDocument: SkrepkaDocument, Hashable {
     /// port. Nil when the window is closed.
     public let pairingPort: UInt16?
 
+    /// The requests to pair that still wait for this device's user, oldest
+    /// first. One a client has shown and no longer finds here can no longer be
+    /// answered. Nil from a daemon older than interface version 8.
+    public let pairingRequests: [PairingProposalDocument]?
+
     public init(
         localDeviceID: String,
         localFingerprint: String,
         localName: String,
         peers: [PeerDocument],
         pairingPort: UInt16?,
+        pairingRequests: [PairingProposalDocument]? = nil,
         version: UInt32 = SkrepkaInterface.version
     ) {
         self.version = version
@@ -163,5 +191,6 @@ public struct PeersDocument: SkrepkaDocument, Hashable {
         self.localName = localName
         self.peers = peers
         self.pairingPort = pairingPort
+        self.pairingRequests = pairingRequests
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
@@ -10,7 +11,7 @@ import Testing
     import Glibc
 #endif
 
-@Suite("Reading copied files into a bundle")
+@Suite("Reading copied files into a bundle", .temporaryFolders)
 struct FileBundleReaderTests {
     @Test("Every regular file is read, in copy order, and folders are skipped")
     func readsFilesSkipsFolders() throws {

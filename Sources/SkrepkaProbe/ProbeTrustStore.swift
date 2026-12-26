@@ -79,6 +79,10 @@ public actor ProbeTrustStore: TrustStore {
         try await peers.savePairedPeer(peer)
     }
 
+    public func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
+        try await peers.refreshPeerIdentity(identity)
+    }
+
     public func forgetPairedPeer(_ deviceID: SyncDeviceID) async throws {
         try await peers.forgetPairedPeer(deviceID)
     }
@@ -143,6 +147,8 @@ public enum ProbeError: Error, CustomStringConvertible {
     case couldNotWriteIdentity(path: String, code: Int32)
     case unknownCommand(String)
     case missingArgument(command: String, expected: String)
+    case noSuchDevice(String)
+    case ownDevice
 
     public var description: String {
         switch self {
@@ -152,6 +158,10 @@ public enum ProbeError: Error, CustomStringConvertible {
             "unknown command '\(name)'"
         case .missingArgument(let command, let expected):
             "'\(command)' needs \(expected)"
+        case .noSuchDevice(let prefix):
+            "no device starts with \(prefix)"
+        case .ownDevice:
+            "that is this device"
         }
     }
 }

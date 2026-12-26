@@ -32,14 +32,6 @@ public enum FileSyncLimit {
     /// The largest limit there is: ``SyncLimits/maximumPayloadBytes``.
     public static let ceiling = SyncLimits.maximumPayloadBytes
 
-    /// What a device syncs before anyone touches the setting — the ceiling,
-    /// which is what every build did before the setting existed.
-    public static let defaultBytes = ceiling
-
-    /// What a settings pane offers, smallest first. 0 is "don't sync file
-    /// contents".
-    public static let choices = [0, 1, 5, 10, 20, 32].map { $0 * megabyte }
-
     /// `bytes` brought into range: below zero is zero, past the ceiling is the
     /// ceiling. A value read from a file or a defaults domain goes through this
     /// before anything trusts it.
@@ -66,7 +58,7 @@ public enum FileSyncLimit {
 
     /// `payloads` without a bundle over `limit`, measured by the bytes that
     /// actually came rather than by any size a peer claimed for them.
-    public static func admitted(
+    static func admitted(
         _ payloads: [RepresentationKey: Data],
         under limit: Int
     ) -> [RepresentationKey: Data] {
@@ -76,7 +68,7 @@ public enum FileSyncLimit {
     /// The most a fetch of `key` may read: `budget`, and for a bundle no more
     /// than `limit` either — a peer that understated a bundle's size must not
     /// be able to deliver more than this device agreed to take.
-    public static func fetchCap(for key: RepresentationKey, budget: Int, limit: Int) -> Int {
+    static func fetchCap(for key: RepresentationKey, budget: Int, limit: Int) -> Int {
         isBundle(key) ? min(budget, limit) : budget
     }
 

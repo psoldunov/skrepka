@@ -13,9 +13,9 @@ import SkrepkaSync
 /// it, skrepkad publishes the one service it needs with ``MDNSAnnouncer`` and
 /// leaves avahi browsing and resolving, which it still does.
 ///
-/// **Only then.** Every publish goes to avahi first, including the one after an
-/// avahi restart, so a system whose configuration was changed to allow
-/// publishing moves back to avahi at the next publish.
+/// Every new advertisement goes to avahi first. A self-published record survives
+/// an avahi restart; a changed publishing configuration takes effect when the
+/// advertisement next needs rebuilding.
 extension AvahiDiscovery {
     /// Whether this device is published by ``MDNSAnnouncer`` rather than by
     /// avahi. `skrepka doctor` reports it as information, not as a problem.
@@ -83,11 +83,19 @@ extension AvahiDiscovery {
 
     /// A TXT-only change, re-announced by the responder rather than by avahi.
     func updateBySelf(_ descriptor: ServiceDescriptor, on announcer: MDNSAnnouncer) async throws {
+        let registration: ServiceRegistration
         do {
-            registrationValue = try await announcer.update(descriptor)
+            registration = try await announcer.update(descriptor)
         } catch {
             throw DiscoveryError.advertisingFailed(reason: "\(error)")
         }
+        guard self.announcer === announcer else {
+            // An update restarts a responder that had already been stopped.
+            await announcer.stop()
+            throw DiscoveryError.advertisingLost(
+                reason: "the record was withdrawn while it was being updated")
+        }
+        registrationValue = registration
         published = descriptor
     }
 

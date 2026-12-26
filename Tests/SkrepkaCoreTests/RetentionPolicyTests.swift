@@ -77,4 +77,13 @@ struct RetentionPolicyTests {
         ]
         #expect(policy.idsToEvict(from: entries, now: now).isEmpty)
     }
+
+    @Test("The schedule sweeps at once, and ends when cancelled", .timeLimit(.minutes(1)))
+    func scheduleSweepsAtOnce() async {
+        let (sweeps, continuation) = AsyncStream.makeStream(of: Void.self)
+        let schedule = Task { await RetentionPolicy.keepSweeping { continuation.yield() } }
+        for await _ in sweeps.prefix(1) {}
+        schedule.cancel()
+        await schedule.value
+    }
 }

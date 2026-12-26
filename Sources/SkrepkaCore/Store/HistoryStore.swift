@@ -38,6 +38,9 @@
         /// `HistoryStore+Projection.swift` for the one method that writes it.
         var projection = ClipProjection.empty
 
+        /// The last successful clear; pending local copies cannot cross it.
+        var lastClearedAt: Date?
+
         #if DEBUG
             /// Turned on by tests: every mutation then re-derives the projection
             /// from the store and records the first disagreement.
@@ -50,7 +53,7 @@
         #endif
 
         public var retention: RetentionPolicy {
-            didSet { applyRetention() }
+            didSet { sweepRetention() }
         }
 
         /// This device's sync identity, once it has one.
@@ -176,7 +179,7 @@
                 let deletion = (record.contentHash, record.isConcealed, record.createdAt)
                 context.delete(record)
                 // A deletion is a fact peers have to learn, or the next sync brings
-                // it straight back. Eviction is not — see applyRetention().
+                // it straight back. Eviction is not — see sweepRetention().
                 try recordDeletions(of: [deletion])
                 try context.save()
                 project(removals: [id])
@@ -197,16 +200,23 @@
         }
 
         /// Removes everything, optionally sparing pinned entries.
+        /// - Parameter keepingPinned: Whether pinned entries survive the clear.
+        ///
+        /// Hashes are read before the rows go: clearing is a deletion, so it
+        /// writes a tombstone per row except for concealed content. The same
+        /// fetch supplies the row IDs the projection needs for removal.
+        ///
+        /// Rows and tombstones land together or not at all. On failure the
+        /// context rolls back so autosave cannot commit a deletion without its
+        /// tombstone and let the next sync resurrect the row.
+        ///
+        /// Clearing writes the most tombstones at once, so it prunes expired
+        /// ones afterwards, separately from the transaction that removes rows.
         public func clear(keepingPinned: Bool = true) {
+            let clearedAt = Date()
             do {
                 let predicate: Predicate<ClipRecord>? =
                     keepingPinned ? #Predicate { !$0.isPinned } : nil
-                // The hashes have to be read before the rows go. That is the whole
-                // reason this is no longer a bare bulk delete: clearing history is
-                // a deletion, so it writes a tombstone per row — except for the
-                // concealed ones, which is why `isConcealed` is read here too. The
-                // ids come off the same fetch, because the projection names rows
-                // by id.
                 let doomed = try context.fetch(FetchDescriptor<ClipRecord>(predicate: predicate))
                 let deletions = doomed.map { record in
                     (record.contentHash, record.isConcealed, record.createdAt)
@@ -215,16 +225,13 @@
                 try context.delete(model: ClipRecord.self, where: predicate)
                 try recordDeletions(of: deletions)
                 try context.save()
+                lastClearedAt = clearedAt
                 project(removals: ids)
             } catch {
-                // Same reason as delete(_:): rows and tombstones land together or
-                // not at all.
                 context.rollback()
                 reload()
                 SkrepkaLog.store.error("Failed to clear history: \(error.localizedDescription)")
             }
-            // Same reason as delete(_:), and the path that writes the most of them
-            // at once.
             pruneExpiredTombstones()
         }
 
@@ -235,7 +242,7 @@
                 guard let record = try record(withID: id) else { return }
                 change(record)
                 try context.save()
-                project(upserts: [record])
+                project(upserts: [ClipRecordMapping.summary(from: record)])
             } catch {
                 // Same reason as capture(_:): a delta that never got published
                 // leaves the list describing a store that has moved on.

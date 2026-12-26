@@ -5,10 +5,10 @@ import Foundation
 ///
 /// The macOS row uses `Date.formatted(.relative(presentation: .numeric))`,
 /// which reads the system locale. This is its Linux counterpart, spelled out
-/// rather than borrowed for two reasons: it is deterministic, so the subtitle
-/// assembly in ``PickerRowTextBuilder`` can be tested against exact strings
-/// without pinning a locale, and it reads the same on the Steam Deck whatever
-/// the desktop's locale, which is what keeps the port looking like the Mac.
+/// rather than borrowed for two reasons: it is deterministic, so it can be
+/// tested against exact strings without pinning a locale, and it reads the same
+/// on the Steam Deck whatever the desktop's locale, which is what keeps the port
+/// looking like the Mac.
 ///
 /// Numeric presentation only — "1 minute ago", never "a minute ago" — matching
 /// the `.numeric` the macOS picker asks for.

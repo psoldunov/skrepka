@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 
 /// The canned answers the demo's fake daemon gives: a Steam Deck paired with
 /// a Mac, with a Linux laptop in sight, and a history worth counting.
@@ -27,7 +28,7 @@ enum DemoDocuments {
             localDeviceID: String(repeating: "12", count: 32),
             localFingerprint: "1A2B-3C4D-5E6F-7A8B",
             localName: "steamdeck",
-            peers: [mac(), laptop()],
+            peers: [mac(), desktop(), laptop()],
             pairingPort: nil
         )
     }
@@ -41,11 +42,30 @@ enum DemoDocuments {
             isPaired: true,
             isSighted: true,
             isAcceptingPairing: false,
+            link: .up,
             linkState: "synced",
             livePush: true,
             lastSyncedAt: Date() - 90,
             livePushChoice: PeerDocument.LivePushChoiceName.followsPlatformDefault,
-            livePushDefault: PeerDocument.LivePushDefaultName.on
+            livePushDefault: LivePushDefault.on.rawValue
+        )
+    }
+
+    private static func desktop() -> PeerDocument {
+        PeerDocument(
+            deviceID: String(repeating: "cd", count: 32),
+            fingerprint: "CDCDCDCD",
+            name: "workstation",
+            platform: "linux",
+            isPaired: true,
+            isSighted: true,
+            isAcceptingPairing: false,
+            link: .failed(.noAnswer),
+            linkState: "failed: \(LinkFailure.noAnswer.sentence)",
+            livePush: false,
+            lastSyncedAt: Date() - 7200,
+            livePushChoice: PeerDocument.LivePushChoiceName.off,
+            livePushDefault: LivePushDefault.on.rawValue
         )
     }
 
@@ -58,11 +78,22 @@ enum DemoDocuments {
             isPaired: false,
             isSighted: true,
             isAcceptingPairing: true,
+            link: .idle,
             linkState: "not paired",
             livePush: false,
             lastSyncedAt: nil
         )
     }
+
+    private static let unseen = DiagnosticsDocument.Finding(
+        headline: "Other devices can't be found",
+        detail: """
+            Skrepka cannot see the local network, so it cannot find other devices. \
+            Reason: avahi-daemon is not running. Check that this device is on a \
+            network. Skrepka tries again by itself.
+            """,
+        isBlocking: false
+    )
 
     static func diagnostics(withProblems: Bool) -> DiagnosticsDocument {
         DiagnosticsDocument(
@@ -98,8 +129,7 @@ enum DemoDocuments {
                 lastCapturedAt: Date() - 240,
                 mode: "0600"
             ),
-            problems: withProblems
-                ? ["Nothing on this network can find this device: avahi-daemon is not running."] : []
+            findings: withProblems ? [unseen] : []
         )
     }
 }

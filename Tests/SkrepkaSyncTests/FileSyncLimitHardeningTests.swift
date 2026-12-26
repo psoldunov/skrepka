@@ -61,6 +61,7 @@ struct FileSyncLimitHardeningTests {
         _ = try? await served
     }
 
+    /// Refuses understated payload sizes while preserving the committed metadata outcome.
     @Test("A bundle whose size a peer understated is refused, not stored past the limit")
     func understatedSizeIsRefused() async throws {
         let harness = try await LoopbackHarness()
@@ -84,9 +85,8 @@ struct FileSyncLimitHardeningTests {
         let clientStore = FakeHistoryStore()
         let runtime = FileSyncExchangeTests.runtime(
             harness: harness, store: clientStore, fileSync: FileSyncPolicy(maximumBytes: 1_024))
-        await #expect(throws: SyncProtocolError.self) {
-            _ = try await SyncExchange(runtime: runtime, initiator: initiator).run()
-        }
+        let outcome = try await SyncExchange(runtime: runtime, initiator: initiator).run()
+        #expect(outcome.payloadFailure is SyncProtocolError)
         #expect(await clientStore.payload(for: Self.fileHash, key: FileBundle.key) == nil)
 
         await pair.close()

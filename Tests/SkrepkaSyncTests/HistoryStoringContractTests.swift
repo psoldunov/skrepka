@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaProbe
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaSync
@@ -19,7 +20,7 @@ import Testing
 /// `SkrepkaCoreTests.HistoryStoringTests` still runs the wider suite against
 /// every real history engine, and between the two every conformance in the
 /// build is covered.
-@Suite("History storing contract")
+@Suite("History storing contract", .temporaryFolders)
 struct HistoryStoringContractTests {
     static let device = SyncDeviceID(certificateDER: Data("contract-device".utf8))
     static let key = RepresentationKey(canonical: "text/plain;charset=utf-8")
@@ -41,9 +42,11 @@ struct HistoryStoringContractTests {
             },
         ]
 
+        /// A path for one engine's history, inside the test's folder.
+        ///
+        /// - Returns: The path. Nothing is created at it.
         private static func scratchDirectory() -> URL {
-            FileManager.default.temporaryDirectory
-                .appending(path: "skrepka-contract-\(UUID().uuidString)")
+            TemporaryFolders.path("contract")
         }
     }
 

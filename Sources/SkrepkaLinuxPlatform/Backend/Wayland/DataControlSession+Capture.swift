@@ -16,8 +16,28 @@ extension DataControlSession {
     /// number into a ring buffer that is not drained until the connection is
     /// flushed. So the write ends have to outlive a flush, and the only place
     /// that can sequence a request, a flush and a close is the loop.
-    func beginCapture(from offer: OpaquePointer, targets: [String]) {
-        pendingCapture = PendingCapture(offer: offer, targets: targets)
+    ///
+    /// - Parameters:
+    ///   - offer: The selection to read.
+    ///   - targets: What it advertised.
+    ///   - detectedAt: When the change was seen, which dates the capture.
+    func beginCapture(from offer: OpaquePointer, targets: [String], detectedAt: Date) {
+        pendingCapture = PendingCapture(offer: offer, targets: targets, detectedAt: detectedAt)
+    }
+
+    /// Skrepka's own write, read from the bytes it holds.
+    ///
+    /// - Parameter detectedAt: When the selection change was seen.
+    /// - Returns: The write as a clipboard read.
+    func ownedSnapshot(at detectedAt: Date) -> PasteboardRead {
+        .ownWrite(
+            LinuxSnapshotBuilder.snapshot(
+                offeredTargets: ownedPayload.keys.sorted(),
+                payloads: ownedPayload,
+                concealedHintSecret: false,
+                capturedAt: detectedAt
+            )
+        )
     }
 
     /// Drops an in-flight capture and everything it was reading.
@@ -38,23 +58,24 @@ extension DataControlSession {
     ///
     /// Runs on the loop, between draining the event queue and flushing, so the
     /// descriptors it hands over are still open when libwayland sends them.
+    ///
+    /// Every pipe failing to open is file-descriptor exhaustion, not an empty
+    /// clipboard, so it is reported as unreadable.
     func startPendingCapture() {
         guard let pending = pendingCapture else { return }
         pendingCapture = nil
 
         let wanted = targetsWorthReading(offered: pending.targets)
         guard !wanted.isEmpty else {
-            publishNothingReadable(offeredTargets: pending.targets)
+            publishNothingReadable(pending)
             return
         }
 
         captureTargets = pending.targets
+        captureDetectedAt = pending.detectedAt
         isCapturing = true
         openTransfers(for: wanted, from: pending.offer)
 
-        // Every pipe failed to open — a file-descriptor exhaustion, not an
-        // empty clipboard. Reported as unreadable so it does not read as a user
-        // with nothing on their clipboard.
         if inbound.isEmpty {
             isCapturing = false
             publish(.unreadable)
@@ -63,12 +84,14 @@ extension DataControlSession {
 
     /// Ranked rather than in the order the owner advertised, so the pipes are
     /// opened richest-first and a clipboard offering more targets than Skrepka
-    /// reads costs nothing for the ones it does not want.
+    /// reads costs nothing for the ones it does not want. The privacy hint is
+    /// not a representation, but it decides whether the others may be stored, so
+    /// it is asked for whenever offered.
+    ///
+    /// - Parameter targets: What the owner advertised.
+    /// - Returns: The targets to read, the privacy hint first.
     private func targetsWorthReading(offered targets: [String]) -> [String] {
         var wanted = LinuxRepresentationMap.interestingTargets.filter(targets.contains)
-        // The privacy hint is not a representation and is not in that list, but
-        // it decides whether any of the others may be stored — so it is asked
-        // for whenever it is offered.
         if targets.contains(PrivacyMarkers.kdePasswordManagerHint) {
             wanted.insert(PrivacyMarkers.kdePasswordManagerHint, at: 0)
         }
@@ -79,13 +102,16 @@ extension DataControlSession {
     /// targets that were on offer, which is what lets
     /// `CaptureRules.emptyReason(declaredTypes:)` call it empty rather than
     /// unreadable.
-    private func publishNothingReadable(offeredTargets targets: [String]) {
+    ///
+    /// - Parameter pending: The capture that had no target worth reading.
+    private func publishNothingReadable(_ pending: PendingCapture) {
         publish(
             .contents(
                 LinuxSnapshotBuilder.snapshot(
-                    offeredTargets: targets,
+                    offeredTargets: pending.targets,
                     payloads: [:],
-                    concealedHintSecret: false
+                    concealedHintSecret: false,
+                    capturedAt: pending.detectedAt
                 )
             )
         )
@@ -104,21 +130,18 @@ extension DataControlSession {
     ///
     /// Returns the read end, already non-blocking, or nil when the pipe could
     /// not be set up — in which case both ends are closed rather than leaked.
+    /// - Parameters:
+    ///   - offer: The compositor offer receiving the write end.
+    ///   - target: The MIME type requested from the offer.
     private func openTransferPipe(offer: OpaquePointer, target: String) -> Int32? {
         var ends: [Int32] = [-1, -1]
-        guard pipe(&ends) == 0 else { return nil }
-        // Neither end should survive into a child process. Skrepka spawns none
-        // today; the Phase 6 daemon may, and a leaked clipboard pipe there is a
-        // transfer that never reaches EOF.
-        for end in ends { _ = fcntl(end, F_SETFD, FD_CLOEXEC) }
+        guard pipe2(&ends, O_CLOEXEC) == 0 else { return nil }
         guard makeNonBlocking(ends[0]) else {
             close(ends[0])
             close(ends[1])
             return nil
         }
         binding.receive(offer: offer, mimeType: target, fileDescriptor: ends[1])
-        // Closed only after the loop's next successful flush — see the note on
-        // `beginCapture(from:targets:)`. Held here until then.
         queuedWriteEnds.append(ends[1])
         return ends[0]
     }
@@ -154,7 +177,8 @@ extension DataControlSession {
                 LinuxSnapshotBuilder.snapshot(
                     offeredTargets: captureTargets,
                     payloads: payloads,
-                    concealedHintSecret: concealed
+                    concealedHintSecret: concealed,
+                    capturedAt: captureDetectedAt
                 )
             )
         )
@@ -167,4 +191,5 @@ extension DataControlSession {
 struct PendingCapture {
     let offer: OpaquePointer
     let targets: [String]
+    let detectedAt: Date
 }

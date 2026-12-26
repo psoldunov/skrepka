@@ -11,11 +11,8 @@ import Testing
 /// halves are, and held against both engines for a reason of its own: a
 /// multi-file copy is half AppKit and half not. The icons drawn from the list are
 /// macOS-only, but the list itself is what any capture on any platform can
-/// produce and what the paste needs, so it is written twice — `ClipRecordMapping`
-/// and `HistoryStore.backfillFiles(from:into:)` on SwiftData,
-/// `SQLiteClipRow`/`SelectionCoding` and `SQLiteHistoryStore.relistFiles(of:onto:)`
-/// on SQLite. Two implementations of one behaviour is exactly what drifts, so
-/// both run here rather than only where the icons exist.
+/// produce and what the paste needs, so both engines run here rather than only
+/// where the icons exist.
 ///
 /// Nothing here asserts on the icon stack: that is the one part of a selection
 /// the engines are deliberately *not* held identical on, and
@@ -51,7 +48,7 @@ extension HistoryStoringTests {
 
         let summary = try #require(try await store.summaries().first)
         #expect(summary.fileCount == 2)
-        #expect(summary.typeLabel == "2 Files")
+        #expect(PickerRow(summary).typeLabel == "2 Files")
 
         let contents = try #require(await store.contents(for: summary.id))
         #expect(contents.fileURLs == files)
@@ -77,13 +74,8 @@ extension HistoryStoringTests {
         arguments: HistoryStoreEngine.all
     )
     func aRepeatCopyRelistsTheSelection(engine: HistoryStoreEngine) async throws {
-        // The dedupe branch, which each engine writes for itself:
-        // `HistoryStore.backfillFiles(from:into:)` on SwiftData and
-        // `SQLiteHistoryStore.relistFiles(of:onto:)` on SQLite. Nothing else in
-        // this suite reaches it — the repeat-copy test above copies text, which
-        // has no file list, and the selection test above copies once — so
-        // without this one the two implementations could drift apart unnoticed,
-        // which is the whole failure this suite exists to catch.
+        // Nothing else in this suite updates a stored file list: the repeat-copy
+        // test above copies text, and the selection test copies once.
         let store = try await Self.makeStore(engine)
         let first = URL(fileURLWithPath: "/tmp/skrepka-a.txt")
         let second = URL(fileURLWithPath: "/tmp/skrepka-b.txt")
@@ -120,7 +112,7 @@ extension HistoryStoringTests {
 
         let summary = try #require(try await store.summaries().first)
         #expect(summary.fileCount == 0)
-        #expect(summary.typeLabel == "Text")
+        #expect(PickerRow(summary).typeLabel == "Text")
         #expect(try #require(await store.contents(for: summary.id)).fileURLs.isEmpty)
     }
 

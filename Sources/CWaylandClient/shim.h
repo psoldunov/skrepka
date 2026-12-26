@@ -9,3 +9,8 @@
 // is the only thing the map has to know the location of.
 
 #include <wayland-client.h>
+
+/** Creates a pipe in pipefd with flags; returns zero or -1 with errno set.
+ * Glibc's Swift module omits this GNU declaration from unistd.h.
+ */
+extern int pipe2(int pipefd[2], int flags);

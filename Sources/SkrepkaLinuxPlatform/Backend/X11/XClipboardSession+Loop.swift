@@ -116,17 +116,6 @@ extension XClipboardSession {
         XFlush(display)
     }
 
-    /// XFIXES only reports changes from here on, so whatever is already on the
-    /// clipboard has to be asked for explicitly — otherwise the first copy
-    /// after launch would be the first thing Skrepka ever saw.
-    private func readInitialSelection(on display: OpaquePointer, atoms: XAtoms) {
-        if XGetSelectionOwner(display, atoms.clipboard) != X11.none {
-            beginRead(at: lastServerTime)
-        } else {
-            publish(.contents(PasteboardSnapshot(representations: [:], declaredTypes: [])))
-        }
-    }
-
     /// Reads a server timestamp from a provoked event and reports whether it arrived.
     ///
     /// ICCCM forbids `CurrentTime` in `ConvertSelection` and wants a real one
@@ -153,6 +142,8 @@ extension XClipboardSession {
     /// `XNextEvent` can block, so call it only with an event already queued.
     /// Both command processing and event dispatch can enqueue X requests,
     /// so both flush before waiting on the display fd and the wakeup pipe.
+    /// A flush can itself read events off the socket into Xlib's queue, where
+    /// `poll` cannot see them, so the queue is checked again before waiting.
     ///
     /// - Parameters:
     ///   - commands: The queue drained before each wait.
@@ -173,6 +164,7 @@ extension XClipboardSession {
             }
             guard !connectionLost else { break }
             XFlush(display)
+            if !connectionLost, XEventsQueued(display, QueuedAlready) > 0 { continue }
             guard !connectionLost, waitForEvents(display, connection: connection, wakeup: wakeup) else {
                 break
             }
@@ -242,6 +234,17 @@ extension XClipboardSession {
     }
 
     /// A selection change, from XFIXES.
+    ///
+    /// Skrepka's own writes come back as these too. Their bytes are here
+    /// already, so ``publishOwnSelection()`` decides what the echo means.
+    /// Their reports abandon any older capture first, so a late reply or its
+    /// deadline cannot publish the clipboard that the own write replaced.
+    /// Foreign nonempty selections record their detection date before reading bytes;
+    /// completion of an older read must not invalidate a newer history pick.
+    /// Clears still abandon the read and publish an empty clipboard, but leave
+    /// that date alone: an owner quitting is not a new copy.
+    ///
+    /// - Parameter event: The XFIXES selection notification.
     private func handleSelectionOwnerChange(_ event: XEvent) {
         let notification = withUnsafePointer(to: event) {
             $0.withMemoryRebound(to: XFixesSelectionNotifyEvent.self, capacity: 1) { $0.pointee }
@@ -249,21 +252,21 @@ extension XClipboardSession {
         guard let atoms, notification.selection == atoms.clipboard else { return }
         note(time: notification.timestamp)
 
-        // Skrepka's own writes come back as these too. Reading them back
-        // through a conversion would be a round trip for bytes already here,
-        // and what the echo means depends on why Skrepka wrote — both are
-        // ``publishOwnSelection()``'s.
         guard notification.owner != window else {
+            abandonRead()
             publishOwnSelection()
             return
         }
 
         guard notification.owner != X11.none else {
             abandonRead()
-            publish(.contents(PasteboardSnapshot(representations: [:], declaredTypes: [])))
+            publish(
+                .contents(PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: Date())))
             return
         }
-        beginRead(at: notification.timestamp)
+        let detectedAt = Date()
+        state.update { $0.lastForeignCopyAt = detectedAt }
+        beginRead(at: notification.timestamp, detectedAt: detectedAt)
     }
 
     /// Runs queued commands until the display is lost or the batch is exhausted.

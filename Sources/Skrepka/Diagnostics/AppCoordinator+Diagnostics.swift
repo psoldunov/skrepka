@@ -58,17 +58,13 @@ extension AppCoordinator {
 
     /// Provokes the system's pasteboard access alert, and records the answer.
     ///
-    /// Capture is paused for the round trip: the probe writes a marker to the
-    /// general pasteboard, and an unpaused watcher would file that marker as
-    /// the user's very first history entry. `resume()` re-baselines the change
-    /// counter, so the write is skipped rather than captured late.
+    /// The probe writes a marker to the general pasteboard, which would
+    /// otherwise become the user's very first history entry.
     ///
     /// - Returns: true when the marker read back intact — the only proof
     ///   available after an "Allow Once", which leaves the policy at `.ask`.
     func probeClipboardAccess() async -> Bool {
-        await watcher.pause()
-        let granted = gatherer.probeAccess()
-        await watcher.resume()
+        let granted = await watcher.makeOwnWrite { _ in gatherer.probeAccess() }
         if granted { captureHealth.recordSuccessfulProbe() }
         refreshHealth()
         return granted

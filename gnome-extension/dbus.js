@@ -9,7 +9,15 @@ const INTERFACE = 'dev.soldunov.Skrepka1';
 const DOCUMENT_VERSION = 6;
 const REPLY_TYPE = new GLib.VariantType('(s)');
 
-export function submit(representations, sourceApplication, isConcealed) {
+/**
+ * Hands one clipboard change to the daemon.
+ *
+ * @param {Object<string, string>} representations - Base64 by media type.
+ * @param {?string} sourceApplication - The app that was in front.
+ * @param {boolean} isConcealed - Whether the content is secret.
+ * @param {number} capturedAt - When the copy was made, in seconds since 1970.
+ */
+export function submit(representations, sourceApplication, isConcealed, capturedAt) {
     if (!isWithinEncodedLimit(representations)) {
         console.warn('Skrepka clipboard submission exceeded the encoded size limit');
         return;
@@ -20,6 +28,7 @@ export function submit(representations, sourceApplication, isConcealed) {
         representations,
         sourceApplication,
         isConcealed,
+        capturedAt,
     });
 
     Gio.DBus.session.call(

@@ -13,6 +13,115 @@ download — is the whole update path on a Mac. On Linux it is re-running
 `install.sh`, installing the next release's package, `dnf upgrade` from COPR on
 Fedora, `pacstall -Up` with Pacstall, or `nix flake update`.
 
+## Unreleased
+
+Copying, searching, pasting and pairing behave correctly in a number of cases
+where they did not, and both platforms now describe a paired device in the same
+words.
+
+### Fixed
+
+- **The Linux picker refreshes when a paired device changes existing history.**
+  Deletions, pin changes, repeat copies and arriving file contents now update
+  the list and previews.
+- **Clearing history also drops file copies still being read.** Files copied
+  before the clear no longer reappear afterwards or reach paired devices.
+- **Unpinning an older entry stays unpinned on paired devices.** History limits
+  keep a recent pin change long enough to sync instead of restoring an old pin.
+- **Pairing again restores clipboard sharing immediately.** Returning devices
+  also reconnect without waiting out an old retry delay.
+- **Diagnostics warn when a paired device repeatedly refuses this device.**
+  Pair the devices again, or remove the pairing.
+- **Synced history respects this device's item and age limits.** Older entries
+  that would be discarded are skipped before their data is fetched. Pinned
+  entries still sync, and raising a limit lets older entries arrive again.
+- **A clipboard push being prepared when its sender is unpaired stays cancelled**
+  even if the devices pair again before preparation finishes.
+- **Linux capture recovers when its display starts late or restarts.** Skrepka
+  keeps trying, and diagnostics name a display that is not answering.
+- **Copying in another Linux app takes precedence over a pick still being
+  prepared.** Skrepka's own earlier writes do not cancel the next pick. On
+  GNOME, pasting plain text or receiving a peer's clipboard no longer creates
+  an extra history entry or sends it back to peers.
+- **Pairing no longer holds up the Linux daemon's other clients.** History,
+  diagnostics and Settings remain available while a pairing waits.
+- **Piping the CLI into `head` ends quietly** when the reader closes the pipe.
+- **`skrepka --version` and `skrepka version` show the installed version**
+  without connecting to the daemon.
+- **Raising the file sync limit does not read files copied under a lower
+  limit** while those copies were waiting to be prepared.
+- **Devices keep trying to become visible while sharing is on.** A Linux device
+  also chooses another service name when Avahi already holds its name locally.
+- **A record that disappears just after publishing no longer retries every
+  second.** Retries slow down until the record stays up.
+- **Linux reports when Avahi stops**, and resumes discovery when it returns.
+- **A pairing window closed just after opening no longer stays open on Linux
+  peers** for minutes.
+- **Searching on Linux selects the top result.** The picker kept the row that
+  was selected before the search, so Return pasted that one.
+- **The right-click menu in the Linux picker works.** Clicking Pin, Copy as
+  Plain Text or Delete did nothing. Anything copied or synced while the menu was
+  open also closed it, and after that a click outside the picker no longer
+  closed the picker.
+- **Pictures past the twentieth row of the Linux picker load as you scroll.**
+- **On GNOME, clicking the empty desktop closes the picker.** It used to stay
+  open.
+- **On GNOME, the shortcut and the tray give the picker the keyboard even when
+  GNOME is set not to focus new windows.**
+- **Closing Settings on Linux no longer refuses a pairing made with
+  `skrepka pair`** with a device whose earlier pairing request had ended.
+- **`skrepka` no longer prints D-Bus library warnings into your terminal.**
+- **The selection in the Mac picker stays on its entry** when the list changes
+  underneath it.
+- **A Mac that nobody copies on still removes old entries.** The age limit was
+  applied only after a copy or a change in Settings. Both platforms now apply it
+  at launch, hourly and after every copy.
+- **A synced link that arrived without its data pastes on the Mac**, and a row
+  with nothing to paste no longer empties the clipboard.
+- **Something you copy while the Mac app is pasting is kept.**
+- **A slow paste on the Mac no longer replaces something you copied after
+  picking it**, and a copy pushed from a paired device no longer replaces one
+  the Mac has not recorded yet.
+- **A copy from an excluded app stays out of the Mac's history** when Skrepka
+  pasted something just before it.
+- **On Linux, picking a second entry while the first is still being prepared
+  leaves the second on the clipboard.** The first used to replace it when it was
+  ready.
+- **Paste as plain text works on Linux for entries stored with formatted text
+  only.**
+- **On GNOME, copying a password is no longer overwritten** by an older copy
+  that a paired device had pushed and that was still waiting to be written.
+- **Copy and paste on X11 no longer stall until the next clipboard event.**
+- **Reading a slow file on Linux no longer holds up capturing other copies.**
+- **Synced pictures and files keep their kind.** A GIF file from a paired
+  device is no longer a plain file on the Mac, and a paired device's picture can
+  no longer relabel a folder as an image.
+- **Closing the pairing window ends the pairings still waiting in it**, and a
+  pairing on the Mac now times out.
+- **Skrepka says when only the other device may have recorded a pairing**, so
+  you can pair again or remove it.
+- **On Linux, a device on two networks no longer disappears when one of them
+  goes**, and one that left while Avahi was restarting is no longer listed as
+  nearby.
+- **`skrepka doctor` no longer reports capture as blocked on GNOME** while the
+  Shell extension is working. It now does say when Skrepka could not start
+  watching the clipboard on Linux.
+- **A paired device's status and its problems read the same on both
+  platforms.**
+- **Avahi can start after Skrepka on Linux.** Devices on the network used to
+  stay out of sight until you turned sync off and on.
+- **Copying the same large text or picture again puts it back on the paired
+  device's clipboard.** Only that device's history noticed the second copy.
+- **On X11, text pasted from Skrepka reaches terminals, Emacs and `xclip`**,
+  which ask for it under an older name. Wayland apps that ask for plain
+  `text/plain` get it too.
+- **A pin survives copying the same thing again.** The new copy used to unpin
+  the entry on every paired device. A device still on 0.5.1 can go on doing
+  that until you update it.
+- **A device you unpair while it is connecting stays unpaired.** It could come
+  back as trusted the next time Skrepka started. Something it had just pushed
+  no longer reaches your clipboard either.
+
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
 A copy of several files now reads the same on both platforms and on both ends
