@@ -21,7 +21,7 @@ struct LivePushMemberTests {
 
     @Test("a choice is recorded against the device it names, and its row shows it")
     func choiceIsStoredAndShown() async throws {
-        let daemon = try DaemonLifecycleTests.daemon()
+        let daemon = try SubmitLimitTests.daemon()
         let peer = Self.peer(seed: 11)
         try await daemon.trust.savePairedPeer(peer)
         let before = try #require(await daemon.peersDocument().peers.first)
@@ -44,7 +44,7 @@ struct LivePushMemberTests {
         arguments: ["", "  ", "no-such-device"]
     )
     func unknownDeviceIsRefused(_ selector: String) async throws {
-        let daemon = try DaemonLifecycleTests.daemon()
+        let daemon = try SubmitLimitTests.daemon()
         let peer = Self.peer(seed: 12)
         try await daemon.trust.savePairedPeer(peer)
 

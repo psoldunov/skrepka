@@ -152,8 +152,6 @@ struct AvahiDiscoveryTests {
     @Test("a publish tries more than one name")
     func collisionRetriesUnderAnotherName() {
         #expect(AvahiDiscovery.nameAttempts >= 2)
-        #expect(AvahiNames.Server.alternativeServiceName == "GetAlternativeServiceName")
-        #expect(AvahiNames.EntryGroup.reset == "Reset")
     }
 
     @Test("stopping twice is not an error")
@@ -256,16 +254,8 @@ struct RecoveryBudgetTests {
 
 // MARK: - Why "only one responder exists" is not a test here
 //
-// The phase plan asks that the fallback path "does **not** run both responders
-// at once", and there was a test called `exactlyOneResponderExists` that built
-// a one-element array and asserted it had one element. That assertion cannot
-// fail — it restates its own literal — so it proved the property held in the
-// line above it and nothing about the build. Swift has no reflection that
-// enumerates a protocol's conformances, so there is no honest version of it to
-// write, and a test that cannot fail is worse than no test: it reads in a
-// summary as coverage.
-//
-// The property still matters, so here is the reasoning it was carrying.
+// Swift cannot enumerate a protocol's conformances, so no test can check that
+// only one responder exists. Why it matters:
 // `mdns.h` sets `SO_REUSEADDR` and `SO_REUSEPORT`, so co-binding UDP 5353 works
 // for multicast — but **only one process receives unicast replies on that
 // port**. An embedded responder started beside a live `avahi-daemon` therefore

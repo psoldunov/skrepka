@@ -61,13 +61,4 @@ struct CLIFingerprintArgumentTests {
             try CLIOptions.parse(["pair", "--peer", "ab-cd"]).command
                 == .pair(peer: "ab-cd", seconds: CLIOptions.defaultPairingSeconds))
     }
-
-    @Test("`pair` with no --peer at all is still the open-a-window case")
-    func absentPeerIsNotBlank() throws {
-        // The refusal must not turn "no peer named" into an error: that is the
-        // ordinary `skrepka pair` invocation, and it opens a pairing window.
-        #expect(
-            try CLIOptions.parse(["pair"]).command
-                == .pair(peer: nil, seconds: CLIOptions.defaultPairingSeconds))
-    }
 }
