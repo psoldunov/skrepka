@@ -75,6 +75,10 @@ extension DBusValue {
         }
     }
 
+    /// Reads a GVariant into a value.
+    ///
+    /// - Parameter variant: the variant, not consumed.
+    /// - Returns: The value, or nil for a type this target does not read.
     static func parse(_ variant: OpaquePointer) -> DBusValue? {
         let signature = String(cString: g_variant_get_type_string(variant))
         if let basic = parseBasic(variant, signature: signature) { return basic }
@@ -87,7 +91,7 @@ extension DBusValue {
             guard signature.first == "(" || signature.first == "a" else { return nil }
             let values = parseChildren(variant)
             if signature.first == "(" { return .tuple(values) }
-            return .array(elementSignature: arrayElement(of: signature), values: values)
+            return .array(elementSignature: String(signature.dropFirst()), values: values)
         }
     }
 
@@ -135,6 +139,10 @@ extension DBusValue {
         return array
     }
 
+    /// Builds a GVariant tuple.
+    ///
+    /// - Parameter values: the members, in order.
+    /// - Returns: A floating tuple, or nil when a member cannot be built.
     private func makeTuple(_ values: [DBusValue]) -> OpaquePointer? {
         var children: [OpaquePointer?] = []
         for value in values {
@@ -144,41 +152,24 @@ extension DBusValue {
             }
             children.append(child)
         }
-        guard
-            let tuple = children.withUnsafeBufferPointer({
-                g_variant_new_tuple($0.baseAddress, UInt(children.count))
-            })
-        else {
-            release(children)
-            return nil
+        return children.withUnsafeBufferPointer {
+            g_variant_new_tuple($0.baseAddress, UInt(children.count))
         }
-        return tuple
     }
 
+    /// Builds an `a{sv}` dictionary, its keys sorted.
+    ///
+    /// - Parameter values: the entries.
+    /// - Returns: A floating array, or nil when a value cannot be built.
     private func makeDictionary(_ values: [String: DBusValue]) -> OpaquePointer? {
         var entries: [OpaquePointer?] = []
         for (key, value) in values.sorted(by: { $0.key < $1.key }) {
-            guard let keyValue = g_variant_new_string(key) else {
-                release(entries)
-                return nil
-            }
             guard let nested = value.makeVariant() else {
-                g_variant_unref(keyValue)
                 release(entries)
                 return nil
             }
-            guard let encoded = g_variant_new_variant(nested) else {
-                g_variant_unref(keyValue)
-                g_variant_unref(nested)
-                release(entries)
-                return nil
-            }
-            guard let entry = g_variant_new_dict_entry(keyValue, encoded) else {
-                g_variant_unref(keyValue)
-                g_variant_unref(encoded)
-                release(entries)
-                return nil
-            }
+            let entry = g_variant_new_dict_entry(
+                g_variant_new_string(key), g_variant_new_variant(nested))
             entries.append(entry)
         }
         guard
@@ -198,6 +189,10 @@ extension DBusValue {
         }
     }
 
+    /// Reads an `a{sv}` dictionary.
+    ///
+    /// - Parameter variant: a variant of that signature, not consumed.
+    /// - Returns: The dictionary, without any entry that could not be read.
     private static func parseDictionary(_ variant: OpaquePointer) -> DBusValue {
         var values: [String: DBusValue] = [:]
         for index in 0..<g_variant_n_children(variant) {
@@ -205,13 +200,9 @@ extension DBusValue {
             defer { g_variant_unref(entry) }
             guard
                 let key = parseChild(entry, at: 0)?.stringValue,
-                let encoded = parseChild(entry, at: 1)
+                case .variant(let value) = parseChild(entry, at: 1)
             else { continue }
-            if case .variant(let value) = encoded {
-                values[key] = value
-            } else {
-                values[key] = encoded
-            }
+            values[key] = value
         }
         return .dictionary(values)
     }
@@ -224,9 +215,5 @@ extension DBusValue {
         guard let child = g_variant_get_child_value(variant, index) else { return nil }
         defer { g_variant_unref(child) }
         return parse(child)
-    }
-
-    private static func arrayElement(of signature: String) -> String {
-        String(signature.dropFirst())
     }
 }

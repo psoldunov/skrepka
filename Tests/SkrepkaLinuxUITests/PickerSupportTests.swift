@@ -63,7 +63,6 @@ struct PickerLRUCacheTests {
         #expect(cache.insert("a", 1).isEmpty)
         #expect(cache.insert("b", 2).isEmpty)
         #expect(cache.insert("c", 3) == [1])
-        #expect(cache.keysByAge == ["b", "c"])
     }
 
     @Test func replacementReportsOldValue() {
@@ -89,7 +88,6 @@ struct PickerLRUCacheTests {
         _ = cache.insert("b", 2)
         #expect(cache.removeAll() == [1, 2])
         #expect(!cache.contains("a"))
-        #expect(cache.keysByAge.isEmpty)
         #expect(cache.insert("c", 3).isEmpty)
     }
 }

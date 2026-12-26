@@ -87,7 +87,6 @@ struct RemoteDesktopPasterTests {
         portal.succeedStart()
 
         #expect(portal.injectedSessions == ["/session/skrepka"])
-        try FileManager.default.removeItem(at: stateDirectory)
     }
 
     @Test("a portal Closed signal invalidates the cached session")

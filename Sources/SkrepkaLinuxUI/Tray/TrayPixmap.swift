@@ -23,8 +23,7 @@ struct TrayPixmap: Sendable, Equatable {
         cairo_set_operator(cairo, CAIRO_OPERATOR_CLEAR)
         cairo_paint(cairo)
         cairo_set_operator(cairo, CAIRO_OPERATOR_OVER)
-        // 80% of the 0.76-wide mark the 0.12 inset used to leave, to match the
-        // tray SVG: (1 - 0.76 × 0.8) / 2.
+        // Matches the tray SVG: (1 - 0.76 × 0.8) / 2.
         let inset = Double(size) * 0.196
         // Only drawn when the host cannot find `skrepka-tray` in the icon
         // theme — the SVG follows the panel's text colour, and this cannot know

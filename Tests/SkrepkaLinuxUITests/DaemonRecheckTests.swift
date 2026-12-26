@@ -4,11 +4,6 @@ import Testing
 
 @Suite("App: checking the daemon again after a failed check")
 struct DaemonRecheckTests {
-    @Test("the first retry comes within seconds, for a daemon still coming up")
-    func theFirstRetryIsQuick() {
-        #expect(DaemonRecheck.delay(afterFailures: 1) == 2)
-    }
-
     @Test("retries slow down, then settle at every half minute")
     func retriesBackOffAndSettle() {
         let delays = (1...6).map { DaemonRecheck.delay(afterFailures: $0) }

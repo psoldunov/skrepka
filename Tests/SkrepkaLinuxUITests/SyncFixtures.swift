@@ -11,12 +11,20 @@ enum SyncFixtures {
     static let deckID = String(repeating: "cd", count: 32)
     static let laptopID = String(repeating: "ef", count: 32)
 
+    /// A paired peer.
+    ///
+    /// - Parameters:
+    ///   - id: The device ID.
+    ///   - name: The device name.
+    ///   - link: The link state.
+    ///   - livePush: Whether live push is on.
+    ///   - choice: The live push choice.
+    ///   - reason: The live push default.
+    /// - Returns: The peer.
     static func paired(
         _ id: String = macID,
         name: String? = "MacBook",
         link: LinkStatus? = .up,
-        isSighted: Bool = true,
-        lastSyncedAt: Date? = now - 90,
         livePush: Bool = true,
         choice: String? = PeerDocument.LivePushChoiceName.followsPlatformDefault,
         reason: String? = LivePushDefault.on.rawValue
@@ -27,12 +35,12 @@ enum SyncFixtures {
             name: name,
             platform: "macos",
             isPaired: true,
-            isSighted: isSighted,
+            isSighted: true,
             isAcceptingPairing: false,
             link: link,
             linkState: "synced",
             livePush: livePush,
-            lastSyncedAt: lastSyncedAt,
+            lastSyncedAt: now - 90,
             livePushChoice: choice,
             livePushDefault: reason
         )

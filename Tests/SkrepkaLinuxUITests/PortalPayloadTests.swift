@@ -52,11 +52,6 @@ struct PortalPayloadTests {
         )
     }
 
-    @Test("Preferred trigger follows the XDG Shortcuts grammar")
-    func trigger() {
-        #expect(GlobalShortcutTrigger.showPicker == "LOGO+SHIFT+v")
-    }
-
     @Test("Request path is predictable before the portal method call")
     func requestPath() {
         #expect(

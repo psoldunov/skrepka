@@ -21,9 +21,6 @@ struct LRUCache<Value> {
         self.capacity = max(1, capacity)
     }
 
-    /// The keys, least-recently-used first — for tests and nothing else.
-    var keysByAge: [String] { order }
-
     func contains(_ key: String) -> Bool { storage[key] != nil }
 
     /// The value for `key`, marking it most-recently-used.

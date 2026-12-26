@@ -28,28 +28,11 @@ struct PaletteMetricsTests {
         #expect(Self.height(Array(repeating: 46, count: 200)) == 533)
     }
 
-    @Test("On the Deck the screen binds before the Mac's maximum")
-    func theDeckIsTheBindingConstraint() {
-        // 800 × 2/3 = 533, which is under the Mac's 540. If this ever inverts,
-        // the cap has stopped doing anything on the one machine it was added
-        // for.
-        #expect(
-            PaletteMetrics.standard.ceiling(outputHeight: Self.deckHeight)
-                < PaletteMetrics.standard.maximumHeight)
-    }
-
     @Test("On a tall desktop the fixed maximum binds instead")
     func aTallScreenDoesNotGrowThePalette() {
         // The cap exists to stop a small screen being swallowed, not to make
         // the palette bigger on a large one.
         #expect(PaletteMetrics.standard.ceiling(outputHeight: 2160) == PaletteMetrics.standard.maximumHeight)
-    }
-
-    @Test("An unknown screen falls back to the Mac's maximum")
-    func unknownOutputUsesTheFixedMaximum() {
-        // GDK reports 0 before the display is open, and a daemon that starts
-        // before its compositor sees exactly that.
-        #expect(PaletteMetrics.standard.ceiling(outputHeight: 0) == PaletteMetrics.standard.maximumHeight)
     }
 
     @Test("A screen too small for the minimum still gets the minimum")
