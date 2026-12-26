@@ -244,9 +244,9 @@ actor PeerLink {
         while !Task.isCancelled {
             isResyncRequested = false
             let outcome = try await exchange(over: initiator).run()
-            await report(.synced(learned: outcome.learned, changes: outcome.changes))
+            if outcome.payloadFailure == nil { consecutiveFailures = 0 }
+            await report(.synced(learned: outcome.learned))
             if let failure = outcome.payloadFailure { throw failure }
-            consecutiveFailures = 0
             try await waitForNextExchange()
         }
     }

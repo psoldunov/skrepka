@@ -1,6 +1,3 @@
-// The receiving half of the Linux store's sync surface. Raw SQLite is the Linux
-// engine (D-3) and macOS never resolves the CSQLite target, so this is fenced to
-// Linux.
 #if os(Linux)
 
     import Foundation
@@ -38,14 +35,7 @@
             return (localItems, plan)
         }
 
-        /// Applies a merge plan. **One transaction for the whole plan.**
-        ///
-        /// The SwiftData store commits per chunk of 100 because that is what bounds
-        /// the dirty set SwiftData carries and the work one `save()` has to do.
-        /// SQLite has no such pressure, and a single transaction is both faster and
-        /// a stronger guarantee: a failure leaves the store exactly as the plan
-        /// found it.
-        /// `HistoryStoring.discardRelay` uses this path to delete relays by hash.
+        /// Applies a retention-constrained merge in one transaction, including relay removals.
         /// - Parameter actions: The proposed history writes.
         public func applyRemote(_ actions: [MergeAction]) throws {
             guard !actions.isEmpty else { return }
@@ -61,7 +51,7 @@
         private func applyHistoryPlan(_ actions: [MergeAction]) throws {
             guard !actions.isEmpty else { return }
             pruneExpiredTombstones()
-            try database.transaction { try write(actions) }
+            try writeHistory { try write(actions) }
             sweepFileCache()
             SkrepkaLog.noteConcealedOffers(in: actions)
         }
@@ -90,7 +80,6 @@
             case .update(let contentHash, let clip):
                 if let id = ids[contentHash] { try update(id, to: clip) }
             case .delete(let contentHash):
-                // The payload goes with it: `clip_representation` cascades.
                 try database.run("DELETE FROM clip WHERE content_hash = ?", [.value(contentHash)])
             case .recordTombstone(let tombstone):
                 try replaceTombstone(tombstone)
@@ -101,23 +90,15 @@
 
         // MARK: - Offers with bytes
 
-        /// Records an item learned from a peer, with whatever payload bytes came
-        /// with it.
-        ///
-        /// Metadata is eager and payload is lazy (design §7), so ``applyRemote(_:)``
-        /// writes a row with no bytes and they arrive here later, on a fetch the
-        /// transport decided to make.
-        ///
-        /// Only a new row runs retention; filling existing bytes does not rescan history.
-        ///
-        /// - Returns: true if the offer was accepted, including when its bytes were already held.
+        /// Records peer metadata and missing payload bytes; only a new row runs retention.
         /// - Parameters:
-        ///   - meta: The offered row.
+        ///   - meta: The offered row, possibly already listed without its bytes.
         ///   - payloads: The representations delivered with it.
+        /// - Returns: Whether the offer was accepted, including when its bytes were already held.
         @discardableResult
         public func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) throws -> Bool {
             SkrepkaLog.noteConcealedOffers(in: [.insert(meta)])
-            let result = try database.transaction {
+            let result = try writeHistory {
                 let row = try clipRow(contentHash: meta.contentHash)
                 let deletion = try tombstone(for: meta.contentHash)
                 guard HistoryRules.admits(meta, onto: row?.clip, deletion: deletion, now: Date()) else {

@@ -57,8 +57,10 @@ public actor Daemon {
     /// device. Nil when no responder answered.
     var discovery: AvahiDiscovery?
 
-    /// Tells clients when a peer added to the history.
-    var receivedWatch: Task<Void, Never>?
+    /// Observes committed history writes independently of sync.
+    var historyWatch: Task<Void, Never>?
+    var historySignalTask: Task<Void, Never>?
+    var historySignalPending = false
 
     // MARK: - Clipboard
 

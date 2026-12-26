@@ -10,8 +10,6 @@ extension Daemon {
     /// Written as a ``SkrepkaLinuxPlatform/SelectionWrite/handoff``, which is
     /// what keeps it out of capture.
     ///
-    /// A large push may deliver its bytes after its row, so observers are
-    /// notified before the selection is prepared.
     /// - Parameters:
     ///   - meta: The peer's description of the pushed row.
     ///   - payloads: The available bytes keyed by wire representation.
@@ -22,7 +20,6 @@ extension Daemon {
         _ meta: SyncClipMeta,
         payloads: [RepresentationKey: Data]
     ) async -> (@Sendable () async -> Void)? {
-        notifyHistoryChanged()
         let targets = await handoffTargets(meta, payloads: payloads)
         guard !targets.isEmpty, clipboard != nil else { return nil }
         return { await self.setSelection(targets, as: .handoff) }

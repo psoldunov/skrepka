@@ -83,14 +83,18 @@ extension SyncSession {
 
     /// Takes a push that is already in the history to the clipboard, if its
     /// bytes came with it.
+    /// - Parameters:
+    ///   - meta: The pushed history row.
+    ///   - payloads: The representations carried with the push.
+    ///   - sender: The peer that sent the push.
+    ///   - id: The active stack that received the push.
     func pushArrived(
         _ meta: SyncClipMeta,
         inline payloads: [RepresentationKey: Data],
         from sender: SyncDeviceID,
         stack id: SyncStack.ID
     ) async {
-        guard update(id, { $0.activity[sender, default: PeerActivity()].received += 1 }) else { return }
-        announce()
+        guard running(id) != nil else { return }
         guard !payloads.isEmpty else { return }
         gate.noteAwaitingBytes(meta.contentHash)
         await handOver(meta, payloads, from: sender, stack: id)

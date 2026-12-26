@@ -90,21 +90,4 @@ extension Daemon {
         }
     }
 
-    // MARK: - What clients hear
-
-    /// Tells clients whenever a peer changes visible history, including removals and metadata.
-    func watchReceived() async {
-        let states = await session.states()
-        receivedWatch = Task { [weak self] in
-            var received: [SyncDeviceID: Int] = [:]
-            for await state in states {
-                let counts = Dictionary(
-                    uniqueKeysWithValues: state.peers.map { ($0.id, $0.activity.received) })
-                if counts.contains(where: { $1 > received[$0, default: 0] }) {
-                    await self?.notifyHistoryChanged()
-                }
-                received = counts
-            }
-        }
-    }
 }

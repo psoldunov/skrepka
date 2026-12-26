@@ -20,11 +20,12 @@ extension Daemon {
         try await enqueueAnswering { try await $0.performStart() }.value
     }
 
+    /// Starts store observation, clipboard capture and the requested sync services.
     func performStart() async throws {
         guard !isStopping else { return }
         await startFileCache()
         startRetentionSweep()
-        await watchReceived()
+        await watchHistory()
         try await startClipboard()
         guard isSyncWanted else {
             logger.notice(
@@ -55,8 +56,11 @@ extension Daemon {
 
         retentionSweepTask?.cancel()
         retentionSweepTask = nil
-        receivedWatch?.cancel()
-        receivedWatch = nil
+        historyWatch?.cancel()
+        historyWatch = nil
+        historySignalTask?.cancel()
+        historySignalTask = nil
+        historySignalPending = false
         await turnSyncOff()
         await systemBus.stop()
 

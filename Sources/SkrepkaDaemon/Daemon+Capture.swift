@@ -191,36 +191,6 @@ extension Daemon {
         await intake.take(decision, from: watcher, into: self)
     }
 
-    func notifyHistoryChanged() {
-        for observer in historyObservers.values { observer.yield(()) }
-    }
-
-    /// Fires once each time the history changed — captured here, learned from a
-    /// peer, or submitted by a client.
-    ///
-    /// Carries nothing. A client that cares reads the history afterwards; a
-    /// signal carrying the new item would put every clipboard entry on the
-    /// session bus for subscribers that only wanted to redraw a menu, and the
-    /// bus is not the place for a 30 MB image.
-    ///
-    /// Each caller gets its own stream and every stream sees every change, for
-    /// the reason `PeerDiscovery.startBrowsing()` documents at length: one
-    /// shared stream has one buffer and delivers each element to exactly one
-    /// consumer, so two subscribers would split the changes between them and
-    /// each miss half.
-    public func historyChanges() -> AsyncStream<Void> {
-        let (stream, continuation) = AsyncStream<Void>.makeStream()
-        let id = UUID()
-        historyObservers[id] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { await self?.removeHistoryObserver(id) }
-        }
-        return stream
-    }
-
-    func removeHistoryObserver(_ id: UUID) {
-        historyObservers[id] = nil
-    }
 }
 
 extension Daemon: CaptureSink {
@@ -255,10 +225,12 @@ extension Daemon: CaptureSink {
         await recordUnread(ImageFileProbe.refining(item))
     }
 
+    /// Stores an already prepared copy.
+    /// - Parameter item: The captured clipboard entry.
+    /// - Returns: The stored item, or nil if persistence failed.
     package func recordUnread(_ item: ClipItem) async -> ClipItem? {
         guard await store.capture(item) else { return nil }
         lastCapturedAt = Date()
-        notifyHistoryChanged()
         return item
     }
 

@@ -47,49 +47,8 @@ struct RetentionExchangeTests {
         await pair.close()
         _ = try? await served
     }
-    /// Index exchanges report row changes independently of newly learned entries.
-    @Test("Pin, unpin, copy time and deletion changes notify history observers")
-    func reportsEveryHistoryChange() async throws {
-        let harness = try await LoopbackHarness()
-        defer { harness.shutdown() }
-        let older = Contract.meta("older", bytes: Data("older".utf8), at: harness.now.addingTimeInterval(-1))
-        let store = FakeHistoryStore(items: [older])
-        await store.setRetention(maximumItems: 1, maximumAge: nil)
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID]))
-        let responder = harness.responder(for: pair.serverSide)
-        async let served: Void = try responder.serve()
-        let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
-        _ = try await initiator.handshake()
-        let runtime = FileSyncExchangeTests.runtime(
-            harness: harness, store: store, fileSync: FileSyncPolicy())
-        let exchange = SyncExchange(runtime: runtime, initiator: initiator)
-        #expect(try await exchange.run().changes == 2)
-        #expect(try await exchange.run().changes == 0)
-        try await Self.checkPinChanges(harness: harness, exchange: exchange)
-        await harness.serverStore.applyRemote([
-            .bumpCreatedAt(
-                contentHash: LoopbackHarness.contentHash,
-                to: harness.now.addingTimeInterval(3))
-        ])
-        #expect(try await exchange.run().changes == 1)
-        await harness.serverStore.applyRemote([
-            .deleteLocally(contentHash: LoopbackHarness.contentHash),
-            .recordTombstone(
-                Tombstone(
-                    contentHash: LoopbackHarness.contentHash,
-                    deletedAt: harness.now.addingTimeInterval(4),
-                    deviceID: harness.serverIdentity.deviceID)),
-        ])
-        #expect(try await exchange.run().changes == 1)
-        #expect(try await exchange.run().changes == 0)
-        await pair.close()
-        _ = try? await served
-    }
-
     /// A disconnected payload fetch must not hide a merge that already committed.
-    @Test("history changes are reported even when a payload fetch fails")
+    @Test("learned items are reported even when a payload fetch fails")
     func reportsBeforeFailedFetch() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
@@ -119,36 +78,9 @@ struct RetentionExchangeTests {
             onFetched: { _, _ in await pair.close() })
         let outcome = try await exchange.run()
         #expect(outcome.learned == 2)
-        #expect(outcome.changes == 3)
         #expect(outcome.payloadFailure != nil)
         await pair.close()
         _ = try? await served
-    }
-
-    /// Checks pin and unpin notifications without counting them as new entries.
-    /// - Parameters:
-    ///   - harness: The connected sender and receiving store fixture.
-    ///   - exchange: The receiver's established index exchange.
-    private static func checkPinChanges(harness: LoopbackHarness, exchange: SyncExchange) async throws {
-        for (index, pinned) in [true, false].enumerated() {
-            await harness.serverStore.applyRemote([
-                .applyPin(
-                    contentHash: LoopbackHarness.contentHash,
-                    register: LWWRegister(
-                        value: pinned,
-                        timestamp: harness.now.addingTimeInterval(Double(index + 1)),
-                        deviceID: harness.serverIdentity.deviceID))
-            ])
-            let result = try await exchange.run()
-            #expect(result.changes == 1)
-            #expect(result.learned == 0)
-            var activity = PeerActivity()
-            activity.note(.synced(learned: result.learned, changes: result.changes), at: harness.now)
-            #expect(activity.received == 1)
-            activity.note(.synced(learned: 0, changes: 0), at: harness.now)
-            #expect(activity.received == 1)
-            #expect(try await exchange.run().changes == 0)
-        }
     }
 
     /// Verifies that filling bytes leaves retention to the next sweep.

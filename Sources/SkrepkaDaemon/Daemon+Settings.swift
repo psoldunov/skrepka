@@ -109,10 +109,13 @@ extension Daemon {
         }
     }
 
+    /// Logs a nonempty retention removal.
+    /// - Parameters:
+    ///   - count: The removed entry count.
+    ///   - reason: Why retention removed them.
     private func noteEvicted(_ count: Int, reason: String) {
         guard count > 0 else { return }
         logger.info("evicted \(count) entries: \(reason)")
-        notifyHistoryChanged()
     }
 
     // MARK: - Figures

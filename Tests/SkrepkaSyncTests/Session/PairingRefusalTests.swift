@@ -27,13 +27,12 @@ struct PairingRefusalTests {
         }
         #expect(activity.pairingRefused)
         activity.note(.connecting, at: now)
-        activity.note(.synced(learned: 2, changes: 3), at: now)
+        activity.note(.synced(learned: 2), at: now)
         #expect(!activity.pairingRefused)
         #expect(activity.firstSyncedAt == now)
         activity.note(.failed(ChannelError.ioOnClosedChannel), at: now)
         #expect(activity.firstSyncedAt == nil)
         #expect(activity.lastSyncedAt == now)
-        #expect(activity.received == 3)
         #expect(!activity.pairingRefused)
         if case .failed = activity.link {} else { Issue.record("Expected the payload failure") }
         for _ in 0..<2 {

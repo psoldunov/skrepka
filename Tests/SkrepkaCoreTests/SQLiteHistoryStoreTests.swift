@@ -13,6 +13,24 @@
 
     @Suite("SQLite history store", .temporaryFolders)
     struct SQLiteHistoryStoreTests {
+        /// Verifies cancellation prevents persistence even after asynchronous preparation.
+        @Test("A canceled capture does not insert a row")
+        func canceledCaptureDoesNotInsert() async throws {
+            let store = try SQLiteHistoryStore(location: nil, retention: .unlimited)
+            let gate = CheckGate()
+            let item = ClipItem(kind: .text, text: "canceled", payload: ClipPayload(representations: [:]))
+            let capture = Task {
+                await gate.enter()
+                return await store.capture(item)
+            }
+            await gate.waitForFirstEntry()
+            capture.cancel()
+            await gate.open()
+
+            #expect(await capture.value == false)
+            #expect(try await store.summaries().isEmpty)
+        }
+
         // MARK: - The library
 
         /// The store's `deinit` closes the connection wherever the last reference
