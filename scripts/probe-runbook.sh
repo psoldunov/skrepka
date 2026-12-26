@@ -207,10 +207,10 @@ scenario_cross() {
 	sleep 4
 	say_b list
 	sleep 2
-	if [[ $(grep -c 'hello from alpha' "${WORK}/b.out") -le 3 ]]; then
-		pass "step 7 — a deletion is not resurrected by a later sync"
-	else
+	if latest_list b.out | grep '^  a3a3[0-9a-f]\{8\}  ' > /dev/null; then
 		fail "step 7 — the deleted item came back"
+	else
+		pass "step 7 — a deletion is not resurrected by a later sync"
 	fi
 
 	# Relaunched against the same two stores, so this is about what survived
