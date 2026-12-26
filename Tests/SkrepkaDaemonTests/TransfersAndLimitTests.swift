@@ -32,6 +32,7 @@ struct TransfersAndLimitTests {
     func applyingTheLimit() async throws {
         let options = DaemonSettingsMemberTests.options()
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let changes = await daemon.historyChanges()
 
         let answer = await daemon.applySettings(
@@ -46,12 +47,14 @@ struct TransfersAndLimitTests {
         var iterator = changes.makeAsyncIterator()
         #expect(await iterator.next() != nil)
         let restarted = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await restarted.stop() }
         #expect(await restarted.fileSync.maximumBytes == 5 * FileSyncLimit.megabyte)
     }
 
     @Test("transfers read as the bus carries them, and nothing is in flight at rest")
     func transfersDocument() async throws {
         let daemon = try Daemon(options: DaemonSettingsMemberTests.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         #expect(await daemon.transfersDocument().transfers.isEmpty)
 
         let document = Daemon.document([
@@ -66,6 +69,7 @@ struct TransfersAndLimitTests {
     @Test("a transfer the monitor reports reaches whoever follows the daemon's updates")
     func updatesFollowTheMonitor() async throws {
         let daemon = try Daemon(options: DaemonSettingsMemberTests.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         var updates = await daemon.transferUpdates().makeAsyncIterator()
         #expect(await updates.next()?.isEmpty == true)
         let total = TransferMonitor.reportingThreshold * 2

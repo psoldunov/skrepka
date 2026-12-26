@@ -31,6 +31,7 @@ struct DaemonShutdownTests {
         options.port = 0
         options.dataDirectory = TemporaryFolders.path("shutdown")
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
 
         // Bring-up steps over a clipboard backend the container lacks and a
         // system bus that is not there; neither is fatal, so this returns.

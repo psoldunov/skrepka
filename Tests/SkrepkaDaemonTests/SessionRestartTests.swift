@@ -15,6 +15,7 @@ struct SessionRestartTests {
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("session-restart")
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         try await daemon.start()
         return daemon
     }
@@ -41,6 +42,7 @@ struct SessionRestartTests {
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("late-display")
         let daemon = try Daemon(options: options, environment: environment)
+        TemporaryFolders.atEnd { await daemon.stop() }
         try await daemon.start()
         let report = await daemon.sessionSection()
         #expect(report.x11Display == environment["DISPLAY"])

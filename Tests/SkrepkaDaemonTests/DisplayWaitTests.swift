@@ -48,7 +48,9 @@ struct DisplayWaitTests {
         var options = DaemonOptions()
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("display-wait")
-        return try Daemon(options: options, environment: environment, userManager: userManager)
+        let daemon = try Daemon(options: options, environment: environment, userManager: userManager)
+        TemporaryFolders.atEnd { await daemon.stop() }
+        return daemon
     }
 
     @Test("with a user-manager bus and no display, start leaves a wait running")

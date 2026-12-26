@@ -224,10 +224,14 @@ struct SyncSessionLifecycleTests {
 extension SessionDevice {
     /// The same device after a relaunch — its stores and a new session — or
     /// another device altogether, given an `identity` of its own.
+    /// - Parameters:
+    ///   - discovery: The replacement session's network discovery.
+    ///   - identity: A replacement identity, or nil to reuse this device's trust store.
+    /// - Returns: A session registered for teardown before the test's files are removed.
     func restarted(with discovery: FakeDiscovery, as identity: DeviceCertificate? = nil) -> SyncSession {
         var policy = SyncPolicy.linux(ports: .any)
         policy.listenHost = LoopbackHarness.host
-        return SyncSession(
+        let session = SyncSession(
             name: "relaunched",
             policy: policy,
             trust: identity.map { InMemoryTrustStore(identity: $0) } ?? trust,
@@ -238,6 +242,8 @@ extension SessionDevice {
             clipboard: { _, _ in nil },
             log: { _ in }
         )
+        TemporaryFolders.atEnd { try await session.setEnabled(false) }
+        return session
     }
 }
 

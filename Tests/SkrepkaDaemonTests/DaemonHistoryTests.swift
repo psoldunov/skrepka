@@ -19,7 +19,9 @@ struct DaemonHistoryTests {
         var options = DaemonOptions()
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("history")
-        return try Daemon(options: options, environment: [:])
+        let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
+        return daemon
     }
 
     private static func item(

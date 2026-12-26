@@ -175,12 +175,14 @@ struct SyncSessionPublishingTests {
     }
 
     /// A device with no peers that finds the network through `discovery`.
+    /// - Parameter discovery: Creates the session's network discovery.
+    /// - Returns: A session registered for end-of-test teardown.
     private static func session(
         discovery: @escaping @Sendable () async throws -> any PeerDiscovery
     ) -> SyncSession {
         var policy = SyncPolicy.linux(ports: .any)
         policy.listenHost = LoopbackHarness.host
-        return SyncSession(
+        let session = SyncSession(
             name: "alone",
             policy: policy,
             trust: InMemoryTrustStore(),
@@ -191,6 +193,8 @@ struct SyncSessionPublishingTests {
             clipboard: { _, _ in nil },
             log: { _ in }
         )
+        TemporaryFolders.atEnd { try await session.setEnabled(false) }
+        return session
     }
 }
 

@@ -19,6 +19,7 @@ struct SyncSwitchTests {
         try DaemonSettingsFile(url: options.settingsURL(environment: [:]))
             .save(DaemonSettings.default.applying(SettingsPatch(syncEnabled: false)))
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         #expect(
             await daemon.settingsDocument().sync
                 == SettingsDocument.Sync(isEnabled: false, isLockedOff: false))

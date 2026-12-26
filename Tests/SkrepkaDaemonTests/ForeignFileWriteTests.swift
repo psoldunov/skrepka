@@ -22,7 +22,9 @@ struct ForeignFileWriteTests {
         options.syncEnabled = false
         let directory = TemporaryFolders.path("files")
         options.dataDirectory = directory
-        return (try Daemon(options: options, environment: [:]), directory)
+        let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
+        return (daemon, directory)
     }
 
     /// Enough of a PNG for `ImageSignature` to recognise it.

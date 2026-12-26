@@ -34,6 +34,7 @@ struct DaemonBusTests {
         options.syncEnabled = false
         options.dataDirectory = directory
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let service = DaemonService(daemon: daemon, session: server, calls: calls)
         do {
             try await BusNameClaim.claim(SkrepkaInterface.busName, over: server, holding: calls)

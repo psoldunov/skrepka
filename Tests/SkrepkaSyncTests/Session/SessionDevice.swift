@@ -52,6 +52,7 @@ struct SessionDevice {
             clipboard: { [clipboard] meta, _ in await clipboard.prepare(meta) },
             log: { _ in }
         )
+        TemporaryFolders.atEnd { [session] in try await session.setEnabled(false) }
     }
 
     @discardableResult

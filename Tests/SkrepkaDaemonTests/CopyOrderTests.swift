@@ -16,6 +16,7 @@ struct CopyOrderTests {
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("copy-order")
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let session = RecordingSession()
         await daemon.use(session)
         for text in ["older", "newer"] {
@@ -47,6 +48,7 @@ struct CopyOrderTests {
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("copy-order")
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let session = RecordingSession()
         await daemon.use(session)
         for text in ["older", "newer"] {
@@ -76,6 +78,7 @@ struct CopyOrderTests {
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("copy-order")
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let session = RecordingSession()
         await daemon.use(session)
         for text in ["older", "newer"] {
@@ -135,6 +138,7 @@ struct CopyOrderTests {
         options.syncEnabled = false
         options.dataDirectory = TemporaryFolders.path("copy-turn")
         let daemon = try Daemon(options: options, environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
         let session = RecordingSession()
         await daemon.use(session)
         let payload = ClipPayload(representations: [PasteboardType.string: Data("text".utf8)])
