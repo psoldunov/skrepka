@@ -12,11 +12,11 @@
         let location: URL
         let store: HistoryStore
 
-        /// Opens an isolated disk store under the workspace scratch directory.
+        /// Opens an isolated disk store in the system temporary directory.
         /// - Throws: A filesystem or SwiftData opening error.
         init() throws {
-            directory = URL(filePath: FileManager.default.currentDirectoryPath)
-                .appending(path: ".context/mac-save-failure-tests/\(UUID().uuidString)")
+            directory = FileManager.default.temporaryDirectory
+                .appending(path: "skrepka-save-failure-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             location = directory.appending(path: "history.store")
             store = try HistoryStore(location: location, retention: .unlimited)

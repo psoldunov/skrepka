@@ -8,6 +8,14 @@
     @Suite("SwiftData save failure recovery")
     @MainActor
     struct HistoryStoreSaveFailureTests {
+        /// The pairing updates exercised independently by the failure test.
+        private enum PairingUpdate: CaseIterable {
+            case replace
+            case identity
+            case version
+            case choice
+        }
+
         /// Proves a refused pairing cannot become trusted through a later successful save.
         /// - Throws: Fixture setup or an unexpected store error.
         @Test("A failed pairing stays untrusted after another pairing succeeds")
@@ -48,8 +56,8 @@
         /// - Throws: Fixture setup or an unexpected store error.
         @Test(
             "Failed pairing updates cannot commit later",
-            arguments: ["replace", "identity", "version", "choice"])
-        func failedPairingUpdate(operation: String) throws {
+            arguments: PairingUpdate.allCases)
+        private func failedPairingUpdate(operation: PairingUpdate) throws {
             let fixture = try SaveFailureFixture()
             defer { fixture.cleanUp() }
             let peer = EngineFixtures.peer(named: "original")
@@ -71,25 +79,25 @@
         ///   - store: The store to update.
         ///   - operation: The selected update.
         /// - Throws: The store's save error.
-        private func updatePeer(_ peer: PairedPeer, in store: HistoryStore, operation: String) throws {
+        private func updatePeer(_ peer: PairedPeer, in store: HistoryStore, operation: PairingUpdate) throws {
             switch operation {
-            case "replace":
+            case .replace:
                 try store.savePairedPeer(
                     PairedPeer(
                         certificateDER: peer.certificateDER,
                         deviceName: "changed",
                         platform: .macos,
                         pairedAt: peer.pairedAt))
-            case "identity":
+            case .identity:
                 try store.refreshPeerIdentity(
                     PeerIdentity(
                         deviceID: peer.deviceID,
                         deviceName: "changed",
                         platform: .macos,
                         protocolVersion: .current))
-            case "version":
+            case .version:
                 try store.recordProtocolVersion(.current, for: peer.deviceID)
-            default:
+            case .choice:
                 try store.setLivePushChoice(.off, for: peer.deviceID)
             }
         }
