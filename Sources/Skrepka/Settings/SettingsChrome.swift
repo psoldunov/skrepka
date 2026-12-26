@@ -8,18 +8,17 @@ import SwiftUI
 /// Transparency swaps the material, because the macOS 26 SDK ships no
 /// `glassEffect(isEnabled:)` overload.
 struct GlassSurface: ViewModifier {
-    var cornerRadius: CGFloat = SettingsMetrics.cornerRadius
-
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
+    /// - Parameter content: the view to put on glass.
     func body(content: Content) -> some View {
         if reduceTransparency {
             content.background {
-                RoundedRectangle(cornerRadius: cornerRadius)
+                RoundedRectangle(cornerRadius: SettingsMetrics.cornerRadius)
                     .fill(Color(nsColor: .controlBackgroundColor))
             }
         } else {
-            content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            content.glassEffect(.regular, in: .rect(cornerRadius: SettingsMetrics.cornerRadius))
         }
     }
 }
@@ -54,8 +53,9 @@ struct PermissionControl: ViewModifier {
 }
 
 extension View {
-    func glassSurface(cornerRadius: CGFloat = SettingsMetrics.cornerRadius) -> some View {
-        modifier(GlassSurface(cornerRadius: cornerRadius))
+    /// Puts this view on a settings card's glass. See ``GlassSurface``.
+    func glassSurface() -> some View {
+        modifier(GlassSurface())
     }
 
     /// Pins a permission row's trailing control to one width in every state.

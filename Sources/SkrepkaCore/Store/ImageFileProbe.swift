@@ -77,7 +77,7 @@ public enum ImageFileProbe {
     ///
     /// Any format ``PictureFormat`` knows, not only the three a clipboard can
     /// carry — which is where this differs from
-    /// ``ForeignFileGuard/picture(in:)``, the rule for what *pastes* as a
+    /// ``SkrepkaSync/FileBundle/singleImage``, the rule for what *pastes* as a
     /// picture.
     public static func bundledPicture(in representations: [String: Data]) -> BundledPicture? {
         guard let bundle = ForeignFileGuard.bundle(in: representations), bundle.files.count == 1,

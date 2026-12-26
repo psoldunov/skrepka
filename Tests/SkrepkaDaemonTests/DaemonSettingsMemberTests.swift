@@ -1,9 +1,9 @@
 import Foundation
-import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaTestSupport
 import Testing
 
+@testable import SkrepkaCore
 @testable import SkrepkaDaemon
 
 /// `Settings` and `SetSettings`: what the Settings window and `skrepka config`
@@ -34,6 +34,16 @@ struct DaemonSettingsMemberTests {
         #expect(document.history == SettingsDocument.HistoryCounts(entries: 0, pinned: 0, images: 0))
         #expect(document.protectedMarkers.first == "x-kde-passwordManagerHint = secret")
         #expect(document.protectedMarkers.contains("org.nspasteboard.TransientType"))
+    }
+
+    @Test("a history that cannot be read is said to be unreadable, and the settings still are")
+    func unreadableHistory() async throws {
+        let daemon = try Daemon(options: Self.options(), environment: [:])
+        TemporaryFolders.atEnd { await daemon.stop() }
+        try await daemon.store.dropHistoryTable()
+        let document = await daemon.settingsDocument()
+        #expect(document.history.problem == "the history could not be read")
+        #expect(document.retention.maximumItems == 500)
     }
 
     @Test("a lowered cap is saved, evicts at once, writes no tombstones, and announces it")
@@ -108,5 +118,14 @@ struct DaemonSettingsMemberTests {
         let evicted = try await daemon.store.sweepRetention(now: Date().addingTimeInterval(2 * 86_400))
         #expect(evicted == 1)
         #expect(await daemon.settingsDocument().history.entries == 0)
+    }
+}
+
+extension SQLiteHistoryStore {
+    /// Removes the history table, so that every read of it fails.
+    ///
+    /// - Throws: What the database throws.
+    fileprivate func dropHistoryTable() throws {
+        try database.run("DROP TABLE clip")
     }
 }

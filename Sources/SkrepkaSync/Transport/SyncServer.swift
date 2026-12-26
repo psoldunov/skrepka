@@ -9,16 +9,14 @@ import NIOSSL
 /// A child channel becomes a ``SyncConnection`` only after its handshake has
 /// completed and its certificate has been pinned, so
 /// ``nextConnection()`` never yields a peer this device has not verified. A
-/// child that fails either step is closed and its reason is kept in
-/// ``refusals()`` rather than dropped — an operator debugging a pairing that
-/// will not take needs to see "unpinned certificate" somewhere.
+/// child that fails either step is closed.
 ///
-/// Three of the four things it does are about the peers it turns *away*, and
+/// Two of the three things it does are about the peers it turns *away*, and
 /// they are here rather than in the pipeline because they are properties of the
-/// listener rather than of any one connection: a ceiling on children in flight,
-/// a deadline on each handshake, and a ceiling on the refusal log. Without them
-/// an attacker who can open TCP connections owns every file descriptor the
-/// process has, and the user's own laptop is the one that stops being accepted.
+/// listener rather than of any one connection: a ceiling on children in flight
+/// and a deadline on each handshake. Without them an attacker who can open TCP
+/// connections owns every file descriptor the process has, and the user's own
+/// laptop is the one that stops being accepted.
 actor SyncServer {
     /// Longest a child may sit between being accepted and completing its TLS
     /// handshake.
@@ -40,34 +38,18 @@ actor SyncServer {
     /// already inside are the ones with a chance of being the user's.
     static let maximumConcurrentChildren = 32
 
-    /// Refusals kept before the oldest are dropped.
-    ///
-    /// The log is filled entirely by remote parties, so an unbounded one is a
-    /// leak with a network interface in front of it. Recent refusals are what an
-    /// operator is reading anyway.
-    static let refusalLogLimit = 32
-
     /// The port actually bound, which is what a caller that passed `0` needs.
     nonisolated let port: Int
 
-    /// The three pieces of state a child connection touches, which outlive any
-    /// one of them and belong to the listener.
-    ///
-    /// One value rather than three parameters because they are never threaded
-    /// anywhere separately: `start` builds all three, the child initialiser
-    /// needs all three, and the actor holds all three. Passing them singly
-    /// pushed `initialise` past SwiftLint's parameter ceiling, which was the
-    /// rule noticing the same thing.
+    /// The two pieces of state a child connection touches, which outlive any one
+    /// of them and belong to the listener.
     struct ListenerState: Sendable {
         let accepted: Mailbox<SyncConnection>
-        let refusalLog: NIOLockedValueBox<[String]>
         let children: NIOLockedValueBox<[ObjectIdentifier: any Channel]>
     }
 
     private let channel: any Channel
     private let state: ListenerState
-
-    private nonisolated var refusalLog: NIOLockedValueBox<[String]> { state.refusalLog }
 
     private init(channel: any Channel, state: ListenerState) {
         self.channel = channel
@@ -88,7 +70,6 @@ actor SyncServer {
         // has already refused it at the door.
         let state = ListenerState(
             accepted: Mailbox<SyncConnection>(capacity: maximumConcurrentChildren),
-            refusalLog: NIOLockedValueBox<[String]>([]),
             children: NIOLockedValueBox<[ObjectIdentifier: any Channel]>([:])
         )
 
@@ -108,12 +89,6 @@ actor SyncServer {
     /// The next verified peer, or nil once the server has stopped.
     func nextConnection() async -> SyncConnection? {
         await state.accepted.next()
-    }
-
-    /// Why child connections were turned away, most recent
-    /// ``refusalLogLimit`` first to arrive and last to leave.
-    nonisolated func refusals() -> [String] {
-        refusalLog.withLockedValue { $0 }
     }
 
     /// Stops listening, and takes every connection this server made with it.
@@ -140,15 +115,23 @@ actor SyncServer {
         for closing in live.map({ $0.close() }) { try? await closing.get() }
     }
 
+    /// Builds one child's pipeline, and hands the child over once its peer is
+    /// verified.
+    ///
+    /// - Parameters:
+    ///   - child: The channel that was just accepted.
+    ///   - context: The server side of the TLS configuration.
+    ///   - policy: Which certificates to accept.
+    ///   - state: The listener's queue and its children in flight.
+    /// - Returns: A future that fails when the pipeline could not be built. A
+    ///   child refused at the ceiling is closed and its future succeeds.
     private static func initialise(
         child: any Channel,
         context: NIOSSLContext,
         policy: PinPolicy,
         state: ListenerState
     ) -> EventLoopFuture<Void> {
-        let (accepted, refusalLog) = (state.accepted, state.refusalLog)
         guard admit(child, to: state.children) else {
-            record("refused: \(maximumConcurrentChildren) connections already in flight", in: refusalLog)
             child.close(promise: nil)
             return child.eventLoop.makeSucceededVoidFuture()
         }
@@ -173,13 +156,13 @@ actor SyncServer {
         scheduleHandshakeDeadline(for: child, promise: handshake)
 
         Task {
-            do {
-                accepted.deliver(
-                    try await wiring.connection(channel: child, handshake: handshake.futureResult)
-                )
-            } catch {
-                record(String(describing: error), in: refusalLog)
-            }
+            // Uninteresting: the wiring has closed a child that fails here, and
+            // the listener has nothing to retry.
+            guard
+                let connection = try? await wiring.connection(
+                    channel: child, handshake: handshake.futureResult)
+            else { return }
+            state.accepted.deliver(connection)
         }
         return child.eventLoop.makeSucceededVoidFuture()
     }
@@ -224,15 +207,5 @@ actor SyncServer {
             child.close(promise: nil)
         }
         handshake.futureResult.whenComplete { _ in deadline.cancel() }
-    }
-
-    /// Appends a refusal, dropping the oldest once the log is full.
-    private static func record(_ reason: String, in log: NIOLockedValueBox<[String]>) {
-        log.withLockedValue { entries in
-            entries.append(reason)
-            if entries.count > refusalLogLimit {
-                entries.removeFirst(entries.count - refusalLogLimit)
-            }
-        }
     }
 }

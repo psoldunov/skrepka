@@ -76,7 +76,14 @@ actor InMemoryTrustStore: TrustStore {
         protocolMarks[deviceID]
     }
 
+    /// Raises the version mark of a paired device, and does nothing for one that
+    /// is not paired, the way the persistent stores do.
+    ///
+    /// - Parameters:
+    ///   - version: The version the device offered.
+    ///   - deviceID: The device that offered it.
     func recordProtocolVersion(_ version: ProtocolVersion, for deviceID: SyncDeviceID) {
+        guard peers[deviceID] != nil else { return }
         protocolMarks[deviceID] = max(protocolMarks[deviceID] ?? version, version)
     }
 

@@ -36,6 +36,14 @@ struct DecimalByteCountTests {
         #expect(DecimalByteCount.string(1500) == "1.5 KB")
         #expect(DecimalByteCount.string(2_400_000) == "2.4 MB")
     }
+
+    @Test("a count that rounds up to a thousand of its unit moves to the next one")
+    func roundsUpToNextUnit() {
+        #expect(DecimalByteCount.string(999_949) == "999.9 KB")
+        #expect(DecimalByteCount.string(999_950) == "1 MB")
+        #expect(DecimalByteCount.string(999_999) == "1 MB")
+        #expect(DecimalByteCount.string(999_950_000) == "1 GB")
+    }
 }
 
 struct ThumbnailSizingTests {

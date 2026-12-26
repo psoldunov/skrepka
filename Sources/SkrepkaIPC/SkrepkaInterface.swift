@@ -82,8 +82,9 @@ public enum SkrepkaInterface {
     /// - 7: ``Member/previewLayer`` — one picture per file of a copied
     ///   selection, for the stack a multi-file row draws.
     /// - 8: the typed ``PeerDocument/link`` beside its `linkState`,
-    ///   ``DiagnosticsDocument/findings`` beside its `problems`, and
-    ///   ``PeersDocument/pairingRequests``.
+    ///   ``DiagnosticsDocument/findings`` beside its `problems`,
+    ///   ``PeersDocument/pairingRequests``, and
+    ///   ``SettingsDocument/HistoryCounts/problem``.
     public static let version: UInt32 = 8
 
     /// Signals a client may subscribe to.

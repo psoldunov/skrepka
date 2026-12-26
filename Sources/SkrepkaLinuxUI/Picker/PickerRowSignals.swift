@@ -28,7 +28,7 @@ enum PickerRowSignals {
             signal,
             unsafeBitCast(MotionBox.thunk, to: GCallback.self),
             Unmanaged.passRetained(MotionBox(run)).toOpaque(),
-            MotionBox.release
+            releaseBox
         )
     }
 
@@ -39,7 +39,7 @@ enum PickerRowSignals {
             "activate",
             unsafeBitCast(ActionBox.thunk, to: GCallback.self),
             Unmanaged.passRetained(ActionBox(run)).toOpaque(),
-            ActionBox.release
+            releaseBox
         )
     }
 
@@ -51,7 +51,7 @@ enum PickerRowSignals {
             "pressed",
             unsafeBitCast(PressBox.thunk, to: GCallback.self),
             Unmanaged.passRetained(PressBox(run)).toOpaque(),
-            PressBox.release
+            releaseBox
         )
     }
 
@@ -67,7 +67,7 @@ enum PickerRowSignals {
             "edge-reached",
             unsafeBitCast(EdgeBox.thunk, to: GCallback.self),
             Unmanaged.passRetained(EdgeBox(run)).toOpaque(),
-            EdgeBox.release
+            releaseBox
         )
     }
 
@@ -86,16 +86,18 @@ enum PickerRowSignals {
         )
     }
 
+    /// Releases the box behind a connection, whichever class it is.
+    private static let releaseBox: GClosureNotify = { data, _ in
+        guard let data else { return }
+        Unmanaged<AnyObject>.fromOpaque(data).release()
+    }
+
     private final class MotionBox {
         let run: (Double, Double) -> Void
         init(_ run: @escaping (Double, Double) -> Void) { self.run = run }
         static let thunk: @convention(c) (OpaquePointer?, Double, Double, gpointer?) -> Void = {
             guard let data = $3 else { return }
             Unmanaged<MotionBox>.fromOpaque(data).takeUnretainedValue().run($1, $2)
-        }
-        static let release: GClosureNotify = { data, _ in
-            guard let data else { return }
-            Unmanaged<MotionBox>.fromOpaque(data).release()
         }
     }
 
@@ -106,10 +108,6 @@ enum PickerRowSignals {
             guard let data = $2 else { return }
             Unmanaged<ActionBox>.fromOpaque(data).takeUnretainedValue().run()
         }
-        static let release: GClosureNotify = { data, _ in
-            guard let data else { return }
-            Unmanaged<ActionBox>.fromOpaque(data).release()
-        }
     }
 
     private final class PressBox {
@@ -119,10 +117,6 @@ enum PickerRowSignals {
             guard let data = $4 else { return }
             Unmanaged<PressBox>.fromOpaque(data).takeUnretainedValue().run($2, $3)
         }
-        static let release: GClosureNotify = { data, _ in
-            guard let data else { return }
-            Unmanaged<PressBox>.fromOpaque(data).release()
-        }
     }
 
     private final class EdgeBox {
@@ -131,10 +125,6 @@ enum PickerRowSignals {
         static let thunk: @convention(c) (OpaquePointer?, GtkPositionType, gpointer?) -> Void = {
             guard $1 == GTK_POS_BOTTOM, let data = $2 else { return }
             Unmanaged<EdgeBox>.fromOpaque(data).takeUnretainedValue().run()
-        }
-        static let release: GClosureNotify = { data, _ in
-            guard let data else { return }
-            Unmanaged<EdgeBox>.fromOpaque(data).release()
         }
     }
 

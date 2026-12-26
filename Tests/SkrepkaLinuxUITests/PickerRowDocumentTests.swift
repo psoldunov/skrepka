@@ -17,13 +17,15 @@ struct PickerRowDocumentTests {
     ///   - concealed: Whether it is concealed.
     ///   - hasPreview: Whether the daemon says it has a picture.
     ///   - status: Whether its files came.
+    ///   - firstFileName: The first file's name, as a daemon that sends it does.
     /// - Returns: The entry.
     static func clip(
         _ kind: ClipKind,
         files: Int? = nil,
         concealed: Bool = false,
         hasPreview: Bool = false,
-        status: String? = nil
+        status: String? = nil,
+        firstFileName: String? = nil
     ) -> ClipDocument {
         ClipDocument(
             contentHash: "abc",
@@ -39,7 +41,8 @@ struct PickerRowDocumentTests {
             fileCount: files,
             isConcealed: concealed,
             hasPreview: hasPreview,
-            filesStatus: status)
+            filesStatus: status,
+            firstFileName: firstFileName)
     }
 
     /// The subtitle with fixed words for the platform's parts.
@@ -91,6 +94,8 @@ struct PickerRowDocumentTests {
         #expect(PickerRow(Self.clip(.file, files: 2), requests: none).visual == .fileIcon(name: "a.png"))
         #expect(
             PickerRow(Self.clip(.file, files: 1), requests: none).visual == .fileIcon(name: "a.png, b.png"))
+        let named = Self.clip(.file, files: 2, firstFileName: "Report, final.zip")
+        #expect(PickerRow(named, requests: none).visual == .fileIcon(name: "Report, final.zip"))
     }
 
     @Test("a copy of several image files asks for one layer per file, up to the stack's depth")

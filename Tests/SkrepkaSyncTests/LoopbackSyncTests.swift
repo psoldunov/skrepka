@@ -61,18 +61,24 @@ struct LoopbackSyncTests {
             identity: harness.serverIdentity,
             policy: .pinned([stranger.deviceID])
         )
-        _ = try? await SyncClient.connect(
-            host: LoopbackHarness.host,
-            port: server.port,
-            identity: harness.clientIdentity,
-            policy: .pinned([harness.serverIdentity.deviceID]),
-            group: harness.group
-        )
+        let accepting = Task {
+            let accepted = await server.nextConnection()
+            await accepted?.close()
+            return accepted != nil
+        }
 
-        let refusal = try await harness.eventually { server.refusals().first }
-        #expect(refusal.contains(harness.clientIdentity.deviceID.hex))
-        #expect(refusal.contains("not pinned"))
+        await #expect(throws: (any Error).self) {
+            let client = try await SyncClient.connect(
+                host: LoopbackHarness.host,
+                port: server.port,
+                identity: harness.clientIdentity,
+                policy: .pinned([harness.serverIdentity.deviceID]),
+                group: harness.group
+            )
+            _ = try await client.receive()
+        }
         await server.stop()
+        #expect(await !accepting.value)
     }
 
     @Test("A frame type this build does not know costs the frame, not the connection")
@@ -134,6 +140,20 @@ struct LoopbackSyncTests {
             _ = try await pair.serverSide.receive()
         }
         await pair.close()
+    }
+
+    @Test("A configuration that allows TLS below 1.3 is refused, and named in the message")
+    func refusesAnOlderMinimumVersion() throws {
+        var configuration = try SyncTLS.clientConfiguration(identity: DeviceCertificate.generate())
+        configuration.minimumTLSVersion = .tlsv12
+
+        let error = #expect(throws: SyncTLSError.self) {
+            _ = try SyncTLS.context(for: configuration)
+        }
+
+        #expect(
+            error?.description
+                == "refusing a TLS configuration whose minimum version is tlsv12, not TLS 1.3")
     }
 
     // MARK: - The phase's proof

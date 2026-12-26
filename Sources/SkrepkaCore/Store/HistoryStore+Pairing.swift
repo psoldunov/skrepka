@@ -6,14 +6,14 @@
     import SwiftData
     import os
 
-    /// The macOS backing store for `SkrepkaSync.TrustStore`.
+    /// The macOS backing store for the app target's `KeychainTrustStore`, which
+    /// adds this device's private key to conform to `SkrepkaSync.TrustStore`.
     ///
-    /// Every method here mirrors one of that protocol's requirements, minus the
-    /// `async`: the app target's `KeychainTrustStore` keeps this device's private
-    /// key in the Keychain, hops to the main actor for the peer list, and is the
-    /// thing that actually conforms. `HistoryStore` does not, because the protocol
-    /// lives in a target that must not import this one.
-    extension HistoryStore {
+    /// The methods are main-actor and synchronous, and witness `async`
+    /// requirements. The conformance is `nonisolated` because
+    /// `PairedDeviceStoring` refines `Sendable`, which an isolated conformance
+    /// cannot satisfy.
+    extension HistoryStore: nonisolated PairedDeviceStoring {
         /// Every paired peer, oldest pairing first.
         public func pairedPeers() throws -> [PairedPeer] {
             let descriptor = FetchDescriptor<PairedDeviceRecord>(

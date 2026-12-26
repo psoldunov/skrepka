@@ -28,26 +28,15 @@ struct EmptyStateView: View {
     /// about Skrepka rather than about something going wrong, so it shows the
     /// app's own mark; the other two describe the problem and keep a system
     /// symbol.
-    private enum Glyph {
-        case mark
-        case system(name: String, warning: Bool)
-    }
-
-    private var glyphKind: Glyph {
-        if isBlocked { return .system(name: "exclamationmark.triangle", warning: true) }
-        return hasQuery ? .system(name: "magnifyingglass", warning: false) : .mark
-    }
-
     @ViewBuilder private var glyph: some View {
-        switch glyphKind {
-        case .mark:
+        if isBlocked || hasQuery {
+            Image(systemName: isBlocked ? "exclamationmark.triangle" : "magnifyingglass")
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(isBlocked ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+        } else {
             PaperclipMark()
                 .fill(.tertiary)
                 .frame(width: 34, height: 34)
-        case .system(let name, let warning):
-            Image(systemName: name)
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(warning ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
         }
     }
 

@@ -27,7 +27,7 @@ final class SettingsRow {
         gtk_widget_set_valign(trailing, GTK_ALIGN_CENTER)
         GtkBuild.setVisible(subtitleLabel, !(subtitle ?? "").isEmpty)
 
-        if !icon.isEmpty, let image = SettingsWidgets.icon(icon, classes: [SettingsStyle.rowIcon]) {
+        if !icon.isEmpty, let image = Build.icon(icon, SettingsStyle.rowIcon) {
             gtk_widget_set_valign(image, GTK_ALIGN_CENTER)
             GtkBuild.append(image, to: line)
         }

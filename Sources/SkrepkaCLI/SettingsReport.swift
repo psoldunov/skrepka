@@ -7,8 +7,13 @@ import SkrepkaRules
 /// Each setting is printed beside the key `config set` changes it with, so the
 /// output is its own instructions.
 public enum SettingsReport {
+    /// Renders the whole document.
+    ///
+    /// - Parameter document: What the daemon answered.
+    /// - Returns: The report, without a trailing newline.
     public static func text(_ document: SettingsDocument) -> String {
         let history = document.history
+        let unknown = history.problem.map { "unknown — \($0)" }
         var lines = [
             "RETENTION",
             "  retention.items  \(items(document.retention.maximumItems))",
@@ -22,9 +27,9 @@ public enum SettingsReport {
             "  paste.automatic  \(paste(document.paste))",
             "",
             "HISTORY",
-            "  entries          \(history.entries)",
-            "  pinned           \(history.pinned)",
-            "  pictures         \(history.images)",
+            "  entries          \(unknown ?? "\(history.entries)")",
+            "  pinned           \(unknown ?? "\(history.pinned)")",
+            "  pictures         \(unknown ?? "\(history.images)")",
             "",
             "ALWAYS PROTECTED",
         ]

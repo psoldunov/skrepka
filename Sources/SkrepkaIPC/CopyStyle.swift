@@ -9,12 +9,4 @@ public enum CopyStyle: String, Sendable, Hashable, CaseIterable {
     /// The entry's text alone, so whatever it is pasted into cannot pick up
     /// its formatting — what ⇧⌘↩ does on macOS.
     case plain
-
-    /// The wire spelling, or nil for one this build does not know — which the
-    /// daemon refuses as an invalid argument rather than guessing at.
-    public init?(wireValue: String) {
-        self.init(rawValue: wireValue)
-    }
-
-    public var wireValue: String { rawValue }
 }

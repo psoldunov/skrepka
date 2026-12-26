@@ -25,18 +25,18 @@ struct PickerTransferSlot {
         in column: UnsafeMutablePointer<GtkWidget>
     ) -> PickerTransferSlot? {
         guard let subtitle = Build.leadingLabel(text, "skrepka-subtitle"),
-            let line = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 6, "skrepka-transfer"),
+            let line = GtkBuild.box(vertical: false, spacing: 6, classes: ["skrepka-transfer"]),
             let barWidget = gtk_progress_bar_new(), let bar = skrepka_as_progress_bar(barWidget),
             let percentWidget = Build.label("", "skrepka-subtitle"),
             let percent = skrepka_as_label(percentWidget)
         else { return nil }
         gtk_widget_set_hexpand(barWidget, 1)
         gtk_widget_set_valign(barWidget, GTK_ALIGN_CENTER)
-        Build.append(line, barWidget)
-        Build.append(line, percentWidget)
+        GtkBuild.append(barWidget, to: line)
+        GtkBuild.append(percentWidget, to: line)
         gtk_widget_set_visible(line, 0)
-        Build.append(column, subtitle)
-        Build.append(column, line)
+        GtkBuild.append(subtitle, to: column)
+        GtkBuild.append(line, to: column)
         return PickerTransferSlot(subtitle: subtitle, line: line, bar: bar, percent: percent)
     }
 

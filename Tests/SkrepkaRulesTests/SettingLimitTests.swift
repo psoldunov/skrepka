@@ -29,6 +29,12 @@ struct SettingLimitTests {
         #expect(SettingLimit.fileBytes.label(for: odd) == "12.5 MB")
     }
 
+    @Test("a limit of one is named in the singular")
+    func limitOfOne() {
+        #expect(SettingLimit.items.label(for: 1) == "1 item")
+        #expect(SettingLimit.ageDays.label(for: 1) == "1 day")
+    }
+
     @Test(
         "zero and the maximum are accepted; past either end is refused, naming the setting",
         arguments: [(.items, "item limit"), (.ageDays, "age limit"), (.fileBytes, "file size limit")]

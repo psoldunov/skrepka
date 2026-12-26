@@ -30,21 +30,21 @@ final class PickerPanel {
             let list = PickerListView(),
             let footer = PickerFooter(),
             let emptyState = PickerEmptyState(),
-            let root = Build.box(GTK_ORIENTATION_VERTICAL, spacing: 0, "skrepka-panel"),
-            let body = Build.box(GTK_ORIENTATION_VERTICAL, spacing: 0),
+            let root = GtkBuild.box(vertical: true, spacing: 0, classes: ["skrepka-panel"]),
+            let body = GtkBuild.box(vertical: true, spacing: 0),
             let topLine = Self.hairline(),
             let bottomLine = Self.hairline()
         else { return nil }
 
         gtk_widget_set_vexpand(body, 1)
-        Build.append(body, list.scroller)
-        Build.append(body, emptyState.root)
+        GtkBuild.append(list.scroller, to: body)
+        GtkBuild.append(emptyState.root, to: body)
 
-        Build.append(root, searchBar.root)
-        Build.append(root, topLine)
-        Build.append(root, body)
-        Build.append(root, bottomLine)
-        Build.append(root, footer.root)
+        GtkBuild.append(searchBar.root, to: root)
+        GtkBuild.append(topLine, to: root)
+        GtkBuild.append(body, to: root)
+        GtkBuild.append(bottomLine, to: root)
+        GtkBuild.append(footer.root, to: root)
 
         self.searchBar = searchBar
         self.list = list
@@ -101,7 +101,7 @@ final class PickerPanel {
     }
 
     private static func hairline() -> UnsafeMutablePointer<GtkWidget>? {
-        guard let line = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, "skrepka-hairline") else {
+        guard let line = GtkBuild.box(vertical: false, spacing: 0, classes: ["skrepka-hairline"]) else {
             return nil
         }
         gtk_widget_set_size_request(line, -1, 1)

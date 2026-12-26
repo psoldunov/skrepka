@@ -49,7 +49,7 @@ struct PairingSession {
             Waiting…
             """
         )
-        guard let proposal = await first(from: requests, before: window.expiresAt) else {
+        guard let proposal = await Self.first(from: requests, before: window.expiresAt) else {
             CLIConsole.say("No device asked to pair before the window closed.")
             // The window is closed either way once it expires; closing it here
             // covers the case where the wait ended for another reason, and the
@@ -82,7 +82,12 @@ struct PairingSession {
     /// A race rather than a plain `for await`: the stream never ends by itself,
     /// so a CLI reading it without a deadline would sit there after the daemon
     /// had already stopped accepting.
-    private func first(
+    ///
+    /// - Parameters:
+    ///   - requests: The proposals as they arrive.
+    ///   - deadline: When the pairing window expires.
+    /// - Returns: The proposal, or nil when none came in time.
+    static func first(
         from requests: AsyncStream<PairingProposalDocument>,
         before deadline: Date
     ) async -> PairingProposalDocument? {
@@ -99,10 +104,7 @@ struct PairingSession {
             }
             // The group's own `next()` is doubly optional — no task left, versus
             // a task that finished with nothing — and both mean the same here.
-            var winner: PairingProposalDocument?
-            if let finished = await group.next() {
-                winner = finished
-            }
+            let winner = await group.next().flatMap { $0 }
             group.cancelAll()
             return winner
         }
