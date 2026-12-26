@@ -5,7 +5,7 @@ import Testing
 
 @testable import SkrepkaProbe
 
-/// What the probe reads from standard input.
+/// What the probe reads from its command line and from standard input.
 @Suite("Probe commands", .temporaryFolders)
 struct ProbeCommandsTests {
     /// The commands of a peer that is not listening, over a store in the test's
@@ -27,6 +27,18 @@ struct ProbeCommandsTests {
 
         #expect(commands.text(after: "add", in: "add hi  there ") == "hi  there")
         #expect(commands.text(after: "add", in: "  add hi") == "hi")
+    }
+
+    @Test("A port that is not a port is refused", arguments: ["4800x", "", "-1", "65536"])
+    func refusesABadPort(value: String) {
+        #expect(throws: ProbeError.self) {
+            _ = try ProbeOptions.parse(["run", "--port", value])
+        }
+    }
+
+    @Test("A port is taken as given, zero included", arguments: [0, 4800, 65535])
+    func takesAPort(value: Int) throws {
+        #expect(try ProbeOptions.parse(["run", "--port", "\(value)"]).port == value)
     }
 
     @Test(
