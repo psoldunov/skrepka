@@ -60,20 +60,19 @@ public enum LinuxSubmission {
         }
         var offered = Array(targets.keys)
         if isConcealed { offered.append(PrivacyMarkers.kdePasswordManagerHint) }
-        var snapshot = LinuxSnapshotBuilder.snapshot(
+        let snapshot = LinuxSnapshotBuilder.snapshot(
             offeredTargets: offered.sorted(),
             payloads: targets,
             concealedHintSecret: isConcealed,
             capturedAt: capturedAt
         )
         guard let sourceApplication, !sourceApplication.isEmpty else { return snapshot }
-        snapshot = PasteboardSnapshot(
+        return PasteboardSnapshot(
             representations: snapshot.representations,
             declaredTypes: snapshot.declaredTypes,
             fileURLs: snapshot.fileURLs,
             sourceBundleID: sourceApplication,
             capturedAt: snapshot.capturedAt
         )
-        return snapshot
     }
 }

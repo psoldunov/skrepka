@@ -23,8 +23,8 @@ enum SecretHintCase {
     static func decision(
         offering hint: String,
         beside textTarget: String,
-        from owner: some HeadlessReader,
-        to observer: some HeadlessReader
+        from owner: some ClipboardSession,
+        to observer: some ClipboardSession
     ) async throws -> CaptureDecision? {
         try await owner.start()
         let before = await observer.changeCount()

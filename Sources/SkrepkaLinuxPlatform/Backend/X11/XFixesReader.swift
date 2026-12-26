@@ -1,8 +1,6 @@
 import Foundation
 import SkrepkaCore
 
-extension XClipboardSession.Command: LinuxSessionCommand {}
-
 /// A ``SkrepkaCore/ClipboardSource`` over Xlib and the XFIXES extension.
 ///
 /// The one backend that is strictly better than the macOS one.
@@ -20,10 +18,8 @@ extension XClipboardSession.Command: LinuxSessionCommand {}
 /// The thread, the wakeup pipe and the baseline wait are
 /// ``LinuxSessionRunner``'s, shared with ``DataControlReader``.
 public actor XFixesReader: ClipboardSource {
-    public typealias StartError = LinuxSessionStartError
-
     private let displayName: String?
-    private let runner = LinuxSessionRunner<XClipboardSession.Command>()
+    private let runner = LinuxSessionRunner()
 
     /// - Parameter displayName: which X server to connect to, or nil to let
     ///   Xlib read `DISPLAY`.

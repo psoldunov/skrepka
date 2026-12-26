@@ -9,7 +9,6 @@ struct PasteMechanismTests {
         #expect(
             PasteMechanism.decide(
                 waylandGlobals: [PasteMechanism.virtualKeyboardGlobal],
-                waylandConnected: true,
                 x11Connected: true
             ) == .virtualKeyboard
         )
@@ -20,7 +19,6 @@ struct PasteMechanismTests {
         #expect(
             PasteMechanism.decide(
                 waylandGlobals: ["wl_seat", "wl_compositor"],
-                waylandConnected: true,
                 x11Connected: true
             ) == .remoteDesktopPortal
         )
@@ -31,7 +29,6 @@ struct PasteMechanismTests {
         #expect(
             PasteMechanism.decide(
                 waylandGlobals: [],
-                waylandConnected: false,
                 x11Connected: true
             ) == .xTest
         )
@@ -42,7 +39,6 @@ struct PasteMechanismTests {
         #expect(
             PasteMechanism.decide(
                 waylandGlobals: [],
-                waylandConnected: false,
                 x11Connected: false
             ) == .copyOnly
         )

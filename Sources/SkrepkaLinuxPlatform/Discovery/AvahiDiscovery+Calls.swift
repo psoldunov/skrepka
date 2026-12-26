@@ -67,8 +67,8 @@ extension AvahiDiscovery {
         guard reply.messageType != .error else {
             throw AvahiError.refused(
                 method: method,
-                name: reply.avahiErrorName,
-                detail: reply.avahiErrorDetail
+                name: reply.errorName ?? "",
+                detail: reply.errorDetail
             )
         }
         return reply.body
@@ -210,31 +210,5 @@ extension Duration {
         let (total, wrapped) = scaled.addingReportingOverflow(
             UInt64(clamping: parts.attoseconds) / 1_000_000_000)
         return wrapped ? .max : total
-    }
-}
-
-extension DBusMessage {
-    /// The error-name header, which identifies why avahi refused a call.
-    var avahiErrorName: String { Self.avahiErrorName(in: headerFields) }
-
-    /// Reads an error name from reply headers. Kept separate so captured reply
-    /// headers can exercise it without a live system bus.
-    static func avahiErrorName(in fields: [HeaderField]) -> String {
-        avahiErrorName(in: fields.map { (code: $0.code, value: $0.variant.value) })
-    }
-
-    static func avahiErrorName(
-        in fields: [(code: HeaderField.Code, value: DBusValue)]
-    ) -> String {
-        guard case .string(let name) = fields.first(where: { $0.code == .errorName })?.value
-        else { return "" }
-        return name
-    }
-
-    /// The human half of an error reply, which D-Bus convention puts first in
-    /// the body.
-    var avahiErrorDetail: String {
-        guard case .string(let detail) = body.first else { return "" }
-        return detail
     }
 }

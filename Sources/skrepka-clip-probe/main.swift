@@ -6,19 +6,12 @@ import SkrepkaLinuxPlatform
     import Glibc
 #endif
 
-/// The headless proof for Phase 5.
+/// The clipboard backend with no history store, window or GUI: the Linux
+/// counterpart of `skrepka-sync-probe`. The real `ClipboardWatcher` and
+/// `CaptureRules` decide what each change is, and the decision is printed.
 ///
-/// Speaks the whole clipboard backend and touches no history store, no window
-/// and no GUI — the Linux counterpart of `skrepka-sync-probe`, and the binary
-/// Phase 5's "done when" is written against. What it demonstrates is the
-/// capture path end to end: the probe picks a backend, the real
-/// `ClipboardWatcher` and `CaptureRules` decide what each change is, and the
-/// decision is printed.
-///
-/// Deliberately not a daemon. Reconnection *policy* — how long to wait, how
-/// many times, whether to give up — belongs to the Phase 6 daemon; what lives
-/// here is the smallest loop that satisfies "survives the compositor restarting
-/// under it", so that the claim can be tested before the daemon exists.
+/// It reconnects when the compositor restarts under it, but leaves
+/// reconnection *policy* to `skrepkad`.
 @main
 enum ClipProbe {
     static func main() async {
