@@ -47,6 +47,9 @@ extension LinkFailure {
             }
     }
 
+    /// The link problem a pairing failure amounts to.
+    ///
+    /// - Parameter error: Why pairing refused the peer.
     private init(_ error: PairingError) {
         self =
             switch error {

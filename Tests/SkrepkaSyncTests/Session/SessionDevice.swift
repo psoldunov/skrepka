@@ -175,6 +175,10 @@ actor FaultyTrustStore: TrustStore {
 
     func pairedPeer(_ deviceID: SyncDeviceID) async -> PairedPeer? { await held.pairedPeer(deviceID) }
 
+    /// Writes a pin, running the injected hook and failure first.
+    ///
+    /// - Parameter peer: The peer to pin.
+    /// - Throws: The injected fault, or what the held store throws.
     func savePairedPeer(_ peer: PairedPeer) async throws {
         await beforeSave?()
         if savesFail { throw Fault() }
