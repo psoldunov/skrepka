@@ -123,6 +123,8 @@ words.
   no longer reaches your clipboard either.
 - **A copy the Mac could not save no longer stays in the list.** It used to show
   up although storing it had failed, on a full disk for example.
+- **The Mac diagnostics report says capture is blocked when clipboard access is
+  denied.** It said "Capturing: yes" until several reads had failed.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
