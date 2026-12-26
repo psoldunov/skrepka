@@ -236,6 +236,14 @@
 
         // MARK: - Internals
 
+        /// Edits one row, saves it and publishes the change.
+        ///
+        /// A failed save rolls back and reloads, for the reason `capture(_:)`
+        /// does: the edit would otherwise stay staged in `mainContext`.
+        ///
+        /// - Parameters:
+        ///   - id: The row to edit. Nothing happens when there is none.
+        ///   - change: The edit to make.
         private func mutate(_ id: UUID, _ change: (ClipRecord) -> Void) {
             do {
                 guard let record = try record(withID: id) else { return }
@@ -243,8 +251,7 @@
                 try context.save()
                 project(upserts: [ClipRecordMapping.summary(from: record)])
             } catch {
-                // Same reason as capture(_:): a delta that never got published
-                // leaves the list describing a store that has moved on.
+                context.rollback()
                 reload()
                 SkrepkaLog.store.error("Failed to update entry: \(error.localizedDescription)")
             }
