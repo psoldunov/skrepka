@@ -52,12 +52,12 @@ actor FakeCaptureSink: CaptureSink {
         return UUID()
     }
 
-    /// Records a copy after cancellable preparation.
+    /// Records a copy after preparation.
     /// - Parameter item: The accepted copy.
-    /// - Returns: The stored copy, or nil on cancellation or failure.
+    /// - Returns: The stored copy, or nil on failure.
     func record(_ item: ClipItem) async -> ClipItem? {
         if item.text == held { await gate.enter() }
-        guard !isFailing, !Task.isCancelled else { return nil }
+        guard !isFailing else { return nil }
         events.append(.stored(item.text))
         stored.append(item)
         return item

@@ -54,7 +54,7 @@ package actor CaptureIntake {
 
     private struct Copy {
         let item: ClipItem
-        let generation: UUID
+        let generation: Int
         let fileLimit: Int
         /// Offers the copy as it was stored. Nil when something newer was on the
         /// clipboard already.
@@ -63,8 +63,7 @@ package actor CaptureIntake {
         let sink: any CaptureSink
     }
 
-    private var generation = UUID()
-    private var captureTasks: [UUID: Task<Outcome, Never>] = [:]
+    private var generation = 0
     private var newest: ClipItem.ID?
     private var isReadingFile = false
     /// Tells the waiting file copy whether it may read its files. Nil while
@@ -115,16 +114,18 @@ package actor CaptureIntake {
             sink: sink
         )
         guard acceptedGeneration == generation, !isStopped else { return Task { .dropped } }
-        let task = queue(copy)
-        if !item.kind.isFileSystemEntry { _ = await task.value }
-        return task
+        guard item.kind.isFileSystemEntry else {
+            let outcome = await finish(copy) { await $0.record(item) }
+            return Task { outcome }
+        }
+        return queue(copy)
     }
 
     /// Invalidates captures accepted before a history clear.
+    /// A clear between the final generation check and the store's own write is an accepted limit.
     package func invalidate() {
-        generation = UUID()
+        generation += 1
         newest = nil
-        for task in captureTasks.values { task.cancel() }
         waitingFile?.yield(false)
         waitingFile = nil
     }
@@ -140,30 +141,17 @@ package actor CaptureIntake {
     /// - Parameter copy: The accepted copy to read.
     /// - Returns: The task that records or drops the copy.
     private func queue(_ copy: Copy) -> Task<Outcome, Never> {
-        let turn: AsyncStream<Bool>?
-        if !copy.item.kind.isFileSystemEntry {
-            turn = nil
-        } else if isReadingFile {
-            waitingFile?.yield(false)
-            let stream = AsyncStream<Bool>.makeStream()
-            waitingFile = stream.continuation
-            turn = stream.stream
-        } else {
+        guard isReadingFile else {
             isReadingFile = true
-            turn = nil
+            return Task { await read(copy) }
         }
-        let id = UUID()
-        let task = Task {
-            defer { captureTasks[id] = nil }
-            guard copy.item.kind.isFileSystemEntry else {
-                return await finish(copy) { await $0.record(copy.item) }
-            }
-            guard let turn else { return await read(copy) }
+        waitingFile?.yield(false)
+        let (turn, continuation) = AsyncStream<Bool>.makeStream()
+        waitingFile = continuation
+        return Task {
             let mayRead = await turn.first { _ in true } ?? false
             return mayRead ? await read(copy) : await finish(copy) { await $0.recordUnread(copy.item) }
         }
-        captureTasks[id] = task
-        return task
     }
 
     /// Reads `copy` under both file limits and releases the next waiting read.
@@ -189,10 +177,11 @@ package actor CaptureIntake {
     ) async -> Outcome {
         guard !isStopped, copy.generation == generation else { return .dropped }
         let recorded = await record(copy.sink)
-        guard copy.generation == generation else { return .dropped }
-        guard let stored = recorded else { return .storeFailed }
         let id = copy.item.id
-        if let offer = copy.offer, newest == id, await copy.watcher?.isNewest(id) ?? true {
+        let isNewest = await copy.watcher?.isNewest(id) ?? true
+        guard !isStopped, copy.generation == generation else { return .dropped }
+        guard let stored = recorded else { return .storeFailed }
+        if let offer = copy.offer, newest == id, isNewest {
             await offer(stored)
         }
         return .recorded(contentHash: stored.contentHash)

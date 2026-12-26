@@ -19,10 +19,9 @@
         /// `.file` is what the capture rules call any file, and what
         /// the probe leaves when it could not look.
         /// - Parameter item: The captured clipboard content to store.
-        /// - Returns: Whether persistence succeeded; false when canceled before entry.
+        /// - Returns: Whether persistence succeeded.
         @discardableResult
         public func capture(_ item: ClipItem) -> Bool {
-            guard !Task.isCancelled else { return false }
             do {
                 try writeHistory {
                     let held = try clipRow(contentHash: item.contentHash)

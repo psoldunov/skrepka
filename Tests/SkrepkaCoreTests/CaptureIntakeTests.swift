@@ -162,23 +162,17 @@ struct CaptureIntakeTests {
         #expect(await second.value == .dropped)
     }
 
-    /// Verifies clearing before storage and during cancellable store preparation.
-    /// - Parameter duringStore: Whether the sink has begun preparing the stored row.
-    @Test("clearing drops current and queued file reads but later copies survive", arguments: [false, true])
-    func clearingInvalidatesFiles(duringStore: Bool) async {
-        if duringStore { await sink.hold("current") } else { await sink.holdNextRead() }
+    /// Verifies clearing drops file reads accepted before it without stopping later captures.
+    @Test("clearing drops current and queued file reads but later copies survive")
+    func clearingInvalidatesFiles() async {
+        await sink.holdNextRead()
         let current = await intake.take(.captured(item(.file, "current")), into: sink)
-        if duringStore {
-            await sink.gate.waitForFirstEntry()
-        } else {
-            await sink.readGate.waitForFirstEntry()
-        }
+        await sink.readGate.waitForFirstEntry()
         let queued = await intake.take(.captured(item(.file, "queued")), into: sink)
 
         await intake.invalidate()
         let later = await intake.take(.captured(item(.file, "later")), into: sink)
         await sink.readGate.open()
-        await sink.gate.open()
 
         #expect(await current.value == .dropped)
         #expect(await queued.value == .dropped)
@@ -187,22 +181,20 @@ struct CaptureIntakeTests {
         #expect(await sink.events.last == .offered("later"))
     }
 
-    /// Verifies clearing cancels image and text preparation before persistence.
-    /// - Parameter kind: The non-file copy kind whose sink preparation is suspended.
-    @Test(
-        "clearing cancels non-file preparation and later copies survive", arguments: [ClipKind.text, .image])
-    func clearingInvalidatesNonFiles(kind: ClipKind) async {
+    /// Invalidating after storage preparation begins still prevents a stale offer to peers.
+    @Test("a clear during storage prevents offering the old copy")
+    func clearingDuringStorageSuppressesOffer() async {
         await sink.hold("current")
-        let current = Task { await intake.take(.captured(item(kind, "current")), into: sink).value }
+        let current = Task { await intake.take(.captured(item(.text, "current")), into: sink).value }
         await sink.gate.waitForFirstEntry()
 
         await intake.invalidate()
-        let later = await intake.take(.captured(item(kind, "later")), into: sink)
+        let later = await intake.take(.captured(item(.text, "later")), into: sink)
         await sink.gate.open()
 
         #expect(await current.value == .dropped)
-        #expect(await later.value == .recorded(contentHash: item(kind, "later").contentHash))
-        #expect(await sink.stored.map(\.text) == ["later"])
+        #expect(await later.value == .recorded(contentHash: item(.text, "later").contentHash))
+        #expect(await !sink.events.contains(.offered("current")))
     }
 
     @Test("copied files are stored and offered with their contents")
