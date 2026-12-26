@@ -34,19 +34,24 @@ actor FakeCaptureSink: CaptureSink {
     private var held: String?
     private var isFailing = false
 
+    /// Suspends preparation for the copy named `name` until the gate opens.
     func hold(_ name: String) { held = name }
+    /// Makes subsequent storage attempts fail.
     func failStoring() { isFailing = true }
     /// Sets the permitted file bytes to `limit`.
     /// - Parameter limit: The file byte budget.
     func keepFiles(upTo limit: Int) { self.limit = limit }
 
+    /// Notes a real copy of the supplied content hash and returns a fresh offer ticket.
     func noteCopy(_: String) -> UUID {
         events.append(.noted)
         return UUID()
     }
 
+    /// Records that capture refused a clipboard change.
     func noteRefusedCopy() { events.append(.refused) }
 
+    /// Notes an own copy of the supplied content hash and returns a fresh offer ticket.
     func noteOwnCopy(_: String) -> UUID {
         events.append(.own)
         return UUID()
@@ -63,10 +68,12 @@ actor FakeCaptureSink: CaptureSink {
         return item
     }
 
+    /// Stores `item` without reading its files and returns its stored form or nil on failure.
     func recordUnread(_ item: ClipItem) async -> ClipItem? {
         unread.append(item.text)
         return await record(item)
     }
 
+    /// Records an offer of `item` using the supplied ticket.
     func offer(_ item: ClipItem, ticket _: UUID) { events.append(.offered(item.text)) }
 }

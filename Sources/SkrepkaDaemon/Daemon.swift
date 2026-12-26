@@ -96,6 +96,10 @@ public actor Daemon {
     var historyObservers: [UUID: AsyncStream<Void>.Continuation] = [:]
     var isStopping = false
 
+    /// Creates the daemon and starts its history-change pump.
+    /// - Parameter options: The daemon's storage, identity and sync configuration.
+    /// - Parameter environment: The desktop session and configuration environment.
+    /// - Parameter logger: The logger for daemon lifecycle and storage events.
     /// - Parameter userManager: where to ask for a display when `environment`
     ///   names none. Nil means the systemd user manager on the session bus
     ///   `environment` names — see ``waitForDisplay(attempt:)``.

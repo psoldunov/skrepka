@@ -20,7 +20,7 @@ extension Daemon {
         try await enqueueAnswering { try await $0.performStart() }.value
     }
 
-    /// Starts store observation, clipboard capture and the requested sync services.
+    /// Starts clipboard capture and the requested sync services.
     func performStart() async throws {
         guard !isStopping else { return }
         await startFileCache()
