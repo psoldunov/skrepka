@@ -20,16 +20,25 @@ enum XDisplayProbe {
     /// The extension has shipped in every X.Org release since 2003, so this
     /// returning false is nearly always a display that is simply not there.
     ///
-    /// The process-wide I/O handler goes in first: Xlib calls it before the
-    /// display's exit handler, and the default one ends the process. A caller
-    /// may be the first thing in its process to touch Xlib.
+    /// Losing the server once the display is open is an unusable display. Xlib
+    /// calls the process-wide I/O handler before the display's exit handler, and
+    /// the default one ends the process, so one that returns stands in for it
+    /// until the display is closed. Then the caller's is back: in the app that is
+    /// GTK's, which ends the process without running exit handlers on a broken
+    /// display. The swap covers every display in the process, so nothing on
+    /// another thread may be relying on its own handler meanwhile.
+    ///
+    /// Losing the server inside `XOpenDisplay` still ends the process. The
+    /// display's exit handler can only be set on a display that has opened, and
+    /// Xlib's own calls `exit`.
     ///
     /// - Parameter displayName: The X11 display to check, or nil to use DISPLAY.
     /// - Returns: Whether the display answered, has XFIXES and was still there at
     ///   the end.
     static func canConnect(_ displayName: String?) -> Bool {
-        _ = XClipboardSession.installIOErrorHandler
         guard let display = XOpenDisplay(displayName) else { return false }
+        let previousHandler = XSetIOErrorHandler { _ in 0 }
+        defer { _ = XSetIOErrorHandler(previousHandler) }
         var connectionLost = false
         return withUnsafeMutablePointer(to: &connectionLost) { lost in
             XSetIOErrorExitHandler(

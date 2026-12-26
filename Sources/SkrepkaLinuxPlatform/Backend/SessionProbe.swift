@@ -128,10 +128,17 @@ public struct SessionProbe: Sendable {
     /// opened and closed here rather than handed on: the backend that gets
     /// chosen opens its own, and a probe that leaked a display connection into
     /// the chosen backend would make the two impossible to test apart.
+    ///
+    /// With a `DISPLAY` set, the clipboard session's I/O error handler goes in
+    /// for good before the X11 check. ``XDisplayProbe`` puts back the handler it
+    /// found, and Xlib's default there would undo the one a session on another
+    /// thread had installed meanwhile. For the daemon alone: GTK needs its own
+    /// handler, so the app must not run this.
     public func run(environment: [String: String] = ProcessInfo.processInfo.environment) -> Report {
         let waylandDisplay = environment["WAYLAND_DISPLAY"]
         let globals = waylandDisplay.map { WaylandGlobals.enumerate(displayName: $0) } ?? []
         let x11Display = environment["DISPLAY"]
+        if x11Display != nil { _ = XClipboardSession.installIOErrorHandler }
 
         let report = Self.decide(
             waylandGlobals: globals,

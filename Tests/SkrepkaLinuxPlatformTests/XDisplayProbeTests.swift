@@ -1,3 +1,4 @@
+import CX11
 import Foundation
 import Glibc
 import Testing
@@ -15,6 +16,21 @@ struct XDisplayProbeTests {
             let server = try VanishingXServer()
             Thread.detachNewThread { server.serveUntilXFixes() }
             try #require(!XDisplayProbe.canConnect(server.displayName))
+        }
+    }
+
+    /// The first display is lost while open and the second never opens. In a
+    /// process of its own, so the handler replaced here is no other test's.
+    @Test("the I/O handler the process had is back once a probe ends")
+    func restoresIOErrorHandler() async {
+        await #expect(processExitsWith: .success) {
+            let server = try VanishingXServer()
+            Thread.detachNewThread { server.serveUntilXFixes() }
+            for displayName in [server.displayName, ":65432"] {
+                _ = XSetIOErrorHandler { _ in 42 }
+                try #require(!XDisplayProbe.canConnect(displayName))
+                try #require(XSetIOErrorHandler(nil)?(nil) == 42)
+            }
         }
     }
 }

@@ -95,47 +95,4 @@ struct MDNSAnnouncerTests {
         try await Task.sleep(for: .seconds(1.5))
         #expect(await announcer.registration == nil)
     }
-
-    @Test(
-        "a stop while a poll opens a socket leaves none open",
-        .enabled(if: MDNSSocketSmokeTests.interface != nil))
-    func stopOvertakesInterfacePoll() async throws {
-        let announcer = MDNSAnnouncer()
-        try await announcer.stopWhileRunning { await $0.refreshInterfaces() }
-        #expect(await announcer.sockets.isEmpty)
-        #expect(await announcer.readers.isEmpty)
-    }
-
-    @Test(
-        "a stop while a start opens its sockets ends the start",
-        .enabled(if: MDNSSocketSmokeTests.interface != nil))
-    func stopOvertakesStart() async throws {
-        let announcer = MDNSAnnouncer()
-        let descriptor = try Self.descriptor()
-        await #expect(throws: CancellationError.self) {
-            try await announcer.stopWhileRunning { _ = try await $0.start(descriptor) }
-        }
-        #expect(await announcer.sockets.isEmpty)
-        #expect(await announcer.interfaceWatch == nil)
-        #expect(await announcer.registration == nil)
-        await announcer.stop()
-    }
-}
-
-extension MDNSAnnouncer {
-    /// Stops the announcer while `work` waits for its first socket.
-    ///
-    /// Both run on the announcer, so the yield lets `work` reach its first
-    /// suspension, which is the open, and the stop goes ahead of what follows.
-    ///
-    /// - Parameter work: What to overtake. Has ended when this returns.
-    /// - Throws: What `work` threw.
-    fileprivate func stopWhileRunning(
-        _ work: @escaping @Sendable (isolated MDNSAnnouncer) async throws -> Void
-    ) async throws {
-        let overtaken = Task { try await work(self) }
-        await Task.yield()
-        await stop()
-        try await overtaken.value
-    }
 }

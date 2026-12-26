@@ -78,7 +78,9 @@ words.
 - **Closing Settings on Linux no longer refuses a pairing made with
   `skrepka pair`** with a device whose earlier pairing request had ended.
 - **Launch at login works on Linux from a folder whose name has a `$`, a `%`, a
-  quote, a backtick or a backslash in it.**
+  quote, a backtick or a backslash in it.** If you already turned it on from
+  such a folder, turn it off, delete
+  `~/.config/autostart/dev.soldunov.Skrepka.App.desktop`, and turn it on again.
 - **Screen readers hear when the Linux shortcut stops connecting.** They kept
   announcing "Connecting…" after Settings had changed to "Not set" or
   "Unavailable".
@@ -145,7 +147,8 @@ words.
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
 - **`install.sh` refuses an empty `--tarball=`, `--from-dir=` or `--version=`.**
-  An empty file or folder used to install the latest release instead.
+  `--tarball=` or `--from-dir=` with nothing after the `=` used to install the
+  latest release instead.
 - **A copy or a pin the Mac could not save no longer stays in the list.** It used
   to show up although storing it had failed, on a full disk for example.
 - **A pairing or an unpairing the Mac could not save no longer takes effect
@@ -169,8 +172,8 @@ words.
 - **The Mac no longer accepts a single letter, Tab, Space or Return as the
   shortcut.** That key then stopped working in every other app. Hold ⌘, ⌥ or ⌃
   with it, or use a function key.
-- **The Linux app no longer quits when the X server goes away** while it is
-  checking how it can paste.
+- **The Linux app no longer quits when an X server it has just connected to goes
+  away** while the app is checking how it can paste.
 - **Turning sharing off while a Linux device is still becoming visible hides
   it.** Where Avahi may not publish, the device could announce itself anyway and
   stay listed.
