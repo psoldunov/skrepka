@@ -21,7 +21,11 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+	export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+else
+	unset DEVELOPER_DIR
+fi
 
 BIN="${BIN:-.build/debug/skrepka-sync-probe}"
 SCENARIO="${1:-all}"
