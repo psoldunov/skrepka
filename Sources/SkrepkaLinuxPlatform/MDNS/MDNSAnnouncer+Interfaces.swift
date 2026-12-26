@@ -18,13 +18,17 @@ extension MDNSAnnouncer {
     /// that is the port being unshareable, which no later poll will fix. A
     /// single interface failing — a VPN tunnel without multicast, say — is
     /// logged and skipped.
+    ///
+    /// Throws `CancellationError` when a stop or restart overtook it, as
+    /// ``claimNames()`` does, so the start waiting on it goes no further.
     func openSockets() async throws {
+        let run = generation
         let interfaces = try MDNSInterface.current()
         var lastError: (any Error)?
         for interface in interfaces {
             do {
-                try await open(interface)
-            } catch {
+                guard try await open(interface, for: run) else { throw CancellationError() }
+            } catch let error where !(error is CancellationError) {
                 logger.notice(
                     "cannot answer mDNS on an interface",
                     metadata: ["interface": "\(interface.name)", "reason": "\(error)"])
@@ -48,7 +52,13 @@ extension MDNSAnnouncer {
         }
     }
 
+    /// Closes the sockets of interfaces that went away or changed, and opens
+    /// one on each that is new.
+    ///
+    /// An interface that will not open is retried at the next poll, so it is
+    /// logged as a notice rather than a warning.
     func refreshInterfaces() async {
+        let run = generation
         let interfaces: [MDNSInterface]
         do {
             interfaces = try MDNSInterface.current()
@@ -62,10 +72,9 @@ extension MDNSAnnouncer {
         }
         for interface in interfaces where sockets[interface.index] == nil {
             do {
-                try await open(interface)
+                guard try await open(interface, for: run) else { return }
                 if phase == .established { joinLink(interface.index) }
             } catch {
-                // Retried at the next poll, so a notice rather than a warning.
                 logger.notice(
                     "cannot answer mDNS on an interface",
                     metadata: ["interface": "\(interface.name)", "reason": "\(error)"])
@@ -73,8 +82,24 @@ extension MDNSAnnouncer {
         }
     }
 
-    private func open(_ interface: MDNSInterface) async throws {
+    /// Opens a socket on one interface and starts reading from it.
+    ///
+    /// Opening waits on the event loop and ignores cancellation, so a stop can
+    /// come in between. It cannot see a socket that is still being opened, so
+    /// the socket is closed here instead.
+    ///
+    /// - Parameters:
+    ///   - interface: The interface to answer on.
+    ///   - run: The ``generation`` this socket is for.
+    /// - Returns: False when a stop or restart ended that run, which leaves
+    ///   nothing open.
+    private func open(_ interface: MDNSInterface, for run: Int) async throws -> Bool {
+        guard run == generation else { return false }
         let socket = try await MDNSSocket.open(on: interface, group: eventLoops)
+        guard run == generation else {
+            await socket.close()
+            return false
+        }
         sockets[interface.index] = socket
         readers[interface.index] = Task { [weak self] in
             for await packet in socket.packets {
@@ -85,6 +110,7 @@ extension MDNSAnnouncer {
         logger.info(
             "answering mDNS",
             metadata: ["interface": "\(interface.name)", "addresses": "\(interface.addresses)"])
+        return true
     }
 
     private func close(_ index: Int) async {

@@ -144,6 +144,9 @@ words.
   with it, or use a function key.
 - **The Linux app no longer quits when the X server goes away** while it is
   checking how it can paste.
+- **Turning sharing off while a Linux device is still becoming visible hides
+  it.** Where Avahi may not publish, the device could announce itself anyway and
+  stay listed.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
