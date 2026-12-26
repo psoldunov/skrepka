@@ -79,7 +79,9 @@ struct AutostartFileTests {
     func quoting() {
         #expect(AutostartFile.execQuoted("/home/deck/bin/skrepka-gui") == "/home/deck/bin/skrepka-gui")
         #expect(AutostartFile.execQuoted("/home/my deck/skrepka-gui") == "\"/home/my deck/skrepka-gui\"")
-        #expect(AutostartFile.execQuoted("/a$b") == "\"/a\\$b\"")
+        #expect(AutostartFile.execQuoted("/a$b") == #""/a\\$b""#)
+        #expect(AutostartFile.execQuoted("/a`b\"c") == #""/a\\`b\\"c""#)
+        #expect(AutostartFile.execQuoted(#"/a\b"#) == #""/a\\\\b""#)
     }
 
 }

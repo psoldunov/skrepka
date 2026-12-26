@@ -74,6 +74,8 @@ words.
   GNOME is set not to focus new windows.**
 - **Closing Settings on Linux no longer refuses a pairing made with
   `skrepka pair`** with a device whose earlier pairing request had ended.
+- **Launch at login works on Linux from a folder whose name has a `$`, a quote,
+  a backtick or a backslash in it.**
 - **`skrepka` no longer prints D-Bus library warnings into your terminal.**
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.
