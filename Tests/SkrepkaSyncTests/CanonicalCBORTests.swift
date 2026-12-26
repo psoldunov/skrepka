@@ -94,9 +94,8 @@ struct CanonicalCBORTests {
         #expect(hex(try CBOREncoder.encode(value)) == "a2617a0162616102")
     }
 
-    /// Deterministic encoding is what Phase 2's short authentication string
-    /// depends on: two peers hashing the same value must produce the same
-    /// digest, and `Dictionary` iteration order is seeded per process.
+    /// `Dictionary` iteration order is seeded per process, so only sorted keys make
+    /// two peers write the same bytes for one value.
     @Test("Encodes a map identically however it was built")
     func encodesMapsDeterministically() throws {
         let keys = (0..<64).map { CBORValue.text("field-\($0)") }

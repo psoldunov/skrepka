@@ -7,8 +7,8 @@ import Testing
 /// Original push arrival carried through the fetched-payload handover boundary.
 @Suite("SyncSession push arrival", .temporaryFolders)
 struct SyncSessionPushArrivalTests {
-    /// Compares fetched-handover arrival against a later foreign-copy time.
-    @Test("A fetched handover reports arrival before a later foreign copy")
+    /// Checks that the fetched handover keeps the push's arrival time.
+    @Test("A fetched handover reports the push's arrival")
     func fetchedHandoverRetainsArrival() async throws {
         let (alpha, beta) = try await twoDevices()
         try await alpha.pair(with: beta)
@@ -17,7 +17,6 @@ struct SyncSessionPushArrivalTests {
         let hash = String(repeating: "a", count: 64)
         let arrivedAt = SyncFixtures.epoch
         await beta.session.awaitPush(hash, arrivedAt: arrivedAt)
-        let foreignCopyAt = arrivedAt.addingTimeInterval(1)
         let meta = SyncFixtures.meta(
             hash,
             origin: alpha.deviceID,
@@ -30,7 +29,6 @@ struct SyncSessionPushArrivalTests {
         try await beta.clipboard.received(hash)
         let deliveredArrival = try #require(await beta.clipboard.arrivals[hash])
         #expect(deliveredArrival == arrivedAt)
-        #expect(deliveredArrival < foreignCopyAt)
     }
 
 }

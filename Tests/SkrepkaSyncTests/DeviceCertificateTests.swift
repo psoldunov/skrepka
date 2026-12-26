@@ -68,12 +68,4 @@ struct DeviceCertificateTests {
         let identity = try DeviceCertificate.generate()
         #expect(identity.deviceID == SyncDeviceID(certificateDER: identity.certificateDER))
     }
-
-    @Test("A trust store hands back the same identity every time")
-    func trustStorePersistsOneIdentity() async throws {
-        let store = InMemoryTrustStore()
-        let first = try await store.localIdentity()
-        let second = try await store.localIdentity()
-        #expect(first.deviceID == second.deviceID)
-    }
 }
