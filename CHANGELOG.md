@@ -64,6 +64,8 @@ words.
   open also closed it, and after that a click outside the picker no longer
   closed the picker.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**
+- **A file of just under a megabyte reads "1 MB" in the Linux picker**, not
+  "1000 KB".
 - **On GNOME, clicking the empty desktop closes the picker.** It used to stay
   open.
 - **On GNOME, the shortcut and the tray give the picker the keyboard even when
