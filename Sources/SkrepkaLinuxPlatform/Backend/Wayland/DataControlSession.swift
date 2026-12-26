@@ -148,8 +148,13 @@ final class DataControlSession: DataControlSessionEvents {
     /// finished. Finishing it would publish bytes the clipboard no longer
     /// holds, under a change count that says they are current.
     ///
-    /// The change is dated on entry. A cleared clipboard is a real change, and
-    /// is published; the one clear that is not is Skrepka replacing its own
+    /// A foreign nonempty selection records its detection date before capture starts,
+    /// so a blocked read cannot hide a new copy from a pending history pick.
+    /// Completing the read, own reports and clears leave that date alone.
+    ///
+    /// The change is dated on entry. A cleared clipboard is published but does not
+    /// invalidate a pending history pick: an owner quitting is not a copy. The
+    /// one clear that is not published is Skrepka replacing its own
     /// source — see `PendingEchoes.takeClear()`.
     ///
     /// Skrepka's own selection is short-circuited, the bytes being here already,
@@ -184,6 +189,7 @@ final class DataControlSession: DataControlSessionEvents {
             return
         }
 
+        state.update { $0.lastForeignCopyAt = detectedAt }
         beginCapture(from: offer, targets: targets, detectedAt: detectedAt)
     }
 

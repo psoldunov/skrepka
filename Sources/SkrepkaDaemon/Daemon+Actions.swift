@@ -24,14 +24,18 @@ extension Daemon {
     ///   copy, or why it was refused. File storage can fail after acceptance.
     ///
     /// The encoded size is checked before decoding allocates the full payload.
+    /// Foreign submissions are ordered by capture time before intake can suspend;
+    /// watched captures use the backend's foreign-copy observation time.
     public func submit(_ request: SubmitRequest) async -> ActionDocument {
         let capturedAt = request.captureDate(arrivingAt: Date())
         guard request.isWithinEncodedLimit else {
             let decision = CaptureDecision.rejectedTooLarge(byteCount: SubmitRequest.encodedSizeLimit)
+            noteSubmittedCopy(at: capturedAt)
             await intake.take(decision, into: self)
             return .refused("that clip is over the \(SubmitRequest.sizeLimit)-byte limit")
         }
         guard let payloads = request.decodedRepresentations() else {
+            noteSubmittedCopy(at: capturedAt)
             await intake.take(.rejectedUnreadable, into: self)
             return .refused("one of the representations was not valid base64")
         }
@@ -41,11 +45,23 @@ extension Daemon {
         lastSelectionWrite = nil
         if write == .handoff { return .succeeded("already recorded") }
         let decision = Self.decision(on: request, payloads: payloads, capturedAt: capturedAt)
+        if write != .copy, decision.item != nil || decision.isRefusedCopy {
+            noteSubmittedCopy(at: capturedAt)
+        }
         let capture = await intake.take(decision, isOwnWrite: write == .copy, into: self)
         if let item = decision.item, item.kind.isFileSystemEntry {
             return .succeeded("accepted")
         }
         return Self.submissionAnswer(await capture.value, decision: decision)
+    }
+
+    /// Remembers a foreign submission without moving a newer observation backwards.
+    /// - Parameter capturedAt: When the client saw the copy, before delivery.
+    private func noteSubmittedCopy(at capturedAt: Date) {
+        if let lastSubmittedCopyAt, lastSubmittedCopyAt <= Date(), lastSubmittedCopyAt >= capturedAt {
+            return
+        }
+        lastSubmittedCopyAt = capturedAt
     }
 
     /// Describes a completed capture to its submitting client.

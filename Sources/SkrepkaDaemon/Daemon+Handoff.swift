@@ -15,26 +15,53 @@ extension Daemon {
     /// - Parameters:
     ///   - meta: The peer's description of the pushed row.
     ///   - payloads: The available bytes keyed by wire representation.
+    ///   - arrivedAt: When the push arrived, before fetching its bytes.
     /// - Returns: the write, or nil when nothing should be written: no session
     ///   to write to — GNOME Wayland, where the Shell extension submits clips
     ///   instead — or nothing a Linux clipboard takes.
     func handoff(
         _ meta: SyncClipMeta,
-        payloads: [RepresentationKey: Data]
+        payloads: [RepresentationKey: Data],
+        arrivedAt: Date
     ) async -> (@Sendable () async -> Void)? {
         let targets = await handoffTargets(meta, payloads: payloads)
         guard !targets.isEmpty, clipboard != nil else { return nil }
-        return { await self.setSelection(targets, as: .handoff) }
+        return {
+            _ = await self.setSelection(
+                targets, as: .handoff, pick: nil, beganAt: arrivedAt)
+        }
     }
 
     /// Writes and remembers one selection without copying its payload storage.
+    /// A refused pick leaves pending pushes alone; only an accepted pick supersedes them.
     /// - Parameters:
     ///   - targets: The target names and bytes offered by the session.
     ///   - purpose: Whether capture should record this write.
-    func setSelection(_ targets: [String: Data], as purpose: SelectionWrite) async {
-        guard let clipboard else { return }
+    ///   - pick: The explicit pick generation, or nil for a pushed selection.
+    ///   - beganAt: When the pick began or the push originally arrived.
+    /// Future observations are ignored after a wall-clock rollback.
+    /// - Returns: Whether the still-current selection was queued for writing.
+    func setSelection(
+        _ targets: [String: Data],
+        as purpose: SelectionWrite,
+        pick: Int?,
+        beganAt: Date
+    ) async -> Bool {
+        guard let clipboard, pick == nil || pick == latestPick else { return false }
+        let now = Date()
+        let observations = [
+            clipboard.session.lastForeignCopyAt, lastSubmittedCopyAt,
+            pick == nil ? latestPickedAt : nil,
+        ]
+        guard
+            observations.allSatisfy({
+                HistoryRules.admitsLocalCopy(createdAt: beganAt, clearedAt: $0, now: now)
+            })
+        else { return false }
+        if pick != nil { latestPickedAt = beganAt }
         lastSelectionWrite = (targets, purpose)
         await clipboard.session.setSelection(targets, as: purpose)
+        return true
     }
 
     /// Identifies a nonempty submitted subset of the last selection's bytes.

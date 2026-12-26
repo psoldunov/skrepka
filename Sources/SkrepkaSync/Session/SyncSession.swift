@@ -3,10 +3,13 @@ import Foundation
 /// Prepares content a peer pushed for this device's clipboard, and answers with
 /// the write — or nil to decline it.
 ///
+/// The arguments are the pushed row, its payloads and its original local arrival
+/// time, before fetching bytes.
+///
 /// Two steps so that preparing may take its time: the session runs the write
 /// only if nothing was copied or pushed here meanwhile and sync is still on.
 public typealias ClipboardHandover =
-    @Sendable (SyncClipMeta, [RepresentationKey: Data]) async -> (@Sendable () async -> Void)?
+    @Sendable (SyncClipMeta, [RepresentationKey: Data], Date) async -> (@Sendable () async -> Void)?
 
 /// Sync with every paired device: being found, pairing, serving, dialling and
 /// live push.

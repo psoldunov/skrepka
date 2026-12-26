@@ -73,6 +73,12 @@ public actor XFixesReader: ClipboardSource {
 
     public var failure: String? { runner.failure }
 
+    /// Detection date of the latest foreign nonempty selection, nil before one.
+    ///
+    /// Reads the runner's mutex directly without suspending the daemon's actor.
+    /// Completed reads, own writes and clears leave this date unchanged.
+    public nonisolated var lastForeignCopyAt: Date? { runner.lastForeignCopyAt }
+
     // MARK: - ClipboardSource
 
     public func changeCount() -> Int { runner.state.contents.changeCount }

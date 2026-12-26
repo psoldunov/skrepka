@@ -8,7 +8,7 @@ import Testing
 ///
 /// Both readers already have these methods; the protocol only names them, so
 /// ``BackendHarness`` can start and stop either one through a single path.
-protocol HeadlessReader: ClipboardSource {
+protocol HeadlessReader: ClipboardSession {
     func start() async throws
     func stop() async
     func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) async

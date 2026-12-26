@@ -68,8 +68,12 @@ public actor Daemon {
     let intake = CaptureIntake()
     var clipboard: ClipboardBackend.Running?
     var watcher: ClipboardWatcher?
-    /// Picks and real copies outdate a pick still being prepared; own writes do not.
+    /// Only a newer explicit pick advances this preparation generation.
     var latestPick = 0
+    /// When the last written pick began, so a push waiting for bytes yields to it.
+    var latestPickedAt: Date?
+    /// The newest foreign submission's capture time, independent of delivery.
+    var lastSubmittedCopyAt: Date?
     /// The last selection written, sharing its Data storage with the session.
     var lastSelectionWrite: (targets: [String: Data], purpose: SelectionWrite)?
     var captureTask: Task<Void, Never>?

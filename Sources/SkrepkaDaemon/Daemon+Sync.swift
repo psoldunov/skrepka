@@ -10,6 +10,8 @@ extension Daemon {
     /// The ports `--port` asked for, or Skrepka's own pair.
     var listenerPorts: ListenerPorts { ListenerPorts(configured: options.port) }
 
+    /// Builds the daemon's sync session and forwards each push's original arrival.
+    /// - Returns: A session with discovery and clipboard handover adapters.
     func makeSession() -> SyncSession {
         SyncSession(
             name: displayName,
@@ -22,7 +24,9 @@ extension Daemon {
                 guard let self else { throw CancellationError() }
                 return try await openDiscovery()
             },
-            clipboard: { [weak self] in await self?.handoff($0, payloads: $1) },
+            clipboard: { [weak self] meta, payloads, arrivedAt in
+                await self?.handoff(meta, payloads: payloads, arrivedAt: arrivedAt)
+            },
             log: { [logger] in logger.info("\($0)") }
         )
     }

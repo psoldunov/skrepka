@@ -4,6 +4,13 @@ import SkrepkaCore
 /// A live connection to a Linux clipboard: the source that watches it, and the
 /// owner that offers content on it.
 public protocol ClipboardSession: ClipboardSource {
+    /// When the latest foreign nonempty selection was observed, or nil before one.
+    ///
+    /// Synchronously reads mutex-protected state without an actor hop. The date
+    /// is recorded before reading bytes and also dates the resulting capture.
+    /// Own copies, handoffs, clipboard clears and completed reads leave it unchanged.
+    nonisolated var lastForeignCopyAt: Date? { get }
+
     /// Connects, and returns once the clipboard's current contents are read.
     func start() async throws
 

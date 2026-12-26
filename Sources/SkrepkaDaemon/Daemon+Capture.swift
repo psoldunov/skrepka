@@ -196,19 +196,17 @@ extension Daemon {
 extension Daemon: CaptureSink {
     package var fileLimit: Int { settings.fileSync.maximumBytes }
 
-    /// Outdates a pending pick for a foreign copy.
+    /// Notes a foreign copy for sync; backend ownership already orders picks.
     /// - Parameter contentHash: The copied content identity.
     /// - Returns: The ticket for offering this copy.
     package func noteCopy(_ contentHash: String) async -> CopyTicket {
         lastSelectionWrite = nil
-        latestPick += 1
         return await session.copied(contentHash)
     }
 
-    /// Ends a pick being prepared when another application copies content.
+    /// Ends a waiting sync push for refused foreign content.
     package func noteRefusedCopy() async {
         lastSelectionWrite = nil
-        latestPick += 1
         await session.copied(nil)
     }
 
