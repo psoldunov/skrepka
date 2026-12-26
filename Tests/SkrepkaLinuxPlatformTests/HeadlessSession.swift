@@ -1,8 +1,6 @@
 import Foundation
 import Synchronization
 
-@testable import SkrepkaLinuxPlatform
-
 #if canImport(Glibc)
     import Glibc
 #endif
