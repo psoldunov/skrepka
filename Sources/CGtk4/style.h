@@ -88,18 +88,6 @@ static inline void skrepka_drop_down_clear(GtkDropDown *drop_down) {
 	gtk_string_list_splice(GTK_STRING_LIST(model), 0, g_list_model_get_n_items(model), NULL);
 }
 
-// MARK: - Alerts
-
-/// Three buttons, in the order they appear — the History pane's Clear…, whose
-/// question has two answers besides Cancel. GTK copies the labels.
-static inline void skrepka_alert_dialog_set_three_buttons(GtkAlertDialog *dialog,
-                                                          const char *first,
-                                                          const char *second,
-                                                          const char *third) {
-	const char *labels[] = {first, second, third, NULL};
-	gtk_alert_dialog_set_buttons(dialog, labels);
-}
-
 // MARK: - Clipboard
 
 /// Puts `text` on the clipboard of the display `widget` is on — the

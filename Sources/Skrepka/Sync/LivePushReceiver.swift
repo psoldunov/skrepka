@@ -23,6 +23,9 @@ struct LivePushReceiver {
 
     /// Gets a push ready to write, which may mean saving its files first.
     ///
+    /// - Parameters:
+    ///   - meta: the peer's description of the pushed row.
+    ///   - payloads: the bytes that came with it, by wire representation.
     /// - Returns: the write, or nil to decline. It looks at the picker again, and
     ///   leaves alone a pasteboard that has changed since this was called or
     ///   holds a copy the watcher has not seen yet.
@@ -32,16 +35,7 @@ struct LivePushReceiver {
     ) async -> (@Sendable () async -> Void)? {
         guard !isPickerVisible() else { return refuse(.pickerOpen) }
         let changeCount = NSPasteboard.general.changeCount
-        let row = PastePlan.Row(
-            kind: ClipKind(rawValue: meta.kind) ?? .text,
-            contents: ClipContents(
-                payload: ClipPayload(representations: RepresentationKeyMap.utiKeyed(payloads)),
-                fileURLs: []
-            ),
-            text: meta.preview,
-            contentHash: meta.contentHash,
-            isForeign: true
-        )
+        let row = PastePlan.Row(pushed: meta, payloads: payloads)
         guard let items = await pasteService.items(for: row, style: .rich) else {
             return refuse(.nothingToWrite)
         }

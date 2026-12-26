@@ -8,6 +8,9 @@ extension PickerRow {
     /// before it lands. One that is not coming does not, and the row falls back
     /// to an icon.
     ///
+    /// A daemon that does not send the first file's name leaves only the
+    /// joined names to take it from, up to the first comma.
+    ///
     /// - Parameters:
     ///   - document: The entry.
     ///   - requests: What has become of the pictures asked for so far.
@@ -20,7 +23,7 @@ extension PickerRow {
             kindName: document.kind,
             isConcealed: document.isConcealed,
             fileCount: fileCount,
-            fileName: fileCount > 1 ? String(names.prefix { $0 != "," }) : names,
+            fileName: fileCount > 1 ? document.firstFileName ?? String(names.prefix { $0 != "," }) : names,
             imageSize: document.imageWidth.flatMap { width in
                 document.imageHeight.map { ClipItem.ImageSize(width: width, height: $0) }
             },

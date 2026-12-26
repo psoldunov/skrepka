@@ -12,13 +12,13 @@ extension DaemonBusTests {
     @Test("a subscription kept across a daemon restart hears the new daemon arrive")
     func restartAnnouncesHistory() async throws {
         let directory = TemporaryFolders.path("restart")
-        let (bus, address) = try startBus(in: directory)
-        defer { stopBus(bus) }
+        let bus = try PrivateBus.start(in: directory)
+        defer { bus.stop() }
 
-        let client = BusSession(bus: .session, address: address)
+        let client = BusSession(bus: .session, address: bus.address)
         let changes = try await DaemonProxy(connection: try await client.connection()).historyChanges()
         for _ in 1...2 {
-            try await serveOneDaemon(at: address, in: directory) {
+            try await serveOneDaemon(at: bus.address, in: directory) {
                 #expect(await Self.arrives(on: changes))
             }
         }

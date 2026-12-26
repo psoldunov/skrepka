@@ -83,22 +83,15 @@ extension Daemon {
 
     /// What a push offers applications here.
     ///
-    /// Always as another device's row, whatever origin it claims: the claim is
-    /// the sender's, and believing it would write the sender's file paths here.
+    /// - Parameters:
+    ///   - meta: The peer's description of the pushed row.
+    ///   - payloads: The available bytes keyed by wire representation.
+    /// - Returns: The target names and bytes, empty when there is nothing to offer.
     func handoffTargets(
         _ meta: SyncClipMeta,
         payloads: [RepresentationKey: Data]
     ) async -> [String: Data] {
-        let row = PastePlan.Row(
-            kind: ClipKind(rawValue: meta.kind) ?? .text,
-            contents: ClipContents(
-                payload: ClipPayload(representations: RepresentationKeyMap.utiKeyed(payloads)),
-                fileURLs: []
-            ),
-            text: meta.preview,
-            contentHash: meta.contentHash,
-            isForeign: true
-        )
+        let row = PastePlan.Row(pushed: meta, payloads: payloads)
         return await pastePlan(for: row, style: .rich).map(LinuxClipboardWriter.targets) ?? [:]
     }
 }

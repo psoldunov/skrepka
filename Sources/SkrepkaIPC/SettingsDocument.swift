@@ -41,11 +41,16 @@ public struct SettingsDocument: SkrepkaDocument, Hashable {
         public let entries: Int
         public let pinned: Int
         public let images: Int
+        /// Why the figures could not be read, for a person. The three are then
+        /// 0 and mean nothing. Nil when they were read, and from a daemon
+        /// before interface version 8, which never says.
+        public let problem: String?
 
-        public init(entries: Int, pinned: Int, images: Int) {
+        public init(entries: Int, pinned: Int, images: Int, problem: String? = nil) {
             self.entries = entries
             self.pinned = pinned
             self.images = images
+            self.problem = problem
         }
     }
 

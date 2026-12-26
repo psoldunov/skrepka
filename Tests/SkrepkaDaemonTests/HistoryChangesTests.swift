@@ -1,6 +1,5 @@
 import Foundation
 import SkrepkaCore
-import SkrepkaIPC
 import SkrepkaTestSupport
 import Testing
 

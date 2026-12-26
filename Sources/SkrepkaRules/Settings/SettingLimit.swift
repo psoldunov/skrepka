@@ -49,9 +49,12 @@ public enum SettingLimit: Sendable {
 
     /// What `value` is called on screen. A file size that is not whole
     /// megabytes keeps a decimal, so it never reads as a choice it is not.
+    ///
+    /// - Parameter value: The limit, in this setting's own unit.
+    /// - Returns: The label.
     public func label(for value: Int) -> String {
         switch self {
-        case .items: value == 0 ? "Unlimited" : "\(value) items"
+        case .items: value == 0 ? "Unlimited" : "\(value) item\(value == 1 ? "" : "s")"
         case .ageDays:
             switch value {
             case 0: "Never"

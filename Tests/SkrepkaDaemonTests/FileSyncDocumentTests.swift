@@ -61,6 +61,33 @@ struct FileSyncDocumentTests {
         #expect(bundle.files.map(\.bytes) == [Data("one".utf8), Data("two".utf8)])
     }
 
+    @Test("a copy of several files names the first one whole, and a concealed one names none")
+    func firstFileNameIsReported() async throws {
+        #expect(try await Self.firstFileName(of: ["Report, final.zip", "b.png"]) == "Report, final.zip")
+        #expect(try await Self.firstFileName(of: ["Report, final.zip"]) == nil)
+        #expect(try await Self.firstFileName(of: ["Report, final.zip", "b.png"], isConcealed: true) == nil)
+    }
+
+    /// The first file's name in the document of a file entry copied here.
+    ///
+    /// - Parameters:
+    ///   - names: The copied files' names.
+    ///   - isConcealed: Whether the entry is concealed.
+    /// - Returns: The name, or nil when the document carries none.
+    /// - Throws: When the entry cannot be stored or read back.
+    static func firstFileName(of names: [String], isConcealed: Bool = false) async throws -> String? {
+        let store = try SQLiteHistoryStore(location: nil)
+        await store.capture(
+            ClipItem(
+                kind: .file,
+                text: names.joined(separator: "\n"),
+                payload: ClipPayload(representations: ["public.file-url": Data("file:///first".utf8)]),
+                isConcealed: isConcealed,
+                fileURLs: names.map { URL(filePath: "/copied/\($0)") }
+            ))
+        return Daemon.clipDocument(try #require(try await store.listing().first)).firstFileName
+    }
+
     @Test("a foreign file row says whether its files came")
     func filesStatusIsReported() async throws {
         let (daemon, _) = try ForeignFileWriteTests.daemon()

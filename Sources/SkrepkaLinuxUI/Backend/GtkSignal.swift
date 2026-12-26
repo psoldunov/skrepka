@@ -39,6 +39,28 @@ enum GtkSignal {
         )
     }
 
+    /// `row-selected` on a list box that selects one row at a time. GTK has
+    /// already recorded the selection when it emits this, so the row is read from
+    /// the list.
+    ///
+    /// - Parameters:
+    ///   - list: The list box.
+    ///   - run: Takes the selected row's index, whenever the selection moves to
+    ///     a row.
+    static func onRowSelected(_ list: OpaquePointer, _ run: @escaping (Int) -> Void) {
+        let box = Box {
+            guard let row = gtk_list_box_get_selected_row(list) else { return }
+            run(Int(gtk_list_box_row_get_index(row)))
+        }
+        skrepka_connect(
+            UnsafeMutableRawPointer(list),
+            "row-selected",
+            unsafeBitCast(Box.onNotify, to: GCallback.self),
+            Unmanaged.passRetained(box).toOpaque(),
+            Box.onReleased
+        )
+    }
+
     /// `close-request` on a window. `run` answers whether to keep the window
     /// open, which is what the signal's return value means.
     static func onCloseRequest(_ window: UnsafeMutableRawPointer, _ run: @escaping () -> Bool) {

@@ -45,11 +45,11 @@ extension SyncModel {
             let others = waiting.filter { $0.deviceID != proposal.deviceID }
             return SyncTransition(model: withWaiting(others + [proposal]))
         }
-        if prompt.direction == .outgoing, !prompt.isOver {
-            return crossed(prompt)
-        }
         if case .answering = prompt.stage {
             return SyncTransition(model: self)
+        }
+        if prompt.direction == .outgoing, !prompt.isOver {
+            return crossed(prompt)
         }
         return SyncTransition(model: withPrompt(.comparing(proposal)))
     }

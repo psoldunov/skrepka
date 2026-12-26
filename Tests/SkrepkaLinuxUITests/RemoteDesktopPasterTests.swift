@@ -89,6 +89,14 @@ struct RemoteDesktopPasterTests {
         #expect(portal.injectedSessions == ["/session/skrepka"])
     }
 
+    @Test("a state directory that is no absolute path is ignored", arguments: ["", "state"])
+    func relativeStateDirectoryIsIgnored(stateHome: String) throws {
+        let home = TemporaryFolders.path("home")
+        try RestoreTokenStore(environment: ["HOME": home.path]).save("saved-token")
+        let store = RestoreTokenStore(environment: ["HOME": home.path, "XDG_STATE_HOME": stateHome])
+        #expect(store.load() == "saved-token")
+    }
+
     @Test("a portal Closed signal invalidates the cached session")
     func closedSessionIsDropped() {
         let portal = FakeRemoteDesktopPortal()

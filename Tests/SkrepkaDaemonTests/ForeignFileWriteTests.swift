@@ -107,23 +107,47 @@ struct ForeignFileWriteTests {
         #expect(targets == ["text/plain;charset=utf-8": Data("CleanShot 2026.png".utf8)])
     }
 
-    @Test("a pushed file copy is handed over as local files, not the sender's path")
-    func pushedFileIsMaterialised() async throws {
-        let (daemon, _) = try Self.daemon()
+    /// What a paired Mac says about the row it pushes.
+    ///
+    /// - Parameters:
+    ///   - kind: The row's kind, in the sender's spelling.
+    ///   - preview: The row's text.
+    /// - Returns: The description.
+    private static func pushed(kind: String, preview: String) -> SyncClipMeta {
         let sender = SyncDeviceID(certificateDER: Data("a paired Mac".utf8))
-        let meta = SyncClipMeta(
-            contentHash: Self.hash,
-            kind: ClipKind.file.rawValue,
-            preview: "shot.png",
+        return SyncClipMeta(
+            contentHash: hash,
+            kind: kind,
+            preview: preview,
             createdAt: Date(),
             isPinned: LWWRegister(value: false, timestamp: Date(), deviceID: sender),
             originDeviceID: sender,
             representations: []
         )
+    }
+
+    @Test("a pushed kind this build does not know is handed over as text, without the sender's path")
+    func pushedUnknownKindIsText() async throws {
+        let (daemon, _) = try Self.daemon()
+        let targets = await daemon.handoffTargets(
+            Self.pushed(kind: "hologram", preview: "a hologram"),
+            payloads: [
+                RepresentationKey(canonical: "text/uri-list", origin: "public.file-url"):
+                    Data(Self.macPath.utf8),
+                RepresentationKey(
+                    canonical: "text/plain;charset=utf-8", origin: PasteboardType.string):
+                    Data("a hologram".utf8),
+            ])
+        #expect(targets == ["text/plain;charset=utf-8": Data("a hologram".utf8)])
+    }
+
+    @Test("a pushed file copy is handed over as local files, not the sender's path")
+    func pushedFileIsMaterialised() async throws {
+        let (daemon, _) = try Self.daemon()
         let bundle = FileBundle(files: [FileBundle.File(name: "shot.png", bytes: Self.png)])
 
         let targets = await daemon.handoffTargets(
-            meta,
+            Self.pushed(kind: ClipKind.file.rawValue, preview: "shot.png"),
             payloads: [
                 FileBundle.key: try bundle.encoded(),
                 RepresentationKey(canonical: "text/uri-list", origin: "public.file-url"):

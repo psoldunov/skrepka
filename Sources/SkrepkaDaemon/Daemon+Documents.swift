@@ -24,6 +24,13 @@ extension Daemon {
         return HistoryDocument(clips: clips, total: listing.count)
     }
 
+    /// One entry as clients read it.
+    ///
+    /// - Parameters:
+    ///   - listing: The entry.
+    ///   - localDeviceHex: This device's ID, to tell its entries from a peer's.
+    ///   - fileLimit: The largest file copy this device fetches, in bytes.
+    /// - Returns: The document.
     static func clipDocument(
         _ listing: SQLiteHistoryStore.ClipListing,
         localDeviceHex: String? = nil,
@@ -59,7 +66,9 @@ extension Daemon {
             hasPreview: !summary.isConcealed
                 && Self.hasPicture(
                     listing, isForeign: listing.isForeign(to: localDeviceHex)),
-            filesStatus: Self.filesStatus(listing, localDeviceHex: localDeviceHex, fileLimit: fileLimit)
+            filesStatus: Self.filesStatus(listing, localDeviceHex: localDeviceHex, fileLimit: fileLimit),
+            firstFileName: summary.fileCount > 1 && !summary.isConcealed
+                ? SafeText.oneLine(String(summary.text.prefix { !$0.isNewline })) : nil
         )
     }
 

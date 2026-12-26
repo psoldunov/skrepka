@@ -32,7 +32,7 @@ final class PickerFooter {
     }
 
     init?() {
-        guard let root = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, "skrepka-footer"),
+        guard let root = GtkBuild.box(vertical: false, spacing: 0, classes: ["skrepka-footer"]),
             let builtHints = Self.buildHints(),
             let error = Build.leadingLabel("", "skrepka-error"),
             let gear = gtk_button_new(),
@@ -50,9 +50,9 @@ final class PickerFooter {
         gtk_widget_set_tooltip_text(gear, "Settings")
         skrepka_set_accessible_label(gear, "Settings")
 
-        Build.append(root, hints)
-        Build.append(root, error)
-        Build.append(root, gear)
+        GtkBuild.append(hints, to: root)
+        GtkBuild.append(error, to: root)
+        GtkBuild.append(gear, to: root)
 
         self.root = root
         self.hints = hints
@@ -79,12 +79,12 @@ final class PickerFooter {
     }
 
     private static func buildHints() -> (row: GtkWidgetPointer, action: GtkWidgetPointer)? {
-        guard let row = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 14) else { return nil }
+        guard let row = GtkBuild.box(vertical: false, spacing: 14) else { return nil }
         var action: GtkWidgetPointer?
         for (index, hint) in hintData.enumerated() {
             guard let built = buildHint(hint) else { return nil }
             if index == 1 { action = built.label }
-            Build.append(row, built.group)
+            GtkBuild.append(built.group, to: row)
         }
         guard let action else { return nil }
         return (row, action)
@@ -93,18 +93,18 @@ final class PickerFooter {
     private static func buildHint(
         _ hint: Hint
     ) -> (group: GtkWidgetPointer, label: GtkWidgetPointer)? {
-        guard let group = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 5),
-            let caps = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 3),
+        guard let group = GtkBuild.box(vertical: false, spacing: 5),
+            let caps = GtkBuild.box(vertical: false, spacing: 3),
             let label = Build.label(hint.label, "skrepka-hint")
         else { return nil }
         for key in hint.keys {
             guard let cap = keycap(key) else { return nil }
-            Build.append(caps, cap)
+            GtkBuild.append(cap, to: caps)
         }
         gtk_widget_set_valign(caps, GTK_ALIGN_CENTER)
         gtk_widget_set_valign(label, GTK_ALIGN_CENTER)
-        Build.append(group, caps)
-        Build.append(group, label)
+        GtkBuild.append(caps, to: group)
+        GtkBuild.append(label, to: group)
         return (group, label)
     }
 
@@ -112,7 +112,7 @@ final class PickerFooter {
     /// `KeyCap` draws it, and a padded one around a word. Arrows, return and
     /// shift are drawn — see ``KeyGlyph`` — and a letter or a word is text.
     private static func keycap(_ key: String) -> GtkWidgetPointer? {
-        guard let cap = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, "skrepka-keycap") else {
+        guard let cap = GtkBuild.box(vertical: false, spacing: 0, classes: ["skrepka-keycap"]) else {
             return nil
         }
         if key.count == 1 { gtk_widget_add_css_class(cap, "skrepka-keycap-single") }
@@ -129,7 +129,7 @@ final class PickerFooter {
         gtk_widget_set_hexpand(face, 1)
         gtk_widget_set_halign(face, GTK_ALIGN_CENTER)
         gtk_widget_set_valign(face, GTK_ALIGN_CENTER)
-        Build.append(cap, face)
+        GtkBuild.append(face, to: cap)
         return cap
     }
 
