@@ -92,6 +92,12 @@ public actor DataControlReader: ClipboardSource {
     /// Why the session stopped, when it stopped for a reason.
     public var failure: String? { runner.failure }
 
+    /// Foreign nonempty selections observed before any bytes are read.
+    ///
+    /// Reads the runner's mutex directly, so the daemon can snapshot foreign copies
+    /// without suspending its actor. Completing a read, own writes and clears do not change it.
+    public nonisolated var foreignChangeCount: Int { runner.foreignChangeCount }
+
     // MARK: - ClipboardSource
 
     public func changeCount() -> Int { runner.state.contents.changeCount }

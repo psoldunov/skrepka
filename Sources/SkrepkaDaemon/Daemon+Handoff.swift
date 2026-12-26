@@ -22,19 +22,35 @@ extension Daemon {
         _ meta: SyncClipMeta,
         payloads: [RepresentationKey: Data]
     ) async -> (@Sendable () async -> Void)? {
+        let pick = latestPick
+        let foreignChangeCount = clipboard?.session.foreignChangeCount
         let targets = await handoffTargets(meta, payloads: payloads)
         guard !targets.isEmpty, clipboard != nil else { return nil }
-        return { await self.setSelection(targets, as: .handoff) }
+        return {
+            _ = await self.setSelection(
+                targets, as: .handoff, pick: pick, foreignChangeCount: foreignChangeCount)
+        }
     }
 
     /// Writes and remembers one selection without copying its payload storage.
     /// - Parameters:
     ///   - targets: The target names and bytes offered by the session.
     ///   - purpose: Whether capture should record this write.
-    func setSelection(_ targets: [String: Data], as purpose: SelectionWrite) async {
-        guard let clipboard else { return }
+    ///   - pick: The pick or submitted-copy generation before preparation.
+    ///   - foreignChangeCount: Foreign ownership observed before preparation.
+    /// - Returns: Whether the still-current selection was queued for writing.
+    func setSelection(
+        _ targets: [String: Data],
+        as purpose: SelectionWrite,
+        pick: Int,
+        foreignChangeCount: Int?
+    ) async -> Bool {
+        guard let clipboard, pick == latestPick,
+            clipboard.session.foreignChangeCount == foreignChangeCount
+        else { return false }
         lastSelectionWrite = (targets, purpose)
         await clipboard.session.setSelection(targets, as: purpose)
+        return true
     }
 
     /// Identifies a nonempty submitted subset of the last selection's bytes.

@@ -2,7 +2,9 @@ import Dispatch
 import Foundation
 import SkrepkaCore
 import SkrepkaIPC
+import SkrepkaSync
 import SkrepkaTestSupport
+import Synchronization
 import Testing
 
 @testable import SkrepkaDaemon
@@ -42,6 +44,7 @@ struct CopyOrderTests {
         #expect(await session.written == ["newer"])
     }
 
+    /// A GNOME submission invalidates a pick before its bytes can be stored.
     @Test("a real copy outdates a pick still being prepared", .timeLimit(.minutes(1)))
     func realCopyWins() async throws {
         var options = DaemonOptions()
@@ -64,11 +67,68 @@ struct CopyOrderTests {
         for await _ in held {}
         let older = Task { await daemon.copy(.position(2)) }
         while await daemon.latestPick < 1 { await Task.yield() }
-        _ = await daemon.noteCopy("copied-in-another-app")
+        _ = await daemon.submit(SubmitRequest(representations: [:]))
         release.signal()
         await hold.value
 
         #expect(await !older.value.ok)
+        #expect(await session.written.isEmpty)
+    }
+
+    /// Orders an ownership event independently of the transfer's completion.
+    /// - Parameter beforePick: Whether the foreign transfer began before the pick.
+    @Test("ownership is ordered before its bytes arrive", .timeLimit(.minutes(1)), arguments: [false, true])
+    func ownershipBeforeRead(beforePick: Bool) async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let session = RecordingSession()
+        await daemon.use(session)
+        let payload = ClipPayload(representations: [PasteboardType.string: Data("picked".utf8)])
+        await daemon.store.capture(ClipItem(kind: .text, text: "picked", payload: payload))
+        if beforePick { session.foreignOwnerChanged() }
+        let release = DispatchSemaphore(value: 0)
+        let (held, holding) = AsyncStream<Void>.makeStream()
+        let hold = Task(executorPreference: OwnThread()) {
+            await daemon.store.block(announcing: holding, until: release)
+        }
+        for await _ in held {}
+        let pick = Task { await daemon.copy(.position(1)) }
+        while await daemon.latestPick < 1 { await Task.yield() }
+        if beforePick {
+            _ = await daemon.noteCopy("older-transfer-finished")
+        } else {
+            session.foreignOwnerChanged()
+        }
+        release.signal()
+        await hold.value
+        #expect(await pick.value.ok == beforePick)
+        #expect(await session.written == (beforePick ? ["picked"] : []))
+    }
+
+    /// A prepared peer push steps aside for ownership observed before delivery.
+    @Test("a foreign transfer outdates a prepared push")
+    func ownershipOutdatesPush() async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let session = RecordingSession()
+        await daemon.use(session)
+        let device = SyncDeviceID(certificateDER: Data("peer".utf8))
+        let meta = SyncClipMeta(
+            contentHash: String(repeating: "a", count: 64),
+            kind: "text",
+            preview: "push",
+            createdAt: Date(),
+            isPinned: LWWRegister(value: false, timestamp: Date(), deviceID: device),
+            originDeviceID: device,
+            representations: [])
+        let deliver = try #require(
+            await daemon.handoff(
+                meta,
+                payloads: [
+                    RepresentationKey(
+                        canonical: "text/plain;charset=utf-8", origin: "public.utf8-plain-text"): Data(
+                            "push".utf8)
+                ]))
+        session.foreignOwnerChanged()
+        await deliver()
         #expect(await session.written.isEmpty)
     }
 
@@ -181,6 +241,11 @@ private final class OwnThread: TaskExecutor {
 /// A clipboard that only remembers the texts written to it.
 private actor RecordingSession: ClipboardSession {
     private(set) var written: [String] = []
+    private nonisolated let ownership = Mutex(0)
+    nonisolated var foreignChangeCount: Int { ownership.withLock { $0 } }
+
+    /// Reports ownership without completing a read.
+    nonisolated func foreignOwnerChanged() { ownership.withLock { $0 += 1 } }
 
     func start() {}
     func stop() {}

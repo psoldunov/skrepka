@@ -181,9 +181,11 @@ public actor ClipboardWatcher {
     /// excluded app seen at either endpoint or activated during the interval.
     /// When the sample includes an exclusion, checks the count again to
     /// reject any selection that landed during app sampling.
+    /// Dates captures when the count is observed, before app lookup can suspend.
     func checkForChange() async {
         guard let last = lastChangeCount else { return }
         let current = await source.changeCount()
+        let observedAt = Date()
         let (frontmost, activated) = await sourceProvider()
         appsSeen = appsSeen.union(activated).union([frontmost].compactMap(\.self))
 
@@ -202,22 +204,46 @@ public actor ClipboardWatcher {
         let read = await source.read(sourceBundleID: frontmost)
         guard await isCovered(current), settle(current, after: last, frontmost: frontmost) else { return }
 
-        emit(read, observedChangeCount: current)
+        emit(read, observedChangeCount: current, observedAt: observedAt)
     }
 
-    /// Delivers `read` at `changeCount`, preserving the origin of a recorded own write.
-    private func emit(_ read: PasteboardRead, observedChangeCount changeCount: Int) {
+    /// Delivers a read, preserving its origin and dating it no later than observation.
+    /// - Parameters:
+    ///   - read: The source's read result.
+    ///   - changeCount: The selection identity observed before the read.
+    ///   - observedAt: When the watcher saw the selection, before app lookup.
+    private func emit(_ read: PasteboardRead, observedChangeCount changeCount: Int, observedAt: Date) {
         switch read {
         case .contents(let snapshot):
-            emit(rules.decide(snapshot), observedChangeCount: changeCount)
+            emit(
+                rules.decide(snapshotObserved(snapshot, noLaterThan: observedAt)),
+                observedChangeCount: changeCount)
         case .ownWrite(let snapshot):
-            let decision = rules.decide(snapshot)
+            let decision = rules.decide(snapshotObserved(snapshot, noLaterThan: observedAt))
             guard let item = decision.item else { return }
             ownCopies.insert(item.id)
             emit(decision, observedChangeCount: changeCount)
         case .unreadable:
             emit(.rejectedUnreadable)
         }
+    }
+
+    /// Bounds a read's timestamp while retaining earlier backend detection times.
+    /// - Parameters:
+    ///   - snapshot: The contents returned by the source.
+    ///   - observedAt: The watcher's observation time before any app lookup suspension.
+    /// - Returns: The same contents dated at the earlier detection boundary.
+    private func snapshotObserved(
+        _ snapshot: PasteboardSnapshot,
+        noLaterThan observedAt: Date
+    ) -> PasteboardSnapshot {
+        PasteboardSnapshot(
+            representations: snapshot.representations,
+            declaredTypes: snapshot.declaredTypes,
+            fileURLs: snapshot.fileURLs,
+            sourceBundleID: snapshot.sourceBundleID,
+            capturedAt: min(snapshot.capturedAt, observedAt)
+        )
     }
 
     /// Whether what was just read is the change whose apps were sampled.

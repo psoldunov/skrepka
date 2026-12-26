@@ -24,41 +24,62 @@ struct CaptureTimestampTests {
         try await BackendHarness.withWayland("stamp") { session, reader in
             let asked = TemporaryFolders.path("asked")
             let release = TemporaryFolders.path("release")
-            let copied = TemporaryFolders.path("copied")
-            let bin = TemporaryFolders.path("bin")
-            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: false)
-            let cat = bin.appendingPathComponent("cat")
-            try Data(
-                """
-                #!/bin/sh
-                if [ -e '\(copied.path)' ]; then
-                    : > '\(asked.path)'
-                    while [ ! -e '\(release.path)' ]; do sleep 0.02; done
-                fi
-                : > '\(copied.path)'
-                exec /bin/cat "$@"
-
-                """.utf8
-            ).write(to: cat)
-            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cat.path)
-            var environment = session.childEnvironment
-            environment["PATH"] = "\(bin.path):\(environment["PATH"] ?? "/usr/bin:/bin")"
-
+            let log = TemporaryFolders.path("owner-stderr")
             let before = await reader.changeCount()
-            let held = TemporaryFolders.path("held")
-            try Data("held".utf8).write(to: held)
-            let owner = try Subprocess.spawn(
-                "/bin/sh",
-                arguments: ["-c", "exec wl-copy --foreground < '\(held.path)'"],
-                environment: environment
-            ).process
+            let foreignBefore = reader.foreignChangeCount
+            let owner = try Self.startLateWaylandOwner(
+                in: session, asked: asked, release: release, log: log)
             defer { owner.terminate() }
 
-            try #require(await Self.poll { FileManager.default.fileExists(atPath: asked.path) })
+            let requested = await Self.poll { FileManager.default.fileExists(atPath: asked.path) }
+            try #require(
+                requested,
+                "Wayland owner did not receive a read request; status: \(String(describing: owner.status())); stderr: \(HeadlessSession.tail(of: log))"
+            )
             let whileReading = Date()
+            #expect(reader.foreignChangeCount == foreignBefore + 1)
+            #expect(await reader.changeCount() == before)
             try Data().write(to: release)
             try await expectStamp(on: reader, past: before, noLaterThan: whileReading)
+            #expect(reader.foreignChangeCount == foreignBefore + 1)
         }
+    }
+
+    /// Starts a Wayland owner whose paste response waits for a release file.
+    /// A static executable avoids `ETXTBSY` when another process still holds
+    /// a generated script open for writing during parallel test startup.
+    ///
+    /// - Parameters:
+    ///   - session: The compositor hosting the owner.
+    ///   - asked: Marker created when the owner receives a paste request.
+    ///   - release: Marker the test creates to unblock that request.
+    ///   - log: File receiving the owner's diagnostic standard error.
+    /// - Returns: The foreground owner process, which the caller must terminate.
+    private static func startLateWaylandOwner(
+        in session: HeadlessSession, asked: URL, release: URL, log: URL
+    ) throws -> Subprocess {
+        let copied = TemporaryFolders.path("copied")
+        let bin = TemporaryFolders.path("bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: false)
+        let cat = bin.appendingPathComponent("cat")
+        let wrapper = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("scripts/test-support/late-wayland-cat.sh")
+        try FileManager.default.createSymbolicLink(at: cat, withDestinationURL: wrapper)
+        var environment = session.childEnvironment
+        environment["PATH"] = "\(bin.path):\(environment["PATH"] ?? "/usr/bin:/bin")"
+        environment["SKREPKA_TEST_COPIED"] = copied.path
+        environment["SKREPKA_TEST_ASKED"] = asked.path
+        environment["SKREPKA_TEST_RELEASE"] = release.path
+
+        let held = TemporaryFolders.path("held")
+        try Data("held".utf8).write(to: held)
+        return try Subprocess.spawn(
+            "/bin/sh",
+            arguments: ["-c", "exec wl-copy --foreground < '\(held.path)'"],
+            environment: environment,
+            stderrPath: log.path
+        ).process
     }
 
     /// The test owns the selection and refuses the conversion only afterwards.
@@ -69,6 +90,7 @@ struct CaptureTimestampTests {
             defer { XCloseDisplay(display) }
             let window = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0)
             let before = await reader.changeCount()
+            let foreignBefore = reader.foreignChangeCount
             XSetSelectionOwner(display, XInternAtom(display, "CLIPBOARD", 0), window, 0)
             XFlush(display)
 
@@ -78,6 +100,8 @@ struct CaptureTimestampTests {
                     XCheckTypedEvent(display, SelectionRequest, &event) != 0
                 })
             let whileReading = Date()
+            #expect(reader.foreignChangeCount == foreignBefore + 1)
+            #expect(await reader.changeCount() == before)
             let request = event.xselectionrequest
             var reply = XEvent()
             reply.xselection.type = SelectionNotify
@@ -88,15 +112,63 @@ struct CaptureTimestampTests {
             XSendEvent(display, request.requestor, 0, 0, &reply)
             XFlush(display)
             try await expectStamp(on: reader, past: before, noLaterThan: whileReading)
+            #expect(reader.foreignChangeCount == foreignBefore + 1)
+        }
+    }
+
+    /// Replaces a blocked foreign read with an own write, then releases the stale reply.
+    ///
+    /// - Parameter write: Whether the own write should publish its bytes or remain a handoff.
+    @Test(
+        "an X11 own selection abandons the previous capture",
+        .enabled(if: HeadlessSession.isAvailable(.xvfb)),
+        arguments: [SelectionWrite.copy, .handoff]
+    )
+    func ownSelectionAbandonsCapture(_ write: SelectionWrite) async throws {
+        try await BackendHarness.withX11("abandon-capture") { session, reader in
+            let display = try #require(XOpenDisplay(session.x11Display))
+            defer { XCloseDisplay(display) }
+            let window = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0)
+            let before = await reader.changeCount()
+            XSetSelectionOwner(display, XInternAtom(display, "CLIPBOARD", 0), window, 0)
+            XFlush(display)
+            var event = XEvent()
+            try #require(await Self.poll { XCheckTypedEvent(display, SelectionRequest, &event) != 0 })
+            let request = event.xselectionrequest
+
+            await reader.setSelection(["UTF8_STRING": Data("picked".utf8)], as: write)
+            try #require(await BackendHarness.pasteUntil("picked", from: session) == "picked")
+            let afterOwn = await reader.changeCount()
+            #expect(afterOwn == before + (write == .copy ? 1 : 0))
+
+            var reply = XEvent()
+            reply.xselection.type = SelectionNotify
+            reply.xselection.requestor = request.requestor
+            reply.xselection.selection = request.selection
+            reply.xselection.target = request.target
+            reply.xselection.time = request.time
+            XSendEvent(display, request.requestor, 0, 0, &reply)
+            XFlush(display)
+            #expect(
+                await BackendHarness.waitForChange(past: afterOwn, on: reader, timeout: .milliseconds(300))
+                    == nil)
+            #expect(await reader.changeCount() == afterOwn)
+            if write == .copy {
+                guard case .ownWrite(let snapshot) = await reader.read(sourceBundleID: nil) else {
+                    Issue.record("a stale capture replaced the own write")
+                    return
+                }
+                #expect(snapshot.representations[PasteboardType.string] == Data("picked".utf8))
+            }
         }
     }
 
     /// Waits for a condition the other process brings about.
     ///
     /// - Parameter condition: Checked until it holds.
-    /// - Returns: Whether it held within ten seconds.
+    /// - Returns: Whether it held within thirty seconds.
     private static func poll(_ condition: () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         while ContinuousClock.now < deadline {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(10))

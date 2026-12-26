@@ -67,7 +67,7 @@ struct SyncExchange: Sendable {
 
     /// Runs an index exchange and fetches missing payloads.
     /// - Returns: Committed learned count and any subsequent payload failure.
-    /// - Throws: Index retrieval or merge failures, before a completed merge can be reported.
+    /// - Throws: Index retrieval or merge failures, or `CancellationError` before merging.
     ///
     /// **The whole index, every time, rather than a cursor.** A cursor would
     /// save the peer describing items this device already has, and it would buy
@@ -80,6 +80,7 @@ struct SyncExchange: Sendable {
     /// time, and anything copied during it belongs in the merge.
     func run() async throws -> Outcome {
         let offer = try await initiator.requestIndex(since: nil)
+        try Task.checkCancellation()
         let (localItems, plan) = try await runtime.store.mergeRemote(
             items: offer.items, tombstones: offer.tombstones, receivedAt: Date()
         )
@@ -163,6 +164,14 @@ struct SyncExchange: Sendable {
         }
     }
 
+    /// Fetches missing bytes, discards relays, and captures accepted payloads.
+    /// - Parameters:
+    ///   - missing: Representations to fetch.
+    ///   - meta: The offered clip.
+    ///   - fileLimit: Maximum allowed file bytes.
+    ///   - budget: Remaining bytes, reduced by each fetch.
+    /// - Throws: Fetch or store failures, including `CancellationError` before capture.
+    /// Bytes first distinguish a relay from a file: the index names files by display name alone.
     private func fetchAndStore(
         _ missing: [RepresentationDescriptor],
         of meta: SyncClipMeta,
@@ -171,8 +180,7 @@ struct SyncExchange: Sendable {
     ) async throws {
         let fetched = try await fetch(missing, of: meta, fileLimit: fileLimit, budget: &budget)
         guard !fetched.isEmpty else { return try await handOn(meta) }
-        // The bytes are the first point at which a relay can be told from a
-        // file: an index entry names its files by display name alone.
+        try Task.checkCancellation()
         if UniversalClipboardRelay.isRelay(meta, payloads: fetched) {
             try await runtime.store.discardRelay(meta, by: runtime.deviceID, at: Date())
             return

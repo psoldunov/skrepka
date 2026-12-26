@@ -25,6 +25,9 @@ final class LinuxClipboardState: Sendable {
         /// never derived from anything the compositor sends, because neither
         /// Wayland nor X11 offers a counter of its own.
         var changeCount = 0
+        /// Foreign nonempty selection notifications, independent of completed reads.
+        /// Own writes and clears do not advance it; an owner quitting is not a copy.
+        var foreignChangeCount = 0
         var read: PasteboardRead = .contents(
             PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: .distantPast)
         )

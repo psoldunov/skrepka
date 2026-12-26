@@ -31,6 +31,7 @@ extension Daemon {
         }
         latestPick += 1
         let pick = latestPick
+        let foreignChangeCount = clipboard?.session.foreignChangeCount
         let entry: SQLiteHistoryStore.ClipListing
         let row: PastePlan.Row
         switch await storedRow(selector) {
@@ -48,7 +49,12 @@ extension Daemon {
                 subject: entry.contentHash
             )
         }
-        return await write(targets, as: plan.replacesRow ? .handoff : .copy, for: entry, pick: pick)
+        return await write(
+            targets,
+            as: plan.replacesRow ? .handoff : .copy,
+            for: entry,
+            pick: pick,
+            foreignChangeCount: foreignChangeCount)
     }
 
     /// Writes a prepared entry to the clipboard, unless the session went away
@@ -58,12 +64,14 @@ extension Daemon {
     ///   - write: Whether the write should be captured.
     ///   - entry: The selected history entry.
     ///   - pick: The generation that must still be current.
+    ///   - foreignChangeCount: Ownership observed before preparation began.
     /// - Returns: Whether the selection was written, or why it was refused.
     private func write(
         _ targets: [String: Data],
         as write: SelectionWrite,
         for entry: SQLiteHistoryStore.ClipListing,
-        pick: Int
+        pick: Int,
+        foreignChangeCount: Int?
     ) async -> ActionDocument {
         guard clipboard != nil else {
             return .refused(
@@ -74,13 +82,13 @@ extension Daemon {
                 subject: entry.contentHash
             )
         }
-        guard pick == latestPick else {
+        guard await setSelection(targets, as: write, pick: pick, foreignChangeCount: foreignChangeCount)
+        else {
             return .refused(
                 "another copy or pick was made while that entry was being prepared, so it was not copied",
                 subject: entry.contentHash
             )
         }
-        await setSelection(targets, as: write)
         return .succeeded(Self.copiedDetail(entry), subject: entry.contentHash)
     }
 

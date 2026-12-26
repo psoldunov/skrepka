@@ -25,6 +25,9 @@ struct SessionDevice {
     ///   - carriesRecords: Whether its discovery carries records.
     ///   - adjust: Changes to the loopback policy.
     /// - Throws: What making the identity or the store throws.
+    /// - Note: Cleanup switches sync off, then awaits the store so an in-progress
+    ///   non-suspending save finishes before the temporary history is removed.
+    ///   Cancelled exchanges check cancellation before subsequent history writes.
     init(
         _ name: String,
         on network: FakeNetwork,
@@ -52,7 +55,10 @@ struct SessionDevice {
             clipboard: { [clipboard] meta, _ in await clipboard.prepare(meta) },
             log: { _ in }
         )
-        TemporaryFolders.atEnd { [session] in try await session.setEnabled(false) }
+        TemporaryFolders.atEnd { [session, store] in
+            try await session.setEnabled(false)
+            _ = await store.everything()
+        }
     }
 
     @discardableResult

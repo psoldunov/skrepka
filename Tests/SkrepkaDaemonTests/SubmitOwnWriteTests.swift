@@ -210,6 +210,7 @@ extension Daemon {
 
 /// A writable clipboard whose echoes are submitted explicitly by each test.
 private actor SubmissionClipboard: ClipboardSession {
+    nonisolated var foreignChangeCount: Int { 0 }
     private(set) var payloads: [String: Data] = [:]
     /// Starts this sink.
     func start() {}

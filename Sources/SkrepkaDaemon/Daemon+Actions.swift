@@ -24,14 +24,18 @@ extension Daemon {
     ///   copy, or why it was refused. File storage can fail after acceptance.
     ///
     /// The encoded size is checked before decoding allocates the full payload.
+    /// Foreign submissions outdate preparing picks before intake can suspend;
+    /// watched captures instead use ownership observed by the backend.
     public func submit(_ request: SubmitRequest) async -> ActionDocument {
         let capturedAt = request.captureDate(arrivingAt: Date())
         guard request.isWithinEncodedLimit else {
             let decision = CaptureDecision.rejectedTooLarge(byteCount: SubmitRequest.encodedSizeLimit)
+            latestPick += 1
             await intake.take(decision, into: self)
             return .refused("that clip is over the \(SubmitRequest.sizeLimit)-byte limit")
         }
         guard let payloads = request.decodedRepresentations() else {
+            latestPick += 1
             await intake.take(.rejectedUnreadable, into: self)
             return .refused("one of the representations was not valid base64")
         }
@@ -41,6 +45,7 @@ extension Daemon {
         lastSelectionWrite = nil
         if write == .handoff { return .succeeded("already recorded") }
         let decision = Self.decision(on: request, payloads: payloads, capturedAt: capturedAt)
+        if write != .copy, decision.item != nil || decision.isRefusedCopy { latestPick += 1 }
         let capture = await intake.take(decision, isOwnWrite: write == .copy, into: self)
         if let item = decision.item, item.kind.isFileSystemEntry {
             return .succeeded("accepted")
