@@ -37,30 +37,20 @@ struct FileIconStackView: View {
     var body: some View {
         ZStack {
             // Back to front: SwiftUI draws later children on top, and index 0
-            // is the file the entry leads with.
-            ForEach(layers.reversed()) { layer in
-                Image(nsImage: layer.image)
+            // is the file the entry leads with. Depth is the identity: three
+            // copies of one document icon are three layers.
+            ForEach(images.indices.reversed(), id: \.self) { depth in
+                Image(nsImage: images[depth])
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .frame(width: side(at: layer.id), height: side(at: layer.id))
+                    .frame(width: side(at: depth), height: side(at: depth))
                     .shadow(color: .black.opacity(0.28), radius: 1.5, y: 0.5)
-                    .rotationEffect(.degrees(tilt(at: layer.id)), anchor: .bottom)
-                    .offset(y: -rise(at: layer.id))
+                    .rotationEffect(.degrees(tilt(at: depth)), anchor: .bottom)
+                    .offset(y: -rise(at: depth))
             }
         }
         .frame(width: ClipThumbnailView.stackSize.width, height: ClipThumbnailView.stackSize.height)
-    }
-
-    /// One icon and how far back it sits. Depth is the identity: three copies of
-    /// the same document icon are three layers, so the picture cannot be.
-    private struct Layer: Identifiable {
-        let id: Int
-        let image: NSImage
-    }
-
-    private var layers: [Layer] {
-        images.enumerated().map { Layer(id: $0.offset, image: $0.element) }
     }
 
     private func side(at depth: Int) -> CGFloat {
