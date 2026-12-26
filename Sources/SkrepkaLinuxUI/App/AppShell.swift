@@ -19,7 +19,15 @@ final class AppShell {
         self.application = application
     }
 
-    /// Runs one invocation's command. Answers its exit status.
+    /// Runs one invocation's command.
+    ///
+    /// A status check is answered without building a controller: it must not be
+    /// what starts the tray it reports on.
+    ///
+    /// - Parameters:
+    ///   - arguments: The invocation's arguments, without the program name.
+    ///   - reply: Prints text for the invocation, on standard error when true.
+    /// - Returns: The invocation's exit status.
     func handle(arguments: [String], reply: (String, Bool) -> Void) -> Int32 {
         switch AppCommand.parse(arguments) {
         case .failure(let error):
@@ -30,11 +38,8 @@ final class AppShell {
             return 0
         case .success(.quit):
             controller?.quit()
-            controller = nil
             return 0
         case .success(.status):
-            // Answered without building a controller: a status check must not
-            // be what starts the tray it reports on.
             reply(controller?.statusReport() ?? "skrepka-gui is not running.\n", false)
             return controller == nil ? 1 : 0
         case .success(let command):
@@ -43,10 +48,10 @@ final class AppShell {
         }
     }
 
-    /// Called once `g_application_run` has returned.
+    /// Quits a controller still running once `g_application_run` has returned.
+    /// Its `onQuit` is what drops it — see ``running()``.
     func finish() {
         controller?.quit()
-        controller = nil
     }
 
     private func running() -> AppController {
