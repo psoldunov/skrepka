@@ -47,7 +47,7 @@ struct DiagnosticsSettingsView: View {
             SettingsRowSeparator()
             SettingsRow(
                 title: "Launch at login",
-                subtitle: loginSubtitle(snapshot),
+                subtitle: snapshot.loginItem.rawValue,
                 symbol: "power"
             ) {
                 StatusIndicator(state: snapshot.loginItem == .enabled ? .good : .neutral)
@@ -187,10 +187,6 @@ struct DiagnosticsSettingsView: View {
     private var lastCapture: String {
         guard let date = health.lastCapturedAt else { return "never" }
         return date.formatted(date: .omitted, time: .standard)
-    }
-
-    private func loginSubtitle(_ snapshot: DiagnosticsSnapshot) -> String {
-        snapshot.loginItem.rawValue
     }
 
     private func isOnDisk(_ snapshot: DiagnosticsSnapshot) -> Bool {
