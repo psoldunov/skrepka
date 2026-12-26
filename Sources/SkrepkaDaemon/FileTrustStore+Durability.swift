@@ -1,5 +1,6 @@
 import Foundation
 import Logging
+import SkrepkaSync
 
 #if canImport(Glibc)
     import Glibc
