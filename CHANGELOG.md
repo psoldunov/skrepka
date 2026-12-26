@@ -123,6 +123,8 @@ words.
   no longer reaches your clipboard either.
 - **Open Skrepka in the Mac menu bar shows its shortcut from launch.** The hint
   used to appear only after you changed a setting.
+- **Escape cancels recording a shortcut on the Mac while Caps Lock is on.** It
+  used to become the shortcut.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 

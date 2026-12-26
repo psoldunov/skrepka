@@ -223,9 +223,16 @@ final class ShortcutRecorderField: NSView {
 
     /// Bare Escape cancels. With a modifier it is a shortcut like any other,
     /// so ⌥⎋ still records.
+    ///
+    /// Names the four modifiers a shortcut can carry rather than asking for no
+    /// flags at all: Caps Lock is a flag too, and Escape has to cancel while it
+    /// is on.
+    ///
+    /// - Parameter event: the key press.
+    /// - Returns: true when the press ends recording and changes nothing.
     private static func isCancel(_ event: NSEvent) -> Bool {
         guard event.keyCode == UInt16(kVK_Escape) else { return false }
-        return event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask)
+        return event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift])
     }
 
     /// Either delete key clears the shortcut, the way a system recorder does.
