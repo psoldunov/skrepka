@@ -142,6 +142,8 @@ words.
 - **The Mac no longer accepts a single letter, Tab, Space or Return as the
   shortcut.** That key then stopped working in every other app. Hold ⌘, ⌥ or ⌃
   with it, or use a function key.
+- **The Linux app no longer quits when the X server goes away** while it is
+  checking how it can paste.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
