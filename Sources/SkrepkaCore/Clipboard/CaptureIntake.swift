@@ -5,6 +5,7 @@ import Foundation
 package protocol CaptureSink: Sendable {
     /// One copy's right to be offered.
     associatedtype Ticket: Sendable
+
     /// The most bytes of copied files' contents the user lets Skrepka keep.
     var fileLimit: Int { get async }
 
@@ -13,21 +14,26 @@ package protocol CaptureSink: Sendable {
     ///
     /// - Returns: the ticket ``offer(_:ticket:)`` is made with.
     func noteCopy(_ contentHash: String) async -> Ticket
+
     /// Something was copied that the rules refused, which ends a waiting push
     /// as a recorded copy does.
     func noteRefusedCopy() async
+
     /// Notes a captured own write without outdating a newer pick.
     func noteOwnCopy(_ contentHash: String) async -> Ticket
+
     /// Stores a copy, opening the files it names for what its row shows. Asked
     /// for one file copy at a time.
     ///
     /// - Returns: the item as it was stored, or nil when it was not.
     func record(_ item: ClipItem) async -> ClipItem?
+
     /// Stores a file copy as the clipboard described it, without touching the
     /// disk its files are on.
     ///
     /// - Returns: the item as it was stored, or nil when it was not.
     func recordUnread(_ item: ClipItem) async -> ClipItem?
+
     /// Offers a stored copy to peers.
     func offer(_ item: ClipItem, ticket: Ticket) async
 }
