@@ -15,7 +15,6 @@ enum SettingsStyle {
     // MARK: Classes
 
     static let window = "skrepka-settings"
-    static let titlebar = "skrepka-titlebar"
     static let sidebar = "skrepka-sidebar"
     static let identity = "skrepka-identity"
     static let identityMark = "skrepka-identity-mark"
