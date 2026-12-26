@@ -109,10 +109,11 @@ static inline GtkAlertDialog *skrepka_alert_dialog_new(const char *message) {
 	return gtk_alert_dialog_new("%s", message);
 }
 
-/// Two buttons, in the order they appear. GTK copies the labels.
+/// Two or three buttons, in the order they appear; `third` is NULL for two. GTK
+/// copies the labels.
 static inline void skrepka_alert_dialog_set_buttons(GtkAlertDialog *dialog, const char *first,
-                                                    const char *second) {
-	const char *labels[] = {first, second, NULL};
+                                                    const char *second, const char *third) {
+	const char *labels[] = {first, second, third, NULL};
 	gtk_alert_dialog_set_buttons(dialog, labels);
 }
 

@@ -19,7 +19,7 @@ enum ConfirmDialog {
     ) {
         guard let dialog = skrepka_alert_dialog_new(message) else { return }
         gtk_alert_dialog_set_detail(dialog, detail)
-        skrepka_alert_dialog_set_buttons(dialog, "Cancel", confirm)
+        skrepka_alert_dialog_set_buttons(dialog, "Cancel", confirm, nil)
         gtk_alert_dialog_set_cancel_button(dialog, 0)
         gtk_alert_dialog_set_default_button(dialog, 0)
         gtk_alert_dialog_choose(
@@ -42,7 +42,7 @@ enum ConfirmDialog {
     ) {
         guard let dialog = skrepka_alert_dialog_new("Clear clipboard history?") else { return }
         gtk_alert_dialog_set_detail(dialog, "This cannot be undone.")
-        skrepka_alert_dialog_set_three_buttons(dialog, "Cancel", "Clear, keeping pinned", "Clear everything")
+        skrepka_alert_dialog_set_buttons(dialog, "Cancel", "Clear, keeping pinned", "Clear everything")
         gtk_alert_dialog_set_cancel_button(dialog, 0)
         gtk_alert_dialog_set_default_button(dialog, 0)
         let choice = Choice { index in
