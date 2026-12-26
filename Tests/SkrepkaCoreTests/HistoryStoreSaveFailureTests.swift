@@ -76,12 +76,16 @@
             case "replace":
                 try store.savePairedPeer(
                     PairedPeer(
-                        certificateDER: peer.certificateDER, deviceName: "changed",
-                        platform: .macos, pairedAt: peer.pairedAt))
+                        certificateDER: peer.certificateDER,
+                        deviceName: "changed",
+                        platform: .macos,
+                        pairedAt: peer.pairedAt))
             case "identity":
                 try store.refreshPeerIdentity(
                     PeerIdentity(
-                        deviceID: peer.deviceID, deviceName: "changed", platform: .macos,
+                        deviceID: peer.deviceID,
+                        deviceName: "changed",
+                        platform: .macos,
                         protocolVersion: .current))
             case "version":
                 try store.recordProtocolVersion(.current, for: peer.deviceID)

@@ -73,7 +73,8 @@
             let result = sqlite3_exec(database, sql, nil, nil, nil)
             guard result == SQLITE_OK else {
                 throw NSError(
-                    domain: "SaveFailureFixture", code: Int(result),
+                    domain: "SaveFailureFixture",
+                    code: Int(result),
                     userInfo: [NSLocalizedDescriptionKey: String(cString: sqlite3_errmsg(database))]
                 )
             }
