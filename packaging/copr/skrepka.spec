@@ -33,7 +33,7 @@
 %global debug_package %{nil}
 
 Name:           skrepka
-Version:        0.5.1
+Version:        0.5.2
 Release:        1%{?dist}
 Summary:        Clipboard history for the Linux desktop, synced with your other machines
 License:        MIT
@@ -150,5 +150,5 @@ grep -Fq '"uuid": "%{extension_uuid}"' \
 # with each release, and CHANGELOG.md is where the history lives. rpmbuild takes
 # the build's timestamps from its date, which keeps the build reproducible.
 %changelog
-* Sat Dec 05 2026 Philipp Soldunov <69530789+psoldunov@users.noreply.github.com> - 0.5.1-1
-- Skrepka 0.5.1: https://github.com/psoldunov/skrepka/blob/v0.5.1/CHANGELOG.md
+* Sat Dec 26 2026 Philipp Soldunov <69530789+psoldunov@users.noreply.github.com> - 0.5.2-1
+- Skrepka 0.5.2: https://github.com/psoldunov/skrepka/blob/v0.5.2/CHANGELOG.md
