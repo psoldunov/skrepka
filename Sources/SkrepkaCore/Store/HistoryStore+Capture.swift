@@ -37,6 +37,13 @@
         ///   - item: The original copy, with its capture timestamp.
         ///   - details: The rendered file and preview details.
         /// - Returns: Whether the copy was stored.
+        ///
+        /// Only the preview step decodes a picture, so its measured pixel size
+        /// takes precedence over the size reported by the copy.
+        ///
+        /// The list is maintained by delta. A mutation that throws before
+        /// publishing leaves `items` describing a store that has moved on, so
+        /// a failed save rebuilds the list through `reload()`.
         private func capture(_ item: ClipItem, details: ClipDetails) -> Bool {
             guard
                 HistoryRules.admitsLocalCopy(

@@ -200,6 +200,18 @@
         }
 
         /// Removes everything, optionally sparing pinned entries.
+        /// - Parameter keepingPinned: Whether pinned entries survive the clear.
+        ///
+        /// Hashes are read before the rows go: clearing is a deletion, so it
+        /// writes a tombstone per row except for concealed content. The same
+        /// fetch supplies the row IDs the projection needs for removal.
+        ///
+        /// Rows and tombstones land together or not at all. On failure the
+        /// context rolls back so autosave cannot commit a deletion without its
+        /// tombstone and let the next sync resurrect the row.
+        ///
+        /// Clearing writes the most tombstones at once, so it prunes expired
+        /// ones afterwards, separately from the transaction that removes rows.
         public func clear(keepingPinned: Bool = true) {
             let clearedAt = Date()
             do {

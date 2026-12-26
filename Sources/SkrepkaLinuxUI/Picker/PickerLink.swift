@@ -264,6 +264,9 @@ public actor PickerLink {
     // MARK: - Watching
 
     /// Serializes history signals and reloads changes missed before resubscription.
+    /// Keeps the controller's cache warm by re-prefetching on history changes.
+    /// Refreshes go through the command queue so the daemon is asked one thing
+    /// at a time.
     /// - Parameter retry: Delay before reconnecting after the stream ends or fails.
     private func watchHistory(retryAfter retry: Duration) async {
         var subscribed = false
@@ -283,7 +286,6 @@ public actor PickerLink {
         historyRefreshPending = true
         enqueue(.historyChanged)
     }
-
 }
 
 extension PickerEvent {
