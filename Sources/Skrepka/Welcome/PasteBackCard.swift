@@ -3,11 +3,9 @@ import SwiftUI
 
 /// The Accessibility half of first-run setup.
 ///
-/// Skrepka asks for two permissions and used to introduce one. Paste-back is on
-/// by default, so a user who finished the welcome window walked straight into a
-/// menu bar warning about a permission that window had told them did not exist
-/// — "Nothing else to set up" and "Paste-back needs Accessibility", on screen at
-/// the same time.
+/// Paste-back is on by default, so without this card a user who finished the
+/// welcome window would meet a menu bar warning about a permission the window
+/// had never mentioned.
 ///
 /// Unlike the clipboard card this one never blocks Done. Capture is the whole
 /// app; paste-back is a convenience, and a user who wants to paste with ⌘V
