@@ -145,7 +145,7 @@ words.
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
 - **`install.sh` refuses an empty `--tarball=`, `--from-dir=` or `--version=`.**
-  It used to download and install the latest release instead of what you named.
+  An empty file or folder used to install the latest release instead.
 - **A copy or a pin the Mac could not save no longer stays in the list.** It used
   to show up although storing it had failed, on a full disk for example.
 - **A pairing or an unpairing the Mac could not save no longer takes effect
