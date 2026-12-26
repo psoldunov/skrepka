@@ -114,6 +114,9 @@ public enum DaemonStarter {
     /// `org.freedesktop.systemd1.Manager.StartUnit`, on the user's own
     /// systemd instance — which is on the session bus, so the connection the
     /// daemon's calls use is the one that asks.
+    ///
+    /// - Parameter session: The bus to ask over.
+    /// - Throws: ``IPCError`` when systemd cannot be asked or refuses.
     private static func startUnit(on session: BusSession) async throws {
         let member = "StartUnit"
         let request = DBusRequest.createMethodCall(
@@ -132,7 +135,7 @@ public enum DaemonStarter {
         let reply: DBusMessage?
         do {
             reply = try await connection.send(
-                request, timeoutNanoseconds: SkrepkaBus.nanoseconds(SkrepkaBus.callTimeout))
+                request, timeoutNanoseconds: SkrepkaBus.callTimeout.wholeNanoseconds)
         } catch DBusError.timeout {
             throw IPCError.timedOut(member: member, after: SkrepkaBus.callTimeout)
         }

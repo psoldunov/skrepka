@@ -64,11 +64,17 @@ public enum CLIRunner {
         error.isDaemonNotRunning ? "the Skrepka daemon is not running" : error.description
     }
 
-    /// Executes `options` against `proxy` and returns its exit code.
+    /// Executes `options` against the daemon.
+    ///
+    /// - Parameters:
+    ///   - options: The parsed command line. `help` and `version` are answered
+    ///     by ``run`` before a connection is made.
+    ///   - proxy: The daemon to ask.
+    /// - Returns: The command's exit code.
+    /// - Throws: What the daemon call throws.
     private static func perform(_ options: CLIOptions, with proxy: DaemonProxy) async throws -> Int32 {
         switch options.command {
         case .help, .version:
-            CLIConsole.say(options.command == .help ? CLIOptions.usage : "skrepka \(DaemonVersion.current)")
             return 0
         case .list(let limit):
             return try await list(limit: limit, isJSON: options.isJSON, proxy: proxy)

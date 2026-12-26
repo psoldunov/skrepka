@@ -195,11 +195,13 @@ final class PickerModel {
         if next != selection { selection = next }
     }
 
-    /// ⌘1–9 chooses that row outright.
-    func chooseRow(at index: Int, style: PasteStyle = .rich) {
+    /// ⌘1–9 chooses that row outright, with its formatting.
+    ///
+    /// - Parameter index: position in ``results``. One past the end does nothing.
+    func chooseRow(at index: Int) {
         let results = results
         guard results.indices.contains(index) else { return }
-        onChoose?(results[index], style)
+        onChoose?(results[index], .rich)
     }
 
     func chooseSelection(style: PasteStyle = .rich) {

@@ -18,15 +18,15 @@ extension Daemon {
     /// wanted by `default.target`, which the user manager reaches before KWin
     /// runs, so the daemon routinely starts with no `WAYLAND_DISPLAY` — and a
     /// process environment is a snapshot that the later export never reaches.
-    /// Before this, that daemon captured nothing for the whole session and
-    /// said so once, in a journal line nobody reads. See
-    /// ``SkrepkaLinuxPlatform/UserManagerEnvironment``.
+    /// See ``SkrepkaLinuxPlatform/UserManagerEnvironment``.
     ///
     /// It never gives up. A machine with lingering enabled starts the user
     /// manager at boot and the desktop whenever somebody logs in, which may be
     /// hours later; and on a headless machine the whole cost is one property
     /// read every thirty seconds. The delays are ``sessionRetryDelays``, so a
     /// desktop that arrives a few seconds late is caught within seconds.
+    ///
+    /// - Parameter attempt: How many asks came before, which picks the delay.
     func waitForDisplay(attempt: Int) {
         guard !isStopping else { return }
         let delays = Self.sessionRetryDelays

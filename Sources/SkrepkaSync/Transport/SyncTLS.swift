@@ -80,8 +80,7 @@ enum SyncTLS {
         }
         guard configuration.minimumTLSVersion == .tlsv13 else {
             throw SyncTLSError.minimumVersionTooLow(
-                TLSVersionDescription(rawValue: String(describing: configuration.minimumTLSVersion))
-            )
+                String(describing: configuration.minimumTLSVersion))
         }
         return try NIOSSLContext(configuration: configuration)
     }

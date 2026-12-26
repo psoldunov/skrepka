@@ -26,23 +26,28 @@ public enum HistoryReport {
         return lines.joined(separator: "\n")
     }
 
-    /// The kind column's width when nothing wider is listed: that of `folder`,
-    /// the widest kind the fixed column this replaces could hold.
+    /// The kind column's narrowest width, that of `folder`.
     ///
-    /// Wider when the listing holds a wider kind — `richText`, `imageFile` —
-    /// so the columns after it stay aligned. Measured from the document rather
-    /// than fixed at the longest kind there is: this target does not link
-    /// SkrepkaCore's list of kinds, a newer daemon may send one this build has
-    /// never heard of, and a listing of text alone keeps the width it has
-    /// always had.
+    /// A wider kind in the listing widens the column, so the columns after it
+    /// stay aligned. The width is measured from the document because this target
+    /// does not link SkrepkaCore's list of kinds, and a newer daemon may send
+    /// one this build has never heard of.
     static let minimumKindWidth = 6
 
+    /// One entry's line in the listing.
+    ///
+    /// - Parameters:
+    ///   - index: The one-based number `skrepka copy` takes.
+    ///   - clip: The entry.
+    ///   - kindWidth: The kind column's width.
+    ///   - timeZone: The zone the copy time is shown in.
+    /// - Returns: The line, without a newline.
     private static func line(index: Int, clip: ClipDocument, kindWidth: Int, timeZone: TimeZone) -> String {
         let number = String(index).leftPadded(to: 3)
         let pin = clip.isPinned ? "*" : " "
         let hash = String(clip.contentHash.prefix(8)).rightPadded(to: 8)
         let kind = clip.kind.rightPadded(to: kindWidth)
-        let when = Self.stamp(clip.createdAt, in: timeZone)
+        let when = ReportStamp.text(clip.createdAt, in: timeZone)
         let size = clip.byteCount.map(Self.humanSize).map { " (\($0))" } ?? ""
         let files = Self.filesNote(clip.filesStatus)
         return "\(number) \(pin) \(hash)  \(kind)  \(when)  \(clip.preview)\(size)\(files)"
@@ -59,11 +64,6 @@ public enum HistoryReport {
         case ClipDocument.FilesStatusName.overLimit: " [contents over the sync size limit]"
         default: ""
         }
-    }
-
-    /// ``ReportStamp``'s format, which the doctor report shares.
-    static func stamp(_ date: Date, in timeZone: TimeZone) -> String {
-        ReportStamp.text(date, in: timeZone)
     }
 
     /// Round numbers rather than exact ones. Nobody acts on the difference

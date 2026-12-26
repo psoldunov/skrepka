@@ -10,6 +10,19 @@ import Testing
 
 @Suite("GNOME submissions preserve own-write origin", .temporaryFolders)
 struct SubmitOwnWriteTests {
+    /// The rich-text clip the daemon picks: "picked", as text and as HTML.
+    ///
+    /// - Returns: The clip.
+    private static func pickedRichText() -> ClipItem {
+        ClipItem(
+            kind: .richText,
+            text: "picked",
+            payload: ClipPayload(representations: [
+                PasteboardType.string: Data("picked".utf8),
+                "public.html": Data("<b>picked</b>".utf8),
+            ]))
+    }
+
     /// The selection's written bytes identify late submissions without reading the clipboard.
     /// - Parameter payloads: The MIME representations of the daemon's own selection.
     @Test(
@@ -57,13 +70,7 @@ struct SubmitOwnWriteTests {
     @Test("a plain-text handoff submission does not become a new copy")
     func handoffIsAlreadyRecorded() async throws {
         let daemon = try SubmitLimitTests.daemon()
-        let item = ClipItem(
-            kind: .richText,
-            text: "picked",
-            payload: ClipPayload(representations: [
-                PasteboardType.string: Data("picked".utf8),
-                "public.html": Data("<b>picked</b>".utf8),
-            ]))
+        let item = Self.pickedRichText()
         _ = await daemon.store.capture(item)
         await daemon.useSubmissionClipboard()
         #expect(await daemon.copy(.position(1), style: .plainText).ok)
@@ -86,13 +93,7 @@ struct SubmitOwnWriteTests {
     @Test("an own write matches only one submission", arguments: [false, true])
     func ownWriteIsConsumed(plainText: Bool) async throws {
         let daemon = try SubmitLimitTests.daemon()
-        let item = ClipItem(
-            kind: .richText,
-            text: "picked",
-            payload: ClipPayload(representations: [
-                PasteboardType.string: Data("picked".utf8),
-                "public.html": Data("<b>picked</b>".utf8),
-            ]))
+        let item = Self.pickedRichText()
         _ = await daemon.store.capture(item)
         let clipboard = await daemon.useSubmissionClipboard()
         #expect(await daemon.copy(.position(1), style: plainText ? .plainText : .rich).ok)
@@ -151,12 +152,7 @@ struct SubmitOwnWriteTests {
     @Test("a partial match is a new copy")
     func changedRepresentationIsAnotherCopy() async throws {
         let daemon = try SubmitLimitTests.daemon()
-        let item = ClipItem(
-            kind: .richText,
-            text: "picked",
-            payload: ClipPayload(representations: [
-                PasteboardType.string: Data("picked".utf8), "public.html": Data("<b>picked</b>".utf8),
-            ]))
+        let item = Self.pickedRichText()
         _ = await daemon.store.capture(item)
         await daemon.useSubmissionClipboard()
         #expect(await daemon.copy(.position(1)).ok)
@@ -212,32 +208,12 @@ struct SubmitOwnWriteTests {
 
 extension Daemon {
     /// Installs a clipboard sink for submission tests.
+    ///
     /// - Returns: The sink that remembers written representations.
     @discardableResult
-    fileprivate func useSubmissionClipboard() -> SubmissionClipboard {
-        let session = SubmissionClipboard()
-        clipboard = ClipboardBackend.Running(
-            session: session, report: SessionProbe().run(environment: [:]))
+    fileprivate func useSubmissionClipboard() -> RecordingSession {
+        let session = RecordingSession()
+        use(session)
         return session
-    }
-}
-
-/// A writable clipboard whose echoes are submitted explicitly by each test.
-private actor SubmissionClipboard: ClipboardSession {
-    nonisolated var lastForeignCopyAt: Date? { nil }
-    private(set) var payloads: [String: Data] = [:]
-    /// Starts this sink.
-    func start() {}
-    /// Stops this sink.
-    func stop() {}
-    /// Returns the unchanged observation count.
-    func changeCount() -> Int { 0 }
-    /// Returns no automatic notifications.
-    func changeNotifications() -> AsyncStream<Void>? { nil }
-    /// Returns an unreadable clipboard for the optional application identifier.
-    func read(sourceBundleID _: String?) -> PasteboardRead { .unreadable }
-    /// Accepts the supplied payload and write purpose without reporting it.
-    func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) {
-        payloads = payload ?? [:]
     }
 }

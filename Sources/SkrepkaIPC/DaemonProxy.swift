@@ -71,11 +71,6 @@ public struct DaemonProxy: Sendable {
         try await invoke(SkrepkaInterface.Member.copy, selector)
     }
 
-    /// Records the clipboard change observed by a client.
-    public func submit(_ request: SubmitRequest) async throws -> ActionDocument {
-        try await invoke(SkrepkaInterface.Member.submit, request)
-    }
-
     /// Requests an immediate index exchange and reports the outcome.
     public func syncNow() async throws -> ActionDocument {
         try await invoke(SkrepkaInterface.Member.syncNow, ())
@@ -242,10 +237,16 @@ public struct DaemonProxy: Sendable {
     /// Every request goes out with ``timeout`` on it, and the library's
     /// deadline error becomes one the CLI can give advice about — `DBusError`
     /// reaching the user as `String(describing:)` says nothing they can act on.
+    ///
+    /// - Parameters:
+    ///   - request: The method call.
+    ///   - member: The member called, for the error.
+    /// - Returns: The reply, or nil when the bus gave none.
+    /// - Throws: ``IPCError/timedOut(member:after:)``, or what the connection throws.
     private func send(_ request: DBusRequest, member: String) async throws -> DBusMessage? {
         do {
             return try await connection.send(
-                request, timeoutNanoseconds: SkrepkaBus.nanoseconds(timeout))
+                request, timeoutNanoseconds: timeout.wholeNanoseconds)
         } catch DBusError.timeout {
             throw IPCError.timedOut(member: member, after: timeout)
         }

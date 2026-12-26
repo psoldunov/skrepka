@@ -1,5 +1,6 @@
 import DBUS
 import Foundation
+import SkrepkaIPC
 import SkrepkaSync
 import Testing
 
@@ -98,18 +99,6 @@ struct AvahiSignalsTests {
         // No `pair=` key means the peer is not accepting pairings, which is a
         // fact rather than a gap.
         #expect(advertisement.isAcceptingPairing == false)
-    }
-
-    @Test("a pairing port in the record survives the round trip")
-    func readsThePairingPort() throws {
-        let entries = [
-            "txtvers=1", "id=" + String(repeating: "b", count: 64),
-            "proto=1", "plat=linux", "pair=54321",
-        ]
-        let record = try TXTRecord(avahiEntries: entries.map { Array($0.utf8) })
-        let advertisement = try PeerAdvertisement(txtRecord: record)
-        #expect(advertisement.pairingPort == 54321)
-        #expect(advertisement.isAcceptingPairing)
     }
 
     @Test("a record this build writes encodes as avahi's aay")

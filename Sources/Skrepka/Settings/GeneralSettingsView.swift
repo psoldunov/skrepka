@@ -187,7 +187,7 @@ private struct AppIdentityHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Skrepka")
                     .font(.system(size: 17, weight: .semibold))
-                Text(Self.versionString)
+                Text(verbatim: "Version \(DiagnosticsGatherer.appVersion)")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -198,13 +198,6 @@ private struct AppIdentityHeader: View {
         }
         .padding(.horizontal, 6)
         .padding(.bottom, 2)
-    }
-
-    private static var versionString: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "0.0"
-        let build = info?["CFBundleVersion"] as? String ?? "0"
-        return "Version \(short) (\(build))"
     }
 }
 

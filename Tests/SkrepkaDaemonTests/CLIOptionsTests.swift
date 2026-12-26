@@ -133,9 +133,8 @@ struct CLIOptionsTests {
         #expect(ClipSelector("1") == .position(1))
         #expect(ClipSelector("DEADBEEF") == .hash("deadbeef"))
         #expect(ClipSelector("3").wireValue == "3")
-        // Deliberately changed: `0` and `-2` used to fall through to
-        // `.hash("0")` and `.hash("-2")`, and `copy 0` then prefix-matched
-        // every hash beginning with a zero. They now name nothing.
+        // `0` and `-2` name nothing rather than hash prefixes: as a hash,
+        // `copy 0` would match every hash that begins with a zero.
         #expect(ClipSelector("0") == .position(0))
         #expect(ClipSelector("-2") == .position(0))
     }

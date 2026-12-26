@@ -68,9 +68,15 @@ public enum PeersReport {
         return lines
     }
 
+    /// When a paired peer was last synced, in words.
+    ///
+    /// - Parameters:
+    ///   - peer: The peer.
+    ///   - timeZone: The zone the time is shown in.
+    /// - Returns: The time, or that it has not synced since the daemon started.
     private static func synced(_ peer: PeerDocument, timeZone: TimeZone) -> String {
         guard let last = peer.lastSyncedAt else { return "not this run" }
-        return HistoryReport.stamp(last, in: timeZone)
+        return ReportStamp.text(last, in: timeZone)
     }
 
 }
