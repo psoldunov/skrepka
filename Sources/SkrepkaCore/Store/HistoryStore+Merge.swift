@@ -70,19 +70,26 @@
         /// never takes the deletion paths that would otherwise prune them.
         /// Rolls back a failed chunk because `mainContext` autosaves: staged
         /// inserts would otherwise be committed on the next runloop turn.
+        ///
+        /// The chunks saved before it stay saved, so the list takes those before
+        /// it is reloaded: a reload that cannot read the store keeps the list, and
+        /// no later sync would find a difference left to publish.
         /// - Parameter actions: The retained writes to apply.
         private func applyHistoryPlan(_ actions: [MergeAction]) throws {
             guard !actions.isEmpty else { return }
             pruneExpiredTombstones()
 
             var delta = MergeDelta()
+            var saved = delta
             do {
                 for batch in actions.batches(of: Self.syncBatchSize) {
                     try stage(batch, into: &delta)
                     try context.save()
+                    saved = delta
                 }
             } catch {
                 context.rollback()
+                project(upserts: saved.written, removals: saved.removals)
                 reload()
                 throw error
             }
