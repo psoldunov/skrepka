@@ -19,15 +19,15 @@ import SkrepkaSync
 ///
 /// ## Why this is not `ProbeTrustStore` with a different store
 ///
-/// It nearly is, and the duplication is deliberate rather than overlooked. The
-/// probe's copy lives in `SkrepkaProbe`, which must not depend on
+/// What the two share is in `SkrepkaSync`: the stored shape of the key and the
+/// peer half. What is written twice is the key file itself, and deliberately.
+/// The probe's copy lives in `SkrepkaProbe`, which must not depend on
 /// `SkrepkaCore` — that is what keeps it building on Linux ahead of the port
-/// and what guarantees it can never reach a clipboard. Sharing this type would
-/// mean moving it into `SkrepkaSync`, which would put a `TrustStore`
-/// conformance with a hard-coded file layout into the target that exists
+/// and what guarantees it can never reach a clipboard. Sharing the file code
+/// would mean moving a hard-coded file layout into the target that exists
 /// precisely to hold no platform decisions. Forty lines twice is the cheaper of
 /// the two.
-public actor FileTrustStore: TrustStore {
+public actor FileTrustStore: PeerDelegatingTrustStore {
     /// Permissions the identity file is created with: owner read and write, and
     /// nothing else.
     static let identityMode: mode_t = 0o600
@@ -69,7 +69,7 @@ public actor FileTrustStore: TrustStore {
     }
 
     let url: URL
-    private let peers: any PairedDeviceStoring
+    public nonisolated let peers: any PairedDeviceStoring
     private var identity: DeviceCertificate?
     let logger = Logger(label: "skrepka.trust")
 
@@ -100,48 +100,6 @@ public actor FileTrustStore: TrustStore {
         try persist(StoredIdentity(generated))
         identity = generated
         return generated
-    }
-
-    // MARK: - Peers, delegated
-
-    public func pairedPeers() async throws -> [PairedPeer] { try await peers.pairedPeers() }
-
-    public func pairedPeer(_ deviceID: SyncDeviceID) async throws -> PairedPeer? {
-        try await peers.pairedPeer(deviceID)
-    }
-
-    public func savePairedPeer(_ peer: PairedPeer) async throws {
-        try await peers.savePairedPeer(peer)
-    }
-
-    public func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
-        try await peers.refreshPeerIdentity(identity)
-    }
-
-    public func forgetPairedPeer(_ deviceID: SyncDeviceID) async throws {
-        try await peers.forgetPairedPeer(deviceID)
-    }
-
-    public func highestProtocolVersion(for deviceID: SyncDeviceID) async throws -> ProtocolVersion? {
-        try await peers.highestProtocolVersion(for: deviceID)
-    }
-
-    public func recordProtocolVersion(
-        _ version: ProtocolVersion,
-        for deviceID: SyncDeviceID
-    ) async throws {
-        try await peers.recordProtocolVersion(version, for: deviceID)
-    }
-
-    public func livePushChoice(for deviceID: SyncDeviceID) async throws -> LivePushChoice {
-        try await peers.livePushChoice(for: deviceID)
-    }
-
-    public func setLivePushChoice(
-        _ choice: LivePushChoice,
-        for deviceID: SyncDeviceID
-    ) async throws {
-        try await peers.setLivePushChoice(choice, for: deviceID)
     }
 
     // MARK: - The file

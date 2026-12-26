@@ -18,13 +18,13 @@ import SkrepkaSync
 /// `kSecAttrSynchronizable: false`, which keeps a device's identity off iCloud
 /// Keychain and therefore off every other Mac on the account. An identity that
 /// synced would make two machines one device.
-nonisolated final class KeychainTrustStore: TrustStore {
+nonisolated final class KeychainTrustStore: PeerDelegatingTrustStore {
     /// Keychain service name. The bundle identifier, so an uninstall that
     /// clears the app's keychain items clears this one.
     static let service = "dev.soldunov.skrepka.sync"
     static let account = "device-identity"
 
-    private let peers: any PairedDeviceStoring
+    let peers: any PairedDeviceStoring
 
     init(peers: any PairedDeviceStoring) {
         self.peers = peers
@@ -48,40 +48,6 @@ nonisolated final class KeychainTrustStore: TrustStore {
             }
             return try stored.certificate()
         }
-    }
-
-    // MARK: - Peers, delegated
-
-    func pairedPeers() async throws -> [PairedPeer] { try await peers.pairedPeers() }
-
-    func pairedPeer(_ deviceID: SyncDeviceID) async throws -> PairedPeer? {
-        try await peers.pairedPeer(deviceID)
-    }
-
-    func savePairedPeer(_ peer: PairedPeer) async throws { try await peers.savePairedPeer(peer) }
-
-    func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
-        try await peers.refreshPeerIdentity(identity)
-    }
-
-    func forgetPairedPeer(_ deviceID: SyncDeviceID) async throws {
-        try await peers.forgetPairedPeer(deviceID)
-    }
-
-    func highestProtocolVersion(for deviceID: SyncDeviceID) async throws -> ProtocolVersion? {
-        try await peers.highestProtocolVersion(for: deviceID)
-    }
-
-    func recordProtocolVersion(_ version: ProtocolVersion, for deviceID: SyncDeviceID) async throws {
-        try await peers.recordProtocolVersion(version, for: deviceID)
-    }
-
-    func livePushChoice(for deviceID: SyncDeviceID) async throws -> LivePushChoice {
-        try await peers.livePushChoice(for: deviceID)
-    }
-
-    func setLivePushChoice(_ choice: LivePushChoice, for deviceID: SyncDeviceID) async throws {
-        try await peers.setLivePushChoice(choice, for: deviceID)
     }
 
     // MARK: - Keychain

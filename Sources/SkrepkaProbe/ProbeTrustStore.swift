@@ -20,13 +20,13 @@ import SkrepkaSync
 /// reason this is written with `open(2)` rather than `Data.write(to:)`. The
 /// window between creating a world-readable file and tightening it is small and
 /// real, and a private key is exactly the thing not to leave in it.
-public actor ProbeTrustStore: TrustStore {
+public actor ProbeTrustStore: PeerDelegatingTrustStore {
     /// Permissions the identity file is created with: owner read and write, and
     /// nothing else.
     static let identityMode: mode_t = 0o600
 
     private let url: URL
-    private let peers: ProbeStore
+    public nonisolated let peers: any PairedDeviceStoring
     private var identity: DeviceCertificate?
 
     public init(url: URL, peers: ProbeStore) {
@@ -56,48 +56,6 @@ public actor ProbeTrustStore: TrustStore {
         try write(StoredIdentity(generated))
         identity = generated
         return generated
-    }
-
-    // MARK: - Peers, delegated
-
-    public func pairedPeers() async -> [PairedPeer] { await peers.pairedPeers() }
-
-    public func pairedPeer(_ deviceID: SyncDeviceID) async -> PairedPeer? {
-        await peers.pairedPeer(deviceID)
-    }
-
-    public func savePairedPeer(_ peer: PairedPeer) async throws {
-        try await peers.savePairedPeer(peer)
-    }
-
-    public func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
-        try await peers.refreshPeerIdentity(identity)
-    }
-
-    public func forgetPairedPeer(_ deviceID: SyncDeviceID) async throws {
-        try await peers.forgetPairedPeer(deviceID)
-    }
-
-    public func highestProtocolVersion(for deviceID: SyncDeviceID) async -> ProtocolVersion? {
-        await peers.highestProtocolVersion(for: deviceID)
-    }
-
-    public func recordProtocolVersion(
-        _ version: ProtocolVersion,
-        for deviceID: SyncDeviceID
-    ) async throws {
-        try await peers.recordProtocolVersion(version, for: deviceID)
-    }
-
-    public func livePushChoice(for deviceID: SyncDeviceID) async -> LivePushChoice {
-        await peers.livePushChoice(for: deviceID)
-    }
-
-    public func setLivePushChoice(
-        _ choice: LivePushChoice,
-        for deviceID: SyncDeviceID
-    ) async throws {
-        try await peers.setLivePushChoice(choice, for: deviceID)
     }
 
     // MARK: - The file
