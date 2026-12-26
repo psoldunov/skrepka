@@ -206,9 +206,11 @@ extension Daemon {
         }
     }
 
-    /// What `selector` may name, or the whole history without one. Nil when it
-    /// could not be read.
-    private func readHistoryListing(
+    /// Reads the entries a selector may name, logging a failure.
+    ///
+    /// - Parameter selector: What is being looked up; nil reads the whole history.
+    /// - Returns: The entries, or nil when the history could not be read.
+    func readHistoryListing(
         for selector: ClipSelector? = nil
     ) async -> [SQLiteHistoryStore.ClipListing]? {
         do {

@@ -16,16 +16,6 @@ import Testing
 /// to prove the two-daemon case would be a test that quietly proved nothing.
 @Suite("Claiming the bus name", .temporaryFolders)
 struct BusNameClaimTests {
-    /// A socket path nothing is listening on, on every machine — not a bus that
-    /// happens to be absent in the container and present on a desktop. The
-    /// difference matters: a test written against "no bus here" passes locally
-    /// by talking to the real one.
-    static let deadAddress = "/nonexistent/skrepka-tests/there-is-no-bus-here"
-
-    static func deadSession() -> BusSession {
-        BusSession(bus: .session, address: deadAddress)
-    }
-
     /// Options for a daemon that keeps its data in the test's folder.
     ///
     /// - Returns: The options, with sync off.
@@ -56,11 +46,8 @@ struct BusNameClaimTests {
 
     @Test("the losing daemon's message says which name, and how to stop the other one")
     func theMessageIsWrittenForAPerson() {
-        // Read through `DaemonRunner.describe` rather than off the enum: that is
-        // the function the journal line goes through, and the restructure that
-        // moved the claim out of `DaemonService` could have left it printing a
-        // D-Bus error or a store error instead.
-        let message = DaemonRunner.describe(ServiceError.nameAlreadyOwned)
+        // `String(describing:)` is what the journal line prints.
+        let message = String(describing: ServiceError.nameAlreadyOwned)
         #expect(message.contains(SkrepkaInterface.busName))
         #expect(message.contains("systemctl --user stop skrepkad"))
     }
@@ -71,14 +58,14 @@ struct BusNameClaimTests {
         do {
             try await BusNameClaim.claim(
                 SkrepkaInterface.busName,
-                over: Self.deadSession(),
+                over: BusSessionInvalidationTests.deadSession(),
                 holding: CallGate()
             )
         } catch {
             failure = error
         }
         let error = try #require(failure, "a dead address cannot answer RequestName")
-        #expect(DaemonRunner.describe(error).contains("cannot connect to the bus"))
+        #expect(String(describing: error).contains("cannot connect to the bus"))
     }
 
     @Test("the store is not opened when the name cannot be claimed")
@@ -89,7 +76,7 @@ struct BusNameClaimTests {
         // A connect failure rather than a name-already-owned reply, because the
         // latter needs a live bus; both reach this ordering the same way.
         let options = Self.temporaryOptions()
-        let code = await DaemonRunner.run(options, over: Self.deadSession())
+        let code = await DaemonRunner.run(options, over: BusSessionInvalidationTests.deadSession())
         #expect(code == DaemonRunner.Exit.cannotStart)
         let store = options.storeURL(environment: [:])
         #expect(!FileManager.default.fileExists(atPath: store.path))

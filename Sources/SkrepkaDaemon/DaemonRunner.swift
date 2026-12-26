@@ -34,6 +34,9 @@ public enum DaemonRunner {
     /// written to the first one's database file before it found out it had
     /// lost. A claim needs a bus connection and nothing else, so it goes first
     /// and everything else is built behind it.
+    ///
+    /// - Parameter options: How the daemon is configured.
+    /// - Returns: The process exit code.
     public static func run(_ options: DaemonOptions) async -> Int32 {
         var logger = Logger(label: "skrepka.daemon")
         // `DaemonOptions` refuses a level it cannot spell, so the fallback is
@@ -80,6 +83,12 @@ public enum DaemonRunner {
     /// the ordering the type comment above is about. Installing process-wide
     /// signal handlers is left to the public entry point, because a test
     /// process that stops answering `SIGTERM` is a test process CI has to kill.
+    ///
+    /// - Parameters:
+    ///   - options: How the daemon is configured.
+    ///   - session: The bus to claim the name on.
+    ///   - logger: Where failures are written.
+    /// - Returns: The process exit code.
     static func run(
         _ options: DaemonOptions,
         over session: BusSession,
@@ -94,7 +103,7 @@ public enum DaemonRunner {
         } catch {
             // `ServiceError.nameAlreadyOwned` is the one a user is most likely
             // to meet, and it says how to stop the other daemon.
-            logger.critical("could not start: \(Self.describe(error))")
+            logger.critical("could not start: \(error)")
             await session.stop()
             return Exit.cannotStart
         }
@@ -124,7 +133,7 @@ public enum DaemonRunner {
             // written for whoever reads the journal after the unit failed —
             // `FileTrustStore.IdentityError` in particular says what to do
             // rather than what went wrong.
-            logger.critical("could not start: \(Self.describe(error))")
+            logger.critical("could not start: \(error)")
             return Exit.cannotStart
         }
 
@@ -135,7 +144,7 @@ public enum DaemonRunner {
             try await daemon.start()
             try await service.start()
         } catch {
-            logger.critical("could not start: \(Self.describe(error))")
+            logger.critical("could not start: \(error)")
             await service.stop()
             await daemon.stop()
             return Exit.cannotStart
@@ -150,22 +159,5 @@ public enum DaemonRunner {
         await service.stop()
         await daemon.stop()
         return Exit.ok
-    }
-
-    /// The message a user should see.
-    ///
-    /// Every error type the start path can throw is `CustomStringConvertible`
-    /// and carries a sentence written for a person — that is the repo's rule
-    /// about errors reaching a user, and the journal is where a user reads a
-    /// daemon's errors. `String(describing:)` prints exactly that `description`
-    /// for such a type, so there is nothing to branch on: a conditional cast to
-    /// `CustomStringConvertible` here is one the compiler rejects as always
-    /// succeeding.
-    ///
-    /// An error type that grows without a `description` therefore degrades to
-    /// its synthesised spelling rather than to something wrong, which is the
-    /// right failure for a message in a log.
-    static func describe(_ error: any Error) -> String {
-        String(describing: error)
     }
 }

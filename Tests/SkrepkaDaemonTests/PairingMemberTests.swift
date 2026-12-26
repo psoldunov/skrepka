@@ -21,7 +21,7 @@ struct PairingMemberTests {
 
     @Test("answering a device with nothing waiting is refused")
     func answeringNothingIsRefused() async throws {
-        let daemon = try DaemonLifecycleTests.daemon()
+        let daemon = try SubmitLimitTests.daemon()
         let answer = await daemon.answerPairing(
             deviceID: SyncFixtures.proposal(from: "a Mac").deviceID, accept: true)
         #expect(answer.ok == false)
@@ -58,7 +58,7 @@ struct PairingMemberTests {
 
     @Test("pairing with sync off says how to turn it on")
     func syncOffIsExplained() async throws {
-        let daemon = try DaemonLifecycleTests.daemon()
+        let daemon = try SubmitLimitTests.daemon()
         await #expect {
             _ = try await daemon.openPairing(for: .seconds(60))
         } throws: { error in

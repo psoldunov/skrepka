@@ -33,13 +33,17 @@ struct PairingSession {
     /// waiting for this device to start accepting can dial the moment the port
     /// is up, and a subscription added afterwards would miss that proposal and
     /// then wait out the whole window for a second one.
+    ///
+    /// - Parameter seconds: How long the window stays open.
+    /// - Returns: The exit code.
+    /// - Throws: What the daemon calls and the answer throw.
     private func accept(seconds: UInt32) async throws -> Int32 {
         let requests = try await proxy.pairingRequests()
         let window = try await proxy.openPairing(seconds: seconds)
         CLIConsole.say(
             """
             This device is accepting pairings on port \(window.port) until \
-            \(HistoryReport.stamp(window.expiresAt, in: .current)).
+            \(ReportStamp.text(window.expiresAt, in: .current)).
             Run `skrepka pair --peer <this device's fingerprint>` on the other machine.
             \(Self.firewallHint(pairingPort: window.port))
             Waiting…

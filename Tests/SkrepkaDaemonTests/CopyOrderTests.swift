@@ -15,32 +15,46 @@ struct CopyOrderTests {
     enum CopyMoment: Sendable { case older, newer, future }
     enum PushChange: Sendable { case beforeBytes, afterBytes, pick }
 
-    @Test("a pick still being prepared steps aside for a newer one", .timeLimit(.minutes(1)))
-    func newerPickWins() async throws {
-        var options = DaemonOptions()
-        options.syncEnabled = false
-        options.dataDirectory = TemporaryFolders.path("copy-order")
-        let daemon = try Daemon(options: options, environment: [:])
-        TemporaryFolders.atEnd { await daemon.stop() }
-        let session = RecordingSession()
-        await daemon.use(session)
+    /// Captures the text clips "older" then "newer".
+    ///
+    /// - Parameter daemon: The daemon whose store is filled.
+    private static func seedOlderAndNewer(_ daemon: Daemon) async {
         for text in ["older", "newer"] {
             let payload = ClipPayload(representations: [PasteboardType.string: Data(text.utf8)])
             await daemon.store.capture(ClipItem(kind: .text, text: text, payload: payload))
         }
+    }
 
+    /// Blocks the daemon's store on a thread of its own.
+    ///
+    /// - Parameter daemon: The daemon whose store is held.
+    /// - Returns: Releases the store and waits for the blocking task to end.
+    private static func holdStore(of daemon: Daemon) async -> @Sendable () async -> Void {
         let release = DispatchSemaphore(value: 0)
         let (held, holding) = AsyncStream<Void>.makeStream()
         let hold = Task(executorPreference: OwnThread()) {
             await daemon.store.block(announcing: holding, until: release)
         }
         for await _ in held {}
+        return {
+            release.signal()
+            await hold.value
+        }
+    }
+
+    @Test("a pick still being prepared steps aside for a newer one", .timeLimit(.minutes(1)))
+    func newerPickWins() async throws {
+        let daemon = try SubmitLimitTests.daemon()
+        let session = RecordingSession()
+        await daemon.use(session)
+        await Self.seedOlderAndNewer(daemon)
+
+        let releaseStore = await Self.holdStore(of: daemon)
         let older = Task { await daemon.copy(.position(2)) }
         while await daemon.latestPick < 1 { await Task.yield() }
         let newer = Task { await daemon.copy(.position(1)) }
         while await daemon.latestPick < 2 { await Task.yield() }
-        release.signal()
-        await hold.value
+        await releaseStore()
 
         #expect(await newer.value.ok)
         #expect(await !older.value.ok)
@@ -52,25 +66,13 @@ struct CopyOrderTests {
     @Test(
         "a submitted copy is ordered by its capture time", .timeLimit(.minutes(1)), arguments: [false, true])
     func realCopyWins(older: Bool) async throws {
-        var options = DaemonOptions()
-        options.syncEnabled = false
-        options.dataDirectory = TemporaryFolders.path("copy-order")
-        let daemon = try Daemon(options: options, environment: [:])
-        TemporaryFolders.atEnd { await daemon.stop() }
+        let daemon = try SubmitLimitTests.daemon()
         let session = RecordingSession()
         await daemon.use(session)
-        for text in ["older", "newer"] {
-            let payload = ClipPayload(representations: [PasteboardType.string: Data(text.utf8)])
-            await daemon.store.capture(ClipItem(kind: .text, text: text, payload: payload))
-        }
+        await Self.seedOlderAndNewer(daemon)
 
         let capturedBeforePick = Date()
-        let release = DispatchSemaphore(value: 0)
-        let (held, holding) = AsyncStream<Void>.makeStream()
-        let hold = Task(executorPreference: OwnThread()) {
-            await daemon.store.block(announcing: holding, until: release)
-        }
-        for await _ in held {}
+        let releaseStore = await Self.holdStore(of: daemon)
         let pick = Task { await daemon.copy(.position(2)) }
         while await daemon.latestPick < 1 { await Task.yield() }
         _ = await daemon.submit(
@@ -78,8 +80,7 @@ struct CopyOrderTests {
                 representations: [:],
                 isConcealed: true,
                 capturedAt: (older ? capturedBeforePick : Date()).timeIntervalSince1970))
-        release.signal()
-        await hold.value
+        await releaseStore()
 
         #expect(await pick.value.ok == older)
         #expect(await session.written == (older ? ["older"] : []))
@@ -97,12 +98,7 @@ struct CopyOrderTests {
         let payload = ClipPayload(representations: [PasteboardType.string: Data("picked".utf8)])
         await daemon.store.capture(ClipItem(kind: .text, text: "picked", payload: payload))
         if moment == .older { session.foreignOwnerChanged() }
-        let release = DispatchSemaphore(value: 0)
-        let (held, holding) = AsyncStream<Void>.makeStream()
-        let hold = Task(executorPreference: OwnThread()) {
-            await daemon.store.block(announcing: holding, until: release)
-        }
-        for await _ in held {}
+        let releaseStore = await Self.holdStore(of: daemon)
         let pick = Task { await daemon.copy(.position(1)) }
         while await daemon.latestPick < 1 { await Task.yield() }
         if moment == .older {
@@ -110,8 +106,7 @@ struct CopyOrderTests {
         } else {
             session.foreignOwnerChanged(at: moment == .future ? .distantFuture : Date())
         }
-        release.signal()
-        await hold.value
+        await releaseStore()
         #expect(await pick.value.ok == (moment != .newer))
         #expect(await session.written == (moment != .newer ? ["picked"] : []))
     }
@@ -156,29 +151,16 @@ struct CopyOrderTests {
 
     @Test("an own write does not outdate a pick still being prepared", .timeLimit(.minutes(1)))
     func ownWriteDoesNotOutdatePick() async throws {
-        var options = DaemonOptions()
-        options.syncEnabled = false
-        options.dataDirectory = TemporaryFolders.path("copy-order")
-        let daemon = try Daemon(options: options, environment: [:])
-        TemporaryFolders.atEnd { await daemon.stop() }
+        let daemon = try SubmitLimitTests.daemon()
         let session = RecordingSession()
         await daemon.use(session)
-        for text in ["older", "newer"] {
-            let payload = ClipPayload(representations: [PasteboardType.string: Data(text.utf8)])
-            await daemon.store.capture(ClipItem(kind: .text, text: text, payload: payload))
-        }
+        await Self.seedOlderAndNewer(daemon)
 
-        let release = DispatchSemaphore(value: 0)
-        let (held, holding) = AsyncStream<Void>.makeStream()
-        let hold = Task(executorPreference: OwnThread()) {
-            await daemon.store.block(announcing: holding, until: release)
-        }
-        for await _ in held {}
+        let releaseStore = await Self.holdStore(of: daemon)
         let older = Task { await daemon.copy(.position(2)) }
         while await daemon.latestPick < 1 { await Task.yield() }
         _ = await daemon.noteOwnCopy("copied-in-another-app")
-        release.signal()
-        await hold.value
+        await releaseStore()
 
         #expect(await older.value.ok)
         #expect(await session.written == ["older"])
@@ -188,12 +170,7 @@ struct CopyOrderTests {
     @Test("a file submission answers before storage finishes", .timeLimit(.minutes(1)))
     func fileSubmissionDoesNotWaitForStorage() async throws {
         let daemon = try SubmitLimitTests.daemon()
-        let release = DispatchSemaphore(value: 0)
-        let (held, holding) = AsyncStream<Void>.makeStream()
-        let hold = Task(executorPreference: OwnThread()) {
-            await daemon.store.block(announcing: holding, until: release)
-        }
-        for await _ in held {}
+        let releaseStore = await Self.holdStore(of: daemon)
         let (answers, answered) = AsyncStream<Bool>.makeStream()
         let submission = Task {
             let answer = await daemon.submit(
@@ -207,20 +184,15 @@ struct CopyOrderTests {
             answered.yield(false)
         }
         let answeredBeforeStorage = await answers.first { _ in true }
-        release.signal()
         deadline.cancel()
-        await hold.value
+        await releaseStore()
         await submission.value
         #expect(answeredBeforeStorage == true)
     }
 
     @Test("picks made one after another are all written")
     func picksInTurn() async throws {
-        var options = DaemonOptions()
-        options.syncEnabled = false
-        options.dataDirectory = TemporaryFolders.path("copy-turn")
-        let daemon = try Daemon(options: options, environment: [:])
-        TemporaryFolders.atEnd { await daemon.stop() }
+        let daemon = try SubmitLimitTests.daemon()
         let session = RecordingSession()
         await daemon.use(session)
         let payload = ClipPayload(representations: [PasteboardType.string: Data("text".utf8)])
