@@ -1,7 +1,5 @@
 import NIOCore
-import NIOPosix
 import SkrepkaSync
-import Synchronization
 import Testing
 
 @testable import SkrepkaLinuxPlatform
@@ -9,7 +7,7 @@ import Testing
 /// A stop or a restart that comes in while the announcer waits on a socket.
 ///
 /// Each wait is held open on purpose, so the overtaking is certain. The sockets
-/// are loopback ones, and no test gets as far as sending a packet.
+/// are loopback ones, and what is sent through them is noted, not put on a network.
 @Suite("mDNS announcer runs", .timeLimit(.minutes(1)))
 struct MDNSAnnouncerRunTests {
     @Test("a poll still queued when a stop came in opens nothing")
@@ -93,131 +91,42 @@ struct MDNSAnnouncerRunTests {
         #expect(links.opened.map(\.channel.isActive) == [false, false, true, true])
         await announcer.stop()
     }
+
+    @Test("an answer still waiting out its delay when a stop comes in is not sent")
+    func stopOvertakesDelayedAnswer() async throws {
+        let goodbye = Pause()
+        let links = try FakeLinks(count: 1, goodbye: goodbye)
+        let announcer = links.announcer()
+        await announcer.refreshInterfaces(for: announcer.generation)
+        try await announcer.assume(MDNSAnnouncerTests.descriptor(), attempt: 1)
+        let question = DNSQuestion(name: MDNSServiceRecords.serviceType, type: DNSType.ptr)
+        let query = MDNSSocket.Packet(
+            bytes: DNSWriter.encode(DNSMessage(flags: DNSMessage.queryFlags, questions: [question])),
+            source: try SocketAddress(ipAddress: "192.0.2.9", port: MDNSAnswering.port))
+        let (reader, stop) = await announcer.stopWhileAnswering(query, on: 1)
+        await goodbye.reached()
+        await reader.value
+        #expect(links.sent.map { Set($0.answers.map(\.ttl)) } == [[0]])
+        goodbye.release()
+        await stop.value
+    }
 }
 
-/// Interfaces that exist only here, each answered on by a loopback socket.
-private final class FakeLinks: Sendable {
-    private let interfaces: Mutex<[MDNSInterface]>
-    private let sockets = Mutex<[MDNSSocket]>([])
-    private let closing: Pause?
-
-    /// Interfaces numbered from 1.
+extension MDNSAnnouncer {
+    /// Stops while a reader waits to answer a query.
+    ///
+    /// Both tasks run up to their first suspension before this returns, with
+    /// nothing else on the actor in between, so the stop cannot miss the wait.
     ///
     /// - Parameters:
-    ///   - count: How many there are.
-    ///   - closing: Holds the first socket that closes.
-    init(count: Int, closing: Pause? = nil) throws {
-        let device = try #require(try System.enumerateDevices().first)
-        interfaces = Mutex(
-            (1...count).map {
-                MDNSInterface(
-                    index: $0, name: "fake\($0)", addresses: [[192, 0, 2, UInt8($0)]], device: device)
-            })
-        self.closing = closing
-    }
-
-    /// Every socket opened so far, oldest first.
-    var opened: [MDNSSocket] { sockets.withLock { $0 } }
-
-    /// Gives every interface an address it did not have.
-    func changeAddresses() {
-        interfaces.withLock { current in
-            current = current.map {
-                MDNSInterface(
-                    index: $0.index, name: $0.name, addresses: [[198, 51, 100, 1]], device: $0.device)
-            }
-        }
-    }
-
-    /// An announcer that answers on these interfaces.
-    ///
-    /// - Parameter whileOpening: Runs on the given interface once its socket is
-    ///   open and before the announcer has it. The socket is closed when it throws.
-    /// - Returns: The idle announcer.
-    func announcer(
-        whileOpening: @escaping @Sendable (Int) async throws -> Void = { _ in }
-    ) -> MDNSAnnouncer {
-        MDNSAnnouncer(
-            currentInterfaces: { self.interfaces.withLock { $0 } },
-            openSocket: { interface in
-                let socket = try await self.open(on: interface)
-                do {
-                    try await whileOpening(interface.index)
-                } catch {
-                    await socket.close()
-                    throw error
-                }
-                return socket
-            })
-    }
-
-    /// Opens a loopback socket and notes it in ``opened``.
-    ///
-    /// - Parameter interface: The interface it stands for.
-    /// - Returns: A socket that hears nothing.
-    private func open(on interface: MDNSInterface) async throws -> MDNSSocket {
-        let closing = closing
-        let channel = try await DatagramBootstrap(group: MultiThreadedEventLoopGroup.singleton)
-            .channelInitializer { channel in
-                channel.eventLoop.makeCompletedFuture {
-                    guard let closing else { return }
-                    try channel.pipeline.syncOperations.addHandler(HeldClose(pause: closing))
-                }
-            }
-            .bind(host: "127.0.0.1", port: 0)
-            .get()
-        let socket = MDNSSocket(interface: interface, channel: channel, packets: AsyncStream { $0.finish() })
-        sockets.withLock { $0.append(socket) }
-        return socket
-    }
-}
-
-/// Keeps a channel open until a ``Pause`` lets its close through.
-private final class HeldClose: ChannelOutboundHandler {
-    typealias OutboundIn = AddressedEnvelope<ByteBuffer>
-
-    private let pause: Pause
-
-    /// - Parameter pause: What the close goes through.
-    init(pause: Pause) {
-        self.pause = pause
-    }
-
-    /// Passes the close on once the pause is over.
-    ///
-    /// - Parameters:
-    ///   - context: The handler's place in the pipeline.
-    ///   - mode: Which side to close.
-    ///   - promise: Told when it has closed.
-    func close(context: ChannelHandlerContext, mode: CloseMode, promise: EventLoopPromise<Void>?) {
-        let pause = pause
-        context.eventLoop.makeFutureWithTask { await pause.pass() }
-            .assumeIsolated()
-            .whenComplete { _ in context.close(mode: mode, promise: promise) }
-    }
-}
-
-/// Holds the first caller of ``pass()`` until ``release()``, so a test can act
-/// at a moment it knows.
-private final class Pause: Sendable {
-    private let isTaken = Atomic(false)
-    private let arrival = AsyncStream<Void>.makeStream()
-    private let departure = AsyncStream<Void>.makeStream()
-
-    /// Waits for ``release()`` the first time, and returns at once after that.
-    func pass() async {
-        guard !isTaken.exchange(true, ordering: .relaxed) else { return }
-        arrival.continuation.finish()
-        for await _ in departure.stream {}
-    }
-
-    /// Returns once a caller is held in ``pass()``.
-    func reached() async {
-        for await _ in arrival.stream {}
-    }
-
-    /// Lets the held caller go.
-    func release() {
-        departure.continuation.finish()
+    ///   - query: A query whose answer is delayed.
+    ///   - index: The interface it came in on.
+    /// - Returns: The reader and the stop, both under way.
+    fileprivate func stopWhileAnswering(
+        _ query: MDNSSocket.Packet, on index: Int
+    ) -> (reader: Task<Void, Never>, stop: Task<Void, Never>) {
+        let reader = Task.immediate { await self.receive(query, on: index) }
+        readers[index] = reader
+        return (reader, Task.immediate { await self.stop() })
     }
 }
