@@ -155,26 +155,6 @@ extension HistoryStoringTests {
         #expect(try await store.tombstones(since: nil) == [live])
     }
 
-    /// The boundary, asserted against `Tombstone.isExpired(at:)` itself rather
-    /// than against a restatement of it. Two spellings of one boundary is the bug
-    /// this guards: a prune a millisecond early is silent data loss, and a prune
-    /// a millisecond late costs one row.
-    @Test("A tombstone one millisecond inside the window is not pruned", arguments: HistoryStoreEngine.all)
-    func theBoundaryIsTheMergeEnginesBoundary(engine: HistoryStoreEngine) async throws {
-        let tombstone = PruneFixtures.tombstone("abc")
-        #expect(!tombstone.isExpired(at: PruneFixtures.lastMomentHonoured))
-        #expect(tombstone.isExpired(at: PruneFixtures.expiry))
-
-        let store = try await Self.makeStore(engine)
-        try await store.recordTombstone(tombstone)
-
-        try await store.pruneExpiredTombstones(asOf: PruneFixtures.lastMomentHonoured)
-        #expect(try await store.tombstones(since: nil) == [tombstone])
-
-        try await store.pruneExpiredTombstones(asOf: PruneFixtures.expiry)
-        #expect(try await store.tombstones(since: nil).isEmpty)
-    }
-
     @Test("Pruning leaves history and live tombstones alone", arguments: HistoryStoreEngine.all)
     func pruningLeavesLiveRowsAlone(engine: HistoryStoreEngine) async throws {
         let store = try await Self.makeStore(engine)

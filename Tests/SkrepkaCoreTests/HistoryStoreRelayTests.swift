@@ -35,7 +35,7 @@
             #expect(store.items.isEmpty)
             let tombstones = try store.tombstones(since: nil)
             #expect(tombstones.count == 2)
-            #expect(tombstones.allSatisfy { $0.deviceID == SyncFixtures.localDevice })
+            #expect(tombstones.allSatisfy { $0.deviceID == EngineFixtures.localDevice })
         }
 
         @Test("Originals, pinned relays and everything that is not a file stay")
@@ -44,7 +44,7 @@
             #expect(await store.capture(Self.file(at: Self.original, offset: 1)))
             try await store.capture(
                 Self.meta("b", file: Self.original, offset: 2), payloads: Self.wire(Self.original))
-            #expect(await store.capture(SyncFixtures.item("plain text", at: Self.epoch)))
+            #expect(await store.capture(EngineFixtures.item("plain text", at: Self.epoch)))
             let relay = Self.file(at: Self.staged, offset: 3)
             #expect(await store.capture(relay))
             let pinned = try #require(store.items.first { $0.createdAt == relay.createdAt })
@@ -89,8 +89,9 @@
                 kind: ClipKind.imageFile.rawValue,
                 preview: url.lastPathComponent,
                 createdAt: createdAt,
-                isPinned: LWWRegister(value: false, timestamp: createdAt, deviceID: SyncFixtures.peerDevice),
-                originDeviceID: SyncFixtures.peerDevice,
+                isPinned: LWWRegister(
+                    value: false, timestamp: createdAt, deviceID: EngineFixtures.peerDevice),
+                originDeviceID: EngineFixtures.peerDevice,
                 representations: wire(url).map {
                     RepresentationDescriptor(key: $0.key, byteCount: $0.value.count)
                 }

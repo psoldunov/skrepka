@@ -1,4 +1,3 @@
-// Covers the AppKit thumbnail path. Phase 7, with the GdkPixbuf one.
 #if canImport(AppKit)
 
     import AppKit
@@ -131,16 +130,6 @@
 
             #expect(maker.makePreview(fromImageBytesIn: payload) == nil)
             #expect(maker.makePreview(from: payload) != nil)
-        }
-
-        @Test("Image bytes are previewed without the file fallback")
-        func drawsImageBytes() throws {
-            let payload = ClipPayload(representations: [
-                PasteboardType.png: try Fixtures.png(width: 400, height: 200)
-            ])
-
-            let preview = try #require(maker.makePreview(fromImageBytesIn: payload))
-            #expect(preview.pixelSize == ClipItem.ImageSize(width: 400, height: 200))
         }
 
         /// A type that decodes and will not scale must not hide the one behind

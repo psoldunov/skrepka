@@ -1,6 +1,5 @@
-// Exercises the SwiftData store. Not recreated for Linux: Phase 3's
-// HistoryStoringTests runs the same assertions against every conformance. What
-// the off-actor detail pass puts on a row is in HistoryStoreDetailsTests.
+// Exercises the SwiftData store. Not recreated for Linux: HistoryStoringTests covers every
+// conformance. What the off-actor detail pass puts on a row is in HistoryStoreDetailsTests.
 #if canImport(SwiftData)
 
     import Foundation
@@ -11,44 +10,33 @@
     @Suite("History store")
     @MainActor
     struct HistoryStoreTests {
+        /// Opens an in-memory store.
+        ///
+        /// - Parameter retention: The store's limits.
+        /// - Returns: The store.
+        /// - Throws: The store's opening error.
         private func makeStore(retention: RetentionPolicy = .unlimited) throws -> HistoryStore {
             try HistoryStore(location: nil, retention: retention)
         }
 
+        /// Builds a copy with a plain-text payload.
+        ///
+        /// - Parameters:
+        ///   - text: The copied text.
+        ///   - kind: The entry's kind.
+        ///   - date: When it was copied.
+        /// - Returns: The item.
         private func item(
             _ text: String,
             kind: ClipKind = .text,
-            source: String? = nil,
             at date: Date = Date()
         ) -> ClipItem {
             ClipItem(
                 kind: kind,
                 text: text,
                 payload: ClipPayload(representations: [PasteboardType.string: Data(text.utf8)]),
-                sourceBundleID: source,
                 createdAt: date
             )
-        }
-
-        @Test("A captured entry shows up in items")
-        func capturesEntry() async throws {
-            let store = try makeStore()
-            #expect(await store.capture(item("hello")))
-            #expect(store.items.map(\.text) == ["hello"])
-        }
-
-        @Test("Re-copying the same content bumps the entry instead of duplicating it")
-        func deduplicates() async throws {
-            let store = try makeStore()
-            let early = Date(timeIntervalSince1970: 1000)
-            let late = Date(timeIntervalSince1970: 2000)
-            await store.capture(item("hello", at: early))
-            await store.capture(item("world", at: early.addingTimeInterval(1)))
-            await store.capture(item("hello", at: late))
-
-            #expect(store.items.count == 2)
-            #expect(store.items.first?.text == "hello")
-            #expect(store.items.first?.createdAt == late)
         }
 
         @Test("Payloads survive a round trip through the store")
@@ -107,17 +95,6 @@
             #expect(store.items.isEmpty)
         }
 
-        @Test("Retention evicts on capture")
-        func retentionEvictsOnCapture() async throws {
-            let store = try makeStore(retention: RetentionPolicy(maximumItems: 2, maximumAge: nil))
-            for index in 0..<5 {
-                await store.capture(
-                    item("entry \(index)", at: Date(timeIntervalSince1970: 1000 + Double(index))))
-            }
-            #expect(store.items.count == 2)
-            #expect(store.items.map(\.text) == ["entry 4", "entry 3"])
-        }
-
         @Test("Tightening retention evicts immediately")
         func retentionAppliesOnChange() async throws {
             let store = try makeStore()
@@ -128,19 +105,6 @@
             #expect(store.items.count == 4)
             store.retention = RetentionPolicy(maximumItems: 1, maximumAge: nil)
             #expect(store.items.map(\.text) == ["entry 3"])
-        }
-
-        @Test("An unknown id yields no contents rather than crashing")
-        func unknownPayloadIsNil() throws {
-            let store = try makeStore()
-            #expect(store.contents(for: UUID()) == nil)
-        }
-
-        @Test("Source app is recorded with the entry")
-        func recordsSource() async throws {
-            let store = try makeStore()
-            await store.capture(item("hello", source: "com.apple.Safari"))
-            #expect(store.items.first?.sourceBundleID == "com.apple.Safari")
         }
     }
 

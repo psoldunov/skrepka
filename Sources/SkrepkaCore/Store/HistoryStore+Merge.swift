@@ -1,6 +1,4 @@
-// The receiving half of the sync surface, split from HistoryStore+Sync.swift to
-// keep both files under the 300-line ceiling. Linux gets a separate SQLite
-// conformance of HistoryStoring in Phase 4 storage work (D-9).
+// The receiving half of the sync surface, split from HistoryStore+Sync.swift to keep both under 300 lines.
 #if canImport(SwiftData)
 
     import Foundation

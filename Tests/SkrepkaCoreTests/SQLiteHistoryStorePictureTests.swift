@@ -15,20 +15,20 @@
     struct SQLiteHistoryStorePictureTests {
         typealias Pictures = Fixtures.Pictures
 
+        /// Builds an empty in-memory store with no retention limit.
+        ///
+        /// - Returns: The store.
+        /// - Throws: The store's opening error.
         static func store() throws -> SQLiteHistoryStore {
             try SQLiteHistoryStore(
                 location: nil, retention: .unlimited, localDeviceID: EngineFixtures.localDevice)
-        }
-
-        static func fileCopy(of url: URL) -> ClipItem {
-            ClipItem(kind: .file, text: url.lastPathComponent, payload: Fixtures.fileURLPayload(url))
         }
 
         @Test("a picture file stored as an image file keeps its kind and size")
         func refinedCopyIsStoredAsItIs() async throws {
             let store = try Self.store()
             let url = try Pictures.write(Pictures.png, named: "shot.png")
-            let item = await ImageFileProbe.refining(Self.fileCopy(of: url))
+            let item = await ImageFileProbe.refining(Fixtures.fileCopy(of: url))
 
             #expect(await store.capture(item))
             let summary = try #require(try await store.summaries().first)
@@ -40,7 +40,7 @@
         func repeatCopyRelabels() async throws {
             let store = try Self.store()
             let url = try Pictures.write(Pictures.jpegRotatedRight, named: "IMG_0001.jpg")
-            let plain = Self.fileCopy(of: url)
+            let plain = Fixtures.fileCopy(of: url)
             #expect(await store.capture(plain))
             #expect(try await store.summaries().first?.kind == .file)
 

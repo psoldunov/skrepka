@@ -16,7 +16,7 @@ import Testing
 /// `SQLiteHistoryStore` is an `actor`, and an isolated synchronous method
 /// witnesses an `async` requirement, so both conform without a forwarding shim
 /// except where the two genuinely name the same thing differently.
-protocol HistoryStoreConforming: Sendable {
+protocol HistoryStoreConforming: HistoryStoring {
     /// Newest first, pinned entries hoisted. `HistoryStore` publishes this as
     /// `items` for SwiftUI; the Linux store computes it on demand because there is
     /// nothing there to publish to.
@@ -33,16 +33,7 @@ protocol HistoryStoreConforming: Sendable {
     func delete(_ id: UUID) async
     func clear(keepingPinned: Bool) async
 
-    func livePushCreatedAt(for item: ClipItem) async -> Date?
-    func syncIndex(since cursor: Date?) async throws -> [SyncClipMeta]
-    func applyRemote(_ actions: [MergeAction]) async throws
-    @discardableResult
-    func mergeRemote(
-        items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
-    ) async throws -> (localItems: [SyncClipMeta], actions: [MergeAction])
-    func tombstones(since cursor: Date?) async throws -> [Tombstone]
-    func recordTombstone(_ tombstone: Tombstone) async throws
-
+    func livePushSummary(for item: ClipItem) async -> ClipSummary?
     /// `now` is explicit for the reason `asOf` is below.
     @discardableResult func sweepRetention(now: Date) async throws -> Int
 
@@ -52,11 +43,6 @@ protocol HistoryStoreConforming: Sendable {
     /// suite that drives them side by side. `asOf` is explicit for the reason
     /// `MergeInput.now` is: a ninety-day window is untestable against a clock.
     func pruneExpiredTombstones(asOf now: Date) async throws
-    func payload(for contentHash: String, key: RepresentationKey) async throws -> Data?
-    /// Returns false when policy refuses the offer, so callers can suppress clipboard handoff.
-    @discardableResult
-    func capture(_ meta: SyncClipMeta, payloads: [RepresentationKey: Data]) async throws -> Bool
-
     func pairedPeers() async throws -> [PairedPeer]
     func pairedPeer(_ deviceID: SyncDeviceID) async throws -> PairedPeer?
     func savePairedPeer(_ peer: PairedPeer) async throws
