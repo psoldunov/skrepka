@@ -28,11 +28,28 @@ struct DaemonBusTests {
             try await BusNameClaim.claim(SkrepkaInterface.busName, over: server, holding: calls)
             try await service.start()
             try await exercise(try await client.connection())
+            let version = SkrepkaInterface.version
+            #expect(await DaemonStarter.ensureRunning(on: client) == .running(version: version))
         } catch {
             await stop(client, service, server)
             throw error
         }
         await stop(client, service, server)
+    }
+
+    /// Asks a bus that has neither the daemon nor a systemd manager to start one.
+    @Test("a session without systemd is told how to start the daemon by hand")
+    func startingWithoutSystemd() async throws {
+        let bus = try PrivateBus.start(in: TemporaryFolders.path("bus"))
+        defer { bus.stop() }
+        let client = BusSession(bus: .session, address: bus.address)
+        let outcome = await DaemonStarter.ensureRunning(on: client)
+        await client.stop()
+        guard case .failed(let reason) = outcome else {
+            Issue.record("nothing on this bus can start skrepkad, got \(outcome)")
+            return
+        }
+        #expect(reason.contains("no systemd user manager"))
     }
 
     /// Closes both explicit bus connections before their subprocess exits.
