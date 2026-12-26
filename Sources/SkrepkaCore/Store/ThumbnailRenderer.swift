@@ -22,11 +22,9 @@
     /// one at a time in the order they were asked for. Two copies in quick
     /// succession do not race to decode at once.
     public actor ThumbnailRenderer {
-        private let maker: ThumbnailMaker
+        private let maker = ThumbnailMaker()
 
-        public init(maker: ThumbnailMaker = ThumbnailMaker()) {
-            self.maker = maker
-        }
+        public init() {}
 
         /// Everything about an entry that needed the copied thing opened. Any part
         /// is nil when the entry has none to give — see ``FileURLKind``,

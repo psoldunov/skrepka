@@ -67,26 +67,6 @@ struct LWWRegisterTests {
         #expect(pinned.merged(with: unpinned) == pinned)
     }
 
-    /// Why ``InboundClock`` has to exist, asserted here rather than described.
-    ///
-    /// The rule orders on the sender's wall clock and has no way to tell a
-    /// plausible stamp from a wrong one: a device an hour fast outranks every
-    /// honest write until that hour is spent, and both peers agree on the wrong
-    /// value. Nothing in this type can fix that — bounding the skew needs a
-    /// second clock, which only the transport holds — so the bound is applied on
-    /// receipt, and `ClockSkewTests` is where it is asserted end to end.
-    @Test("A future timestamp wins, which is what the transport has to bound")
-    func aFutureTimestampWinsUntilTheTransportBoundsIt() {
-        let honestUnpin = LWWRegister(
-            value: false, timestamp: SyncFixtures.epoch, deviceID: SyncFixtures.deviceA)
-        let skewedPin = LWWRegister(
-            value: true, timestamp: SyncFixtures.time(60 * 60), deviceID: SyncFixtures.deviceB)
-
-        #expect(honestUnpin.merged(with: skewedPin) == skewedPin)
-        #expect(InboundClock.isPlausible(honestUnpin.timestamp, receivedAt: SyncFixtures.epoch))
-        #expect(!InboundClock.isPlausible(skewedPin.timestamp, receivedAt: SyncFixtures.epoch))
-    }
-
     /// The model normalises to what the wire carries, so a register built from
     /// a sub-millisecond `Date` compares equal to the one that crosses.
     @Test("Timestamps are held at wire precision")

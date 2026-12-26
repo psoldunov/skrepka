@@ -25,27 +25,7 @@ struct SyncExchange: Sendable {
         let payloadFailure: (any Error)?
     }
 
-    /// Creates an exchange with the normal payload budget.
-    /// - Parameter runtime: The receiving device's sync services.
-    /// - Parameter initiator: The established peer connection.
-    /// - Parameter priority: A pushed hash to fetch first, if present.
-    /// - Parameter onFetched: Receives completed payloads.
-    init(
-        runtime: SyncRuntime,
-        initiator: SyncInitiator,
-        priority: String? = nil,
-        onFetched: @escaping LivePushSink = { _, _ in }
-    ) {
-        self.init(
-            runtime: runtime,
-            initiator: initiator,
-            priority: priority,
-            budget: PeerLink.payloadBudgetPerSync,
-            onFetched: onFetched
-        )
-    }
-
-    /// Creates an exchange with an explicit payload budget.
+    /// Creates an exchange with one peer.
     /// - Parameter runtime: The receiving device's sync services.
     /// - Parameter initiator: The established peer connection.
     /// - Parameter priority: A pushed hash to fetch first, if present.
@@ -54,9 +34,9 @@ struct SyncExchange: Sendable {
     init(
         runtime: SyncRuntime,
         initiator: SyncInitiator,
-        priority: String?,
-        budget: Int,
-        onFetched: @escaping LivePushSink
+        priority: String? = nil,
+        budget: Int = PeerLink.payloadBudgetPerSync,
+        onFetched: @escaping LivePushSink = { _, _ in }
     ) {
         self.runtime = runtime
         self.initiator = initiator

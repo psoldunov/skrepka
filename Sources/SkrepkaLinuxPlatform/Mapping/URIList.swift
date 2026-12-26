@@ -8,8 +8,7 @@ import Foundation
 /// by the same URIs.
 ///
 /// One parser for both, because the difference is a single leading line and two
-/// parsers is how they drift. Formatting is likewise one function with the verb
-/// as a parameter.
+/// parsers is how they drift.
 enum URIList {
     /// GNOME's cut-versus-copy verb, which has no macOS equivalent (design §8).
     /// Skrepka only ever copies.

@@ -31,13 +31,10 @@ struct ByteCursor {
     /// the order RFC 8949 §4.2.1 sorts them in, rather than by re-encoding the
     /// values it just decoded.
     ///
-    /// The guard is unreachable — the only marks handed here come from this
-    /// cursor, which never moves backwards — and is a bounds check rather than
-    /// a trap because a decoder that crashes on a hostile body is the failure
-    /// this whole type exists to prevent.
+    /// - Parameter position: A mark this cursor returned earlier.
+    /// - Returns: The slice from that mark up to the cursor.
     func bytes(from position: Int) -> Data {
-        guard position >= data.startIndex, position <= index else { return Data() }
-        return data[position..<index]
+        data[position..<index]
     }
 
     mutating func takeByte() throws -> UInt8 {
@@ -48,12 +45,15 @@ struct ByteCursor {
 
     /// Returns the next `count` bytes as a slice, sharing storage.
     ///
+    /// - Parameter count: A non-negative byte count, from ``boundedCount(_:)``.
+    /// - Returns: The bytes, with the cursor moved past them.
+    /// - Throws: ``CBORError/lengthExceedsBuffer(declared:remaining:)``.
+    ///
     /// `count` reaches here straight off the wire, so it is bounded against
     /// what the buffer actually holds *before* it is added to the index. That
     /// ordering is the whole point of this type: a declared length of 2^44 is
     /// nine bytes to write and must cost nothing to refuse.
     mutating func take(_ count: Int) throws -> Data {
-        guard count >= 0 else { throw CBORError.truncated }
         guard count <= remaining else {
             throw CBORError.lengthExceedsBuffer(declared: UInt64(count), remaining: remaining)
         }

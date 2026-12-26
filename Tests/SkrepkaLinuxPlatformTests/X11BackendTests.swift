@@ -134,12 +134,7 @@ struct X11BackendTests {
         try await BackendHarness.withX11("write") { session, reader in
             await reader.setSelection(["UTF8_STRING": Data("served by skrepka".utf8)], as: .copy)
 
-            var pasted: String?
-            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-            while ContinuousClock.now < deadline, pasted != "served by skrepka" {
-                pasted = session.paste()
-                if pasted != "served by skrepka" { try? await Task.sleep(for: .milliseconds(50)) }
-            }
+            let pasted = await BackendHarness.pasteUntil("served by skrepka", from: session)
             #expect(pasted == "served by skrepka")
         }
     }
@@ -162,12 +157,7 @@ struct X11BackendTests {
             let text = String(repeating: "abcdefgh", count: 128 * 1024)
             await reader.setSelection(["UTF8_STRING": Data(text.utf8)], as: .copy)
 
-            var pasted: String?
-            let deadline = ContinuousClock.now.advanced(by: .seconds(20))
-            while ContinuousClock.now < deadline, pasted?.count != text.count {
-                pasted = session.paste()
-                if pasted?.count != text.count { try? await Task.sleep(for: .milliseconds(100)) }
-            }
+            let pasted = await BackendHarness.pasteUntil(text, from: session, timeout: .seconds(20))
             #expect(pasted?.count == text.count)
             #expect(pasted == text)
         }
@@ -200,26 +190,7 @@ struct X11BackendTests {
                 Issue.record("XFIXES delivers real events, so this must not be nil")
                 return
             }
-            let counter = X11NotificationCounter()
-            let pump = Task { for await _ in stream { await counter.bump() } }
-            defer { pump.cancel() }
-
-            try? await Task.sleep(for: .milliseconds(300))
-            let before = await counter.value
-            #expect(session.copy("notify me"))
-
-            var notified = false
-            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-            while ContinuousClock.now < deadline, !notified {
-                notified = await counter.value > before
-                if !notified { try? await Task.sleep(for: .milliseconds(20)) }
-            }
-            #expect(notified)
+            await BackendHarness.assertNotifiesOnCopy(session: session, stream: stream)
         }
     }
-}
-
-private actor X11NotificationCounter {
-    private(set) var value = 0
-    func bump() { value += 1 }
 }

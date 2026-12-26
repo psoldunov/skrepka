@@ -57,6 +57,11 @@ final class ExtDataControlBinding: DataControlProtocolBinding {
     /// Heap-allocated because libwayland keeps the pointer rather than copying
     /// the struct; freed in `deinit`. Split out of `init` so the initializer
     /// stays inside the repository's function-length budget.
+    ///
+    /// Primary selection is ignored: see
+    /// ``DataControlSession/didReceivePrimarySelection(_:)``.
+    ///
+    /// - Returns: The listener, which the caller frees.
     private static func makeDeviceListener() -> DeviceListener {
         let listener = DeviceListener.allocate(capacity: 1)
         listener.initialize(
@@ -71,12 +76,6 @@ final class ExtDataControlBinding: DataControlProtocolBinding {
                 finished: { data, _ in
                     dataControlSession(from: data)?.didFinish()
                 },
-                // Skrepka has no primary-selection history: the middle-click
-                // selection changes on every drag through a text field, and
-                // recording it would fill history with fragments the user never
-                // asked to keep. The session still has to destroy the offer —
-                // this event carries no `since`, so every ext compositor sends
-                // it, and `data_offer` has already introduced a proxy by now.
                 primary_selection: { data, _, offer in
                     dataControlSession(from: data)?.didReceivePrimarySelection(offer)
                 }

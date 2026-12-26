@@ -71,10 +71,6 @@ public enum SignalWatch {
         }
     }
 
-    /// Whether a termination signal has arrived. For tests, and for a caller
-    /// that wants to check without waiting.
-    public static var isTerminating: Bool { terminating.load(ordering: .relaxed) }
-
     private static func install(_ signalNumber: Int32) -> Bool {
         // Not a no-op, and not safe to delete. `terminating` is a `static let`
         // with a non-trivial initialiser, so Swift creates it lazily through

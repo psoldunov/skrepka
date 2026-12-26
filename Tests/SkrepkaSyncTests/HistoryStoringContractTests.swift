@@ -8,18 +8,9 @@ import Testing
 /// One suite, run against every ``HistoryStoring`` conformance that is not a
 /// clipboard history.
 ///
-/// The phase document asks for `HistoryStoringTests` to run against
-/// `ProbeStore`. It cannot, and the reason is worth stating rather than working
-/// around: that suite lives in `SkrepkaCoreTests` and drives `ClipItem`,
-/// retention, pinning and projection — things `HistoryStoring` deliberately does
-/// not have and `ProbeStore` therefore does not implement. What *can* be shared
-/// is this: the six methods the protocol actually declares, and the rules its
-/// documentation states about them. So the assertions are the same and the
-/// surface is the narrow one.
-///
-/// `SkrepkaCoreTests.HistoryStoringTests` still runs the wider suite against
-/// every real history engine, and between the two every conformance in the
-/// build is covered.
+/// `SkrepkaCoreTests.HistoryStoringTests` cannot be shared with these: it drives
+/// `ClipItem`, retention, pinning and projection, which `HistoryStoring` does not
+/// declare. That suite covers the real history engines.
 @Suite("History storing contract", .temporaryFolders)
 struct HistoryStoringContractTests {
     static let device = SyncDeviceID(certificateDER: Data("contract-device".utf8))
@@ -38,16 +29,9 @@ struct HistoryStoringContractTests {
             Engine(name: "ProbeStore") {
                 // A directory per store, removed by the process exiting. A shared
                 // one would have two tests write one file.
-                try ProbeStore(url: Engine.scratchDirectory().appending(path: "history.json"))
+                try ProbeStore(url: TemporaryFolders.path("contract").appending(path: "history.json"))
             },
         ]
-
-        /// A path for one engine's history, inside the test's folder.
-        ///
-        /// - Returns: The path. Nothing is created at it.
-        private static func scratchDirectory() -> URL {
-            TemporaryFolders.path("contract")
-        }
     }
 
     // MARK: - Offering and learning

@@ -62,11 +62,7 @@
         /// large is a supported case rather than a stress test.
         @Test("A payload at the wire's ceiling round trips")
         func aMaximumSizedPayloadRoundTrips() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             let bytes = Data(repeating: 0x2A, count: SyncLimits.maximumPayloadBytes)
             let item = ClipItem(
                 kind: .image,
@@ -113,11 +109,7 @@
 
         @Test("Setting a pin writes only when its value changes")
         func settingAPinIsIdempotentAndExplicit() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             #expect(await store.capture(EngineFixtures.item("pin", at: EngineFixtures.at(1))))
             let id = try #require(try await store.summaries().first?.id)
 
@@ -136,11 +128,7 @@
 
         @Test("Checked deletion and clearing report removed rows")
         func checkedMutationsRemoveTheRequestedRows() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             #expect(await store.capture(EngineFixtures.item("pinned", at: EngineFixtures.at(1))))
             #expect(await store.capture(EngineFixtures.item("ordinary", at: EngineFixtures.at(2))))
             let pinnedID = try #require(try await store.summaries().first { $0.text == "pinned" }?.id)
@@ -157,11 +145,7 @@
 
         @Test("Deleting a clip takes its payload with it")
         func deletingAClipCascadesToItsRepresentations() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             #expect(await store.capture(EngineFixtures.item("bytes", at: EngineFixtures.at(1))))
             let id = try #require(try await store.summaries().first?.id)
             #expect(try await store.representationRows(clipID: id).count == 1)

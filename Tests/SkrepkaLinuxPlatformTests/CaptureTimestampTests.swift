@@ -39,7 +39,7 @@ struct CaptureTimestampTests {
     /// Reads an already-owned clipboard and checks its foreign-copy baseline.
     ///
     /// - Parameter reader: A reader that has not connected to the clipboard yet.
-    private func expectInitialStamp(on reader: some HeadlessReader) async throws {
+    private func expectInitialStamp(on reader: some ClipboardSession) async throws {
         do {
             try await reader.start()
             guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
@@ -225,7 +225,7 @@ struct CaptureTimestampTests {
     ///   - before: Its change count before the copy.
     ///   - limit: A time at which the read was still waiting.
     private func expectStamp(
-        on reader: some HeadlessReader, past before: Int, noLaterThan limit: Date
+        on reader: some ClipboardSession, past before: Int, noLaterThan limit: Date
     ) async throws {
         try #require(await BackendHarness.waitForChange(past: before, on: reader) != nil)
         guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {

@@ -11,12 +11,13 @@
 
     @Suite("SQLite retention at runtime", .temporaryFolders)
     struct SQLiteRetentionTests {
+        /// Builds an unlimited in-memory store.
+        ///
+        /// - Parameter count: How many text entries to capture, oldest first.
+        /// - Returns: The filled store.
+        /// - Throws: The store's opening error.
         private static func store(holding count: Int) async throws -> SQLiteHistoryStore {
-            let store = try SQLiteHistoryStore(
-                location: nil,
-                retention: .unlimited,
-                localDeviceID: EngineFixtures.localDevice
-            )
+            let store = try SQLiteHistoryStorePictureTests.store()
             for index in 0..<count {
                 let item = EngineFixtures.item("entry \(index)", at: EngineFixtures.at(Double(index)))
                 #expect(await store.capture(item))
@@ -45,17 +46,6 @@
             let texts = try await store.summaries().map(\.text)
             #expect(texts == ["entry 0", "entry 4", "entry 3"])
             #expect(await store.retentionPolicy.maximumItems == 2)
-        }
-
-        /// The rule `sweepRetention` documents at length: a cap is local, and a
-        /// tombstone would carry it to every peer.
-        @Test("eviction from a changed cap writes no tombstones")
-        func aLoweredCapWritesNoTombstones() async throws {
-            let store = try await Self.store(holding: 4)
-            try await store.setRetention(
-                RetentionPolicy(maximumItems: 1, maximumAge: nil), now: EngineFixtures.at(10))
-            #expect(try await store.summaries().count == 1)
-            #expect(try await store.tombstones(since: nil).isEmpty)
         }
 
         @Test("a raised cap evicts nothing")

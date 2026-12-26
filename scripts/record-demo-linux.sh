@@ -169,6 +169,7 @@ for asset in "${WALLPAPER}" "${PICTURES[@]}"; do
 done
 
 cp "${SOURCE}" "${RUN_DIR}/input/${ASSET}"
+cp scripts/kde-restart-app.sh "${RUN_DIR}/input/"
 [[ -f "${SOURCE}.sha256" ]] && cp "${SOURCE}.sha256" "${RUN_DIR}/input/${ASSET}.sha256"
 cp "${WALLPAPER}" "${PICTURES[@]}" "${RUN_DIR}/input/assets/"
 printf '%s\n' "${HISTORY[@]}" > "${RUN_DIR}/input/history.tsv"
@@ -453,22 +454,8 @@ mkdir -p ~/Downloads ~/Pictures
 cp "${RUN}/input/assets/Sonoma.heic" ~/Downloads/
 echo "staged: $(du -h ~/Downloads/Sonoma.heic | cut -f1) at ~/Downloads/Sonoma.heic"
 
-# No systemd user manager in the container, so the unit install.sh wrote cannot
-# run. The daemon and the app are started the way the unit and the autostart
-# entry would, in that order, so each one's stderr is kept rather than landing
-# in dbus-daemon's.
-pkill -x skrepka-gui || true
-pkill -x skrepkad || true
-for _ in $(seq 40); do
-	pgrep -x 'skrepka-gui|skrepkad' > /dev/null || break
-	sleep 0.25
-done
-nohup ~/.local/bin/skrepkad > "${RUN}/logs/skrepkad.log" 2>&1 &
-for _ in $(seq 40); do
-	busctl --user status dev.soldunov.Skrepka > /dev/null 2>&1 && break
-	sleep 0.25
-done
-nohup ~/.local/bin/skrepka-gui --background > "${RUN}/logs/skrepka-gui.log" 2>&1 &
+source "${RUN}/input/kde-restart-app.sh"
+restart_skrepka "${RUN}/logs"
 STEP
 
 # ---------------------------------------------------------------------------

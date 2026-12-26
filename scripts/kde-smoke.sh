@@ -82,6 +82,7 @@ else
 	fi
 fi
 cp "${SOURCE}" "${RUN_DIR}/input/${ASSET}"
+cp scripts/kde-restart-app.sh "${RUN_DIR}/input/"
 if [[ -f "${SOURCE}.sha256" ]]; then
 	cp "${SOURCE}.sha256" "${RUN_DIR}/input/${ASSET}.sha256"
 fi
@@ -115,26 +116,8 @@ nohup dbus-monitor "type=error" \
 	"interface=org.freedesktop.portal.Request" \
 	> "${RUN}/logs/dbus-portal.log" 2>&1 &
 
-# install.sh starts the app itself (`setsid -f skrepka-gui --background`, output
-# to /dev/null), and the app D-Bus-activates the daemon. Both are stopped and
-# started again here so their stderr is kept: a second `--background` would
-# only hand off to the running instance and exit.
-pkill -x skrepka-gui || true
-pkill -x skrepkad || true
-for _ in $(seq 40); do
-	pgrep -x 'skrepka-gui|skrepkad' > /dev/null || break
-	sleep 0.25
-done
-
-# No systemd user manager in the container, so the unit install.sh wrote cannot
-# run; the daemon is started the way the unit would, and before the app, so
-# its stderr lands here instead of being D-Bus-activated into dbus-daemon's.
-nohup ~/.local/bin/skrepkad > "${RUN}/logs/skrepkad.log" 2>&1 &
-for _ in $(seq 40); do
-	busctl --user status dev.soldunov.Skrepka > /dev/null 2>&1 && break
-	sleep 0.25
-done
-nohup ~/.local/bin/skrepka-gui --background > "${RUN}/logs/skrepka-gui.log" 2>&1 &
+source "${RUN}/input/kde-restart-app.sh"
+restart_skrepka "${RUN}/logs"
 echo $! > /tmp/kde/gui.pid
 for text in "hello from the Deck box" "second entry: kwin 6.4.3" \
 	"https://github.com/psoldunov/skrepka"; do

@@ -67,14 +67,7 @@ actor SyncServer {
     private let channel: any Channel
     private let state: ListenerState
 
-    // `nonisolated` because the stored `let`s these replaced were: `state` is an
-    // immutable `Sendable` value, and `refusals()` reads the log from outside the
-    // actor.
-    private nonisolated var accepted: Mailbox<SyncConnection> { state.accepted }
     private nonisolated var refusalLog: NIOLockedValueBox<[String]> { state.refusalLog }
-    private nonisolated var children: NIOLockedValueBox<[ObjectIdentifier: any Channel]> {
-        state.children
-    }
 
     private init(channel: any Channel, state: ListenerState) {
         self.channel = channel
@@ -114,7 +107,7 @@ actor SyncServer {
 
     /// The next verified peer, or nil once the server has stopped.
     func nextConnection() async -> SyncConnection? {
-        await accepted.next()
+        await state.accepted.next()
     }
 
     /// Why child connections were turned away, most recent
@@ -136,10 +129,10 @@ actor SyncServer {
     /// being closed. They are closed together, because each peer that is asleep
     /// takes until its TLS shutdown times out.
     func stop() async {
-        accepted.finish()
+        state.accepted.finish()
         // Already closed is the state being asked for, here and below.
         try? await channel.close().get()
-        let live = children.withLockedValue { live -> [any Channel] in
+        let live = state.children.withLockedValue { live -> [any Channel] in
             let channels = Array(live.values)
             live.removeAll()
             return channels

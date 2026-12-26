@@ -134,8 +134,13 @@ enum CBORDecoder {
         return value
     }
 
+    /// Reads a big-endian unsigned integer.
+    ///
+    /// - Parameter byteCount: How many bytes it occupies.
+    /// - Parameter cursor: Read from, and moved past them.
+    /// - Returns: The integer.
+    /// - Throws: ``CBORError/truncated`` when the bytes run out.
     private static func bigEndian(byteCount: Int, cursor: inout ByteCursor) throws -> UInt64 {
-        guard cursor.remaining >= byteCount else { throw CBORError.truncated }
         var value: UInt64 = 0
         for _ in 0..<byteCount { value = (value << 8) | UInt64(try cursor.takeByte()) }
         return value

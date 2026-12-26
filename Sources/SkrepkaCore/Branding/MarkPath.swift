@@ -59,8 +59,8 @@ public enum MarkSegment: Equatable, Sendable {
     /// Flattening at construction time would make the IR lossy for the sake of
     /// one fewer case, and the end caps are exactly where a rounding difference
     /// between two renderers would show. The intended destinations can draw arcs
-    /// natively — `CGMutablePath.addArc` and, in a future Linux renderer,
-    /// `cairo_arc` — so nothing is gained by approximating one here.
+    /// natively — `CGMutablePath.addArc` on Apple platforms, `cairo_arc` on Linux
+    /// — so nothing is gained by approximating one here.
     case arc(MarkArc)
     case close
 }

@@ -10,11 +10,8 @@
 
     /// `HistoryStore` as a sync peer sees it.
     ///
-    /// Four of the six requirements are already public API of the store and are
-    /// witnessed as they stand — an actor-isolated synchronous method satisfies an
-    /// `async` requirement, so the `@MainActor` hop happens at the call site. The
-    /// two written here are the ones only a transport asks for: one representation
-    /// out, and one item in from a peer.
+    /// An actor-isolated synchronous method witnesses an `async` requirement, so
+    /// the store needs no forwarding shims.
     ///
     /// `nonisolated` on the conformance rather than the inferred main-actor one:
     /// `HistoryStoring` refines `Sendable`, and an isolated conformance cannot

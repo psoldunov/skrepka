@@ -96,6 +96,15 @@ enum Fixtures {
         )
     }
 
+    /// A file copy as the capture rules hand it to a store: `.file`, whatever
+    /// is at the end of the URL.
+    ///
+    /// - Parameter url: The copied file.
+    /// - Returns: The item.
+    static func fileCopy(of url: URL) -> ClipItem {
+        ClipItem(kind: .file, text: url.lastPathComponent, payload: fileURLPayload(url))
+    }
+
     static func fileURLPayload(_ url: URL) -> ClipPayload {
         ClipPayload(representations: [PasteboardType.fileURL: Data(url.absoluteString.utf8)])
     }

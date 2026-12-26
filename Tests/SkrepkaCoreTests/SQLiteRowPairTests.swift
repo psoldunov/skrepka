@@ -13,8 +13,7 @@
         /// Nothing in the schema forbids two rows for one content hash.
         @Test("Rewriting a row leaves another with the same content concealed and pinned")
         func updatesOneRowOfAPair() async throws {
-            let store = try SQLiteHistoryStore(
-                location: nil, retention: .unlimited, localDeviceID: EngineFixtures.localDevice)
+            let store = try SQLiteHistoryStorePictureTests.store()
             let copy = EngineFixtures.item("secret", at: EngineFixtures.at(1))
             let visible = ClipState(copy, imageSize: nil, originDeviceID: EngineFixtures.localDevice)
             var concealed = visible

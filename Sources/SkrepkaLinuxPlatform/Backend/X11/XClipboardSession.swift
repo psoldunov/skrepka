@@ -29,13 +29,6 @@ import SkrepkaCore
 /// Like ``DataControlSession``, this class is deliberately not `Sendable` and
 /// never leaves the thread that builds it.
 final class XClipboardSession {
-    enum Command: Sendable {
-        case stop
-        /// Own `CLIPBOARD` and serve these bytes, keyed by target name. `nil`
-        /// relinquishes ownership.
-        case setSelection([String: Data]?, as: SelectionWrite)
-    }
-
     let state: LinuxClipboardState
     let notify: AsyncStream<Void>.Continuation
     /// Which server to connect to, or nil to let Xlib read `DISPLAY`.
@@ -156,20 +149,28 @@ final class XIncrementalSend {
     private(set) var isFinished = false
     private let deadline: ContinuousClock.Instant
 
+    /// A transfer that has sent nothing yet and expires
+    /// ``LinuxClipboardLimits/transferTimeout`` from now.
+    ///
+    /// - Parameters:
+    ///   - requestor: The window asking for the selection.
+    ///   - property: The property on it that carries each chunk.
+    ///   - type: The type the chunks are written as.
+    ///   - bytes: The whole payload.
+    ///   - chunkBytes: The most one chunk may carry.
     init(
         requestor: Window,
         property: Atom,
         type: Atom,
         bytes: Data,
-        chunkBytes: Int,
-        now: ContinuousClock.Instant = .now
+        chunkBytes: Int
     ) {
         self.requestor = requestor
         self.property = property
         self.type = type
         self.bytes = bytes
         self.chunkBytes = chunkBytes
-        deadline = now.advanced(by: LinuxClipboardLimits.transferTimeout)
+        deadline = ContinuousClock.now.advanced(by: LinuxClipboardLimits.transferTimeout)
     }
 
     /// Writes the next chunk, or the zero-length property that ends the
@@ -201,8 +202,11 @@ final class XIncrementalSend {
         offset += count
     }
 
-    func expireIfOverdue(display: OpaquePointer, now: ContinuousClock.Instant = .now) {
-        guard !isFinished, now >= deadline else { return }
+    /// Abandons the transfer once its deadline has passed.
+    ///
+    /// - Parameter display: The open connection.
+    func expireIfOverdue(display: OpaquePointer) {
+        guard !isFinished, ContinuousClock.now >= deadline else { return }
         finish(display: display)
     }
 

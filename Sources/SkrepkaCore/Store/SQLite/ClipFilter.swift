@@ -51,10 +51,8 @@
         /// What may be offered to a peer: never concealed, and created after
         /// `cursor` when there is one.
         ///
-        /// One definition, used by both halves of an index offer — the rows and
-        /// their representation counts. They were two hand-written predicates that
-        /// had to agree, and a comment saying so is weaker than not being able to
-        /// write them differently.
+        /// One definition for both halves of an index offer, the rows and their
+        /// representation counts, so the two cannot disagree.
         ///
         /// - Parameter qualifier: a table alias and its dot, for the query that
         ///   joins. Empty when the clip table is the only one named.

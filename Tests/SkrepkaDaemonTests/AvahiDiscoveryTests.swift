@@ -37,7 +37,7 @@ struct AvahiDiscoveryTests {
         ]
 
         #expect(
-            DBusMessage.avahiErrorName(in: headers)
+            DBusMessage.errorName(in: headers)
                 == "org.freedesktop.Avahi.NotPermittedError")
     }
 

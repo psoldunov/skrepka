@@ -2,10 +2,6 @@ import DBUS
 import Logging
 
 /// Which bus a session opens, how it opens one, and what that can fail with.
-///
-/// Split out of `BusSession.swift` so the lifetime machinery — the parked task,
-/// the epoch, the invalidation — reads as one thing rather than as the larger
-/// half of a file that also parses addresses.
 extension BusSession {
     /// Which bus to open.
     public enum Bus: Sendable {

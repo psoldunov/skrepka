@@ -1,5 +1,3 @@
-// The sync surface of the SwiftData store, kept out of the main file. Linux gets
-// a separate SQLite conformance of HistoryStoring in Phase 4 storage work (D-9).
 #if canImport(SwiftData)
 
     import Foundation

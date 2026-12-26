@@ -89,14 +89,12 @@ let package = Package(
         // derives the lockfile's `originHash` from the declared dependencies, so
         // a manifest that declared a different list on each platform had a
         // different lockfile on each, and every Linux build rewrote the tracked
-        // one — which the Linux scripts used to hide by saving and restoring it,
-        // leaving dbus pinned nowhere. Declaring both costs, on each platform,
-        // a clone of a package no target there asks for, so it is never
-        // compiled, and one SwiftPM line per build: "dependency
-        // 'keyboardshortcuts' is not used by any target" on Linux (seen with
-        // Swift 6.3.3), and presumably the same for 'dbus' on macOS, not yet
-        // seen there. It is a package diagnostic, not a compiler warning, so
-        // `treatAllWarnings` does not make it an error.
+        // one. Declaring both costs, on each platform, a clone of a package no
+        // target there asks for, so it is never compiled, and one SwiftPM line
+        // per build: "dependency 'keyboardshortcuts' is not used by any target"
+        // on Linux (seen with Swift 6.3.3), and presumably the same for 'dbus'
+        // on macOS, not yet seen there. It is a package diagnostic, not a
+        // compiler warning, so `treatAllWarnings` does not make it an error.
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.1.0"),
         // A pure-Swift NIO implementation of the D-Bus wire protocol, needing
         // neither `libdbus-1` nor a system-library target. Two things in Phase 6
@@ -194,9 +192,7 @@ let package = Package(
         ),
         // A headless second peer, for exercising sync by hand. Depends on
         // `SkrepkaSync` and deliberately *not* on `SkrepkaCore`, so it stays
-        // buildable on Linux and becomes the Phase 6 smoke-test binary for
-        // free — and so it can never accidentally reach a pasteboard, which is
-        // the whole point of it.
+        // buildable on Linux and can never reach a pasteboard.
         //
         // A library plus a thin executable rather than one executable target:
         // `swift test` cannot import an executable, and `ProbeStore` is the

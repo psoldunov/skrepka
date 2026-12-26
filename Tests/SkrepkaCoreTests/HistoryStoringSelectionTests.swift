@@ -49,7 +49,12 @@ extension HistoryStoringTests {
 
     /// A selection as a capture hands it over: named from its files, with the
     /// first of them also in the payload — see `CaptureRules`.
-    private func selection(_ urls: [URL], at instant: TimeInterval) -> ClipItem {
+    ///
+    /// - Parameters:
+    ///   - urls: The files copied, at least one.
+    ///   - instant: Seconds past the fixtures' epoch.
+    /// - Returns: The item.
+    static func selection(_ urls: [URL], at instant: TimeInterval) -> ClipItem {
         ClipItem(
             kind: .file,
             text: urls.map(\.lastPathComponent).joined(separator: "\n"),
@@ -70,8 +75,8 @@ extension HistoryStoringTests {
         let first = URL(fileURLWithPath: "/tmp/skrepka-a.txt")
         let second = URL(fileURLWithPath: "/tmp/skrepka-b.txt")
 
-        #expect(await store.capture(selection([first, second], at: 1)))
-        #expect(await store.capture(selection([second, first], at: 2)))
+        #expect(await store.capture(Self.selection([first, second], at: 1)))
+        #expect(await store.capture(Self.selection([second, first], at: 2)))
 
         // One row: a selection hashes on its whole set, sorted, so which file
         // was clicked first cannot file the same copy twice.

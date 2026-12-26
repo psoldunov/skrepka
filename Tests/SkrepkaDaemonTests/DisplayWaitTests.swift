@@ -35,29 +35,11 @@ struct DisplayWaitTests {
         }
     }
 
-    /// A daemon with sync off, its data in the test's folder.
-    ///
-    /// - Parameters:
-    ///   - environment: The environment the daemon reads.
-    ///   - userManager: Where it asks for a display, if anywhere.
-    /// - Returns: The daemon, not started.
-    /// - Throws: What `Daemon.init` throws.
-    private static func daemon(
-        environment: [String: String], userManager: UserManagerSource? = nil
-    ) throws -> Daemon {
-        var options = DaemonOptions()
-        options.syncEnabled = false
-        options.dataDirectory = TemporaryFolders.path("display-wait")
-        let daemon = try Daemon(options: options, environment: environment, userManager: userManager)
-        TemporaryFolders.atEnd { await daemon.stop() }
-        return daemon
-    }
-
     @Test("with a user-manager bus and no display, start leaves a wait running")
     func waitsWhenABusIsNamed() async throws {
         // A socket that cannot exist: every read fails, so the wait keeps going
         // without ever reaching the bus of the machine running the test.
-        let daemon = try Self.daemon(environment: [
+        let daemon = try SubmitLimitTests.daemon(environment: [
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent/skrepka-test-bus"
         ])
         try await daemon.start()
@@ -68,7 +50,7 @@ struct DisplayWaitTests {
 
     @Test("with no bus to ask, the empty session is stepped over as before")
     func stepsOverWithoutABus() async throws {
-        let daemon = try Self.daemon(environment: [:])
+        let daemon = try SubmitLimitTests.daemon(environment: [:])
         try await daemon.start()
         #expect(await !daemon.isWaitingForDisplay)
         #expect(await daemon.captureTask == nil)
@@ -80,7 +62,7 @@ struct DisplayWaitTests {
         let manager = Manager(answers: [
             nil, ["WAYLAND_DISPLAY": Self.absentDisplay, "XDG_SESSION_TYPE": "wayland", "PATH": "/x"],
         ])
-        let daemon = try Self.daemon(environment: [:], userManager: manager.source)
+        let daemon = try SubmitLimitTests.daemon(environment: [:], userManager: manager.source)
         try await daemon.start()
         #expect(await daemon.isWaitingForDisplay)
 
@@ -103,7 +85,7 @@ struct DisplayWaitTests {
     @Test("a stop while the wait is pending leaves nothing asking")
     func stopEndsTheWait() async throws {
         let manager = Manager(answers: [nil])
-        let daemon = try Self.daemon(environment: [:], userManager: manager.source)
+        let daemon = try SubmitLimitTests.daemon(environment: [:], userManager: manager.source)
         try await daemon.start()
         await daemon.stop()
         #expect(await daemon.captureTask == nil)
