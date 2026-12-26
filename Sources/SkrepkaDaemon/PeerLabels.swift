@@ -1,48 +1,22 @@
 import SkrepkaSync
 
-/// What a paired device is called wherever the daemon names one to a person.
-///
-/// The Sync pane lists a peer by name, so a sentence about that peer — "paired
-/// but not on the network right now: …" — has to use the same name. A
-/// fingerprint is how `skrepka unpair` selects a device, not how anyone
-/// recognises one.
+/// What a device is called wherever the daemon names one to a person, so that
+/// a sentence about a peer and the row that lists it agree.
 enum PeerLabels {
-    /// The name `deviceID` goes by, or nil when it never gave one.
-    ///
-    /// The name from `hello` outranks the one stored at pairing: that arrived
-    /// inside the tunnel, from the device whose certificate is pinned, and it
-    /// follows a rename. Sanitised either way — a pinned peer still chose its
-    /// own name.
-    static func name(
-        of deviceID: SyncDeviceID,
-        progress: [SyncDeviceID: PeerProgress],
-        paired: PairedPeer?
-    ) -> String? {
-        SafeText.oneLine(
-            ifPresent: progress[deviceID]?.name ?? paired?.deviceName,
-            limit: SafeText.nameLimit
-        )
+    /// ``SkrepkaSync/SyncPeer/name``, safe to print: the peer chose it.
+    static func name(of peer: SyncPeer) -> String {
+        let name = SafeText.oneLine(peer.name, limit: SafeText.nameLimit)
+        return name.isEmpty ? peer.id.fingerprint : name
     }
 
-    /// One label per device in `deviceIDs`, sorted so a sentence built from
-    /// them reads the same on every report.
-    ///
-    /// A device with no name goes by its fingerprint. Devices that share a
-    /// name — two Macs both called "MacBook Pro" — each carry their fingerprint
-    /// after it, or the sentence would list one device twice.
-    static func labels(
-        for deviceIDs: some Sequence<SyncDeviceID>,
-        progress: [SyncDeviceID: PeerProgress],
-        paired: [SyncDeviceID: PairedPeer]
-    ) -> [String] {
-        let named = deviceIDs.map { deviceID in
-            let name = name(of: deviceID, progress: progress, paired: paired[deviceID])
-            return (deviceID: deviceID, name: name?.isEmpty == false ? name : nil)
-        }
-        let uses = Dictionary(named.compactMap(\.name).map { ($0, 1) }, uniquingKeysWith: +)
-        return named.map { entry in
-            guard let name = entry.name else { return entry.deviceID.fingerprint }
-            return uses[name, default: 0] > 1 ? "\(name) (\(entry.deviceID.fingerprint))" : name
+    /// One label per peer, sorted so that a sentence built from them reads the
+    /// same each time. Peers that share a name each carry their fingerprint
+    /// after it.
+    static func labels(for peers: [SyncPeer]) -> [String] {
+        let named = peers.map { (id: $0.id, name: name(of: $0)) }
+        let uses = Dictionary(named.map { ($0.name, 1) }, uniquingKeysWith: +)
+        return named.map { id, name in
+            uses[name, default: 0] > 1 ? "\(name) (\(id.fingerprint))" : name
         }
         .sorted()
     }

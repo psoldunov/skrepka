@@ -16,28 +16,16 @@ struct PaletteMetricsTests {
     /// against.
     private static let deckHeight: Int32 = 800
 
-    private static func rows(_ count: Int, hasThumbnail: Bool = false) -> [ClipSummary] {
-        (0..<count).map { index in
-            ClipSummary(
-                id: UUID(),
-                kind: .text,
-                text: "clip \(index)",
-                sourceBundleID: nil,
-                createdAt: Date(timeIntervalSince1970: 0),
-                isPinned: false,
-                isConcealed: false,
-                imageSize: nil,
-                byteCount: nil,
-                hasThumbnail: hasThumbnail
-            )
-        }
+    /// The panel's height for rows `rowHeights` tall on the Deck.
+    private static func height(_ rowHeights: [Int32]) -> Int32 {
+        let metrics = PaletteMetrics.standard
+        let wanted = metrics.wantedHeight(rowHeights: rowHeights)
+        return metrics.frame(wantedHeight: wanted, outputWidth: 1280, outputHeight: deckHeight).height
     }
 
     @Test("A long history never grows past two thirds of the screen")
     func longHistoryIsCappedByTheScreen() {
-        let height = PaletteMetrics.standard.height(rows: Self.rows(200), outputHeight: Self.deckHeight)
-        #expect(height <= Int32(Double(Self.deckHeight) * PaletteMetrics.maximumScreenFraction))
-        #expect(height <= PaletteMetrics.standard.maximumHeight)
+        #expect(Self.height(Array(repeating: 46, count: 200)) == 533)
     }
 
     @Test("On the Deck the screen binds before the Mac's maximum")
@@ -70,27 +58,32 @@ struct PaletteMetricsTests {
         #expect(PaletteMetrics.standard.ceiling(outputHeight: 100) == PaletteMetrics.standard.minimumHeight)
     }
 
-    @Test("An empty history is the minimum height, not zero")
-    func emptyHistoryHasAHeight() {
-        let height = PaletteMetrics.standard.height(rows: [], outputHeight: Self.deckHeight)
-        #expect(height >= PaletteMetrics.standard.minimumHeight)
-        #expect(height <= PaletteMetrics.standard.ceiling(outputHeight: Self.deckHeight))
-    }
-
-    @Test("A few rows size to their content rather than to the cap")
+    @Test("An empty history has the height of its message, and a few rows that of their content")
     func shortHistoriesShrink() {
-        let short = PaletteMetrics.standard.height(rows: Self.rows(2), outputHeight: Self.deckHeight)
-        let long = PaletteMetrics.standard.height(rows: Self.rows(50), outputHeight: Self.deckHeight)
-        #expect(short < long)
-        #expect(short >= PaletteMetrics.standard.minimumHeight)
+        #expect(Self.height([]) == 86 + 150)
+        #expect(Self.height([46, 46, 64]) == 86 + 156 + 8)
     }
 
-    @Test("Picture rows are taller than text rows")
-    func pictureRowsAreTaller() {
-        let text = PaletteMetrics.standard.height(rows: Self.rows(3), outputHeight: 0)
-        let pictures = PaletteMetrics.standard.height(
-            rows: Self.rows(3, hasThumbnail: true), outputHeight: 0)
-        #expect(pictures > text)
+    // MARK: - Rows in view
+
+    @Test(
+        "the rows in view follow the scroll position, whatever mix of heights is above them",
+        arguments: [
+            (0, 40, 0..<1), (6, 46, 0..<1),
+            (52, 64, 1..<2), (60, 60, 1..<3), (100, 100, 1..<4), (115, 1, 1..<2), (116, 1, 2..<3),
+            (200, 400, 3..<5), (226, 46, 4..<5), (250, 22, 4..<5),
+        ] as [(Double, Double, Range<Int>)])
+    func rowsInView(offset: Double, height: Double, places: Range<Int>) {
+        let rows = [false, true, false, true, false].map { PickerRow(kindName: "image", hasPreview: $0) }
+        let layout = PaletteMetrics.standard.layout(of: rows)
+        #expect(layout.heights == [46, 64, 46, 64, 46])
+        #expect(layout.tops == [6, 52, 116, 162, 226])
+        #expect(layout.rowsInView(offset: offset, height: height) == places)
+    }
+
+    @Test("an empty list has no rows in view")
+    func noRowsInView() {
+        #expect(PaletteMetrics.standard.layout(of: []).rowsInView(offset: 0, height: 400).isEmpty)
     }
 
     // MARK: - Placement
@@ -178,25 +171,5 @@ struct PaletteMetricsTests {
             frame, minimumWidth: 400, minimumHeight: 280, outputWidth: 1280, outputHeight: 300)
         #expect(fitted.height == 280)
         #expect(fitted.y + fitted.height <= 300)
-    }
-
-    @Test("A concealed picture row stays short")
-    func concealedRowsStayShort() {
-        // Concealed entries draw no preview, so a tall row would be empty space
-        // announcing that something is hidden there.
-        let concealed = ClipSummary(
-            id: UUID(),
-            kind: .text,
-            text: "",
-            sourceBundleID: nil,
-            createdAt: Date(timeIntervalSince1970: 0),
-            isPinned: false,
-            isConcealed: true,
-            imageSize: nil,
-            byteCount: nil,
-            hasThumbnail: true
-        )
-        #expect(
-            PaletteMetrics.standard.rowHeight(for: concealed) == PaletteMetrics.standard.standardRowHeight)
     }
 }

@@ -12,7 +12,7 @@ import Foundation
 /// paths — an entry read back from the DNS-SD wire form cannot exceed 255
 /// bytes, because its length is one octet, while one read from avahi's `aay`
 /// arrives as an unbounded byte array and can.
-public enum TXTRecordError: Error, Sendable, Hashable, CustomStringConvertible {
+enum TXTRecordError: Error, Sendable, Hashable, CustomStringConvertible {
     /// A key with no characters. RFC 6763 §6.4 requires at least one.
     case emptyKey
 
@@ -43,7 +43,7 @@ public enum TXTRecordError: Error, Sendable, Hashable, CustomStringConvertible {
     /// A length byte claiming more bytes than the record holds.
     case truncated
 
-    public var description: String {
+    var description: String {
         switch self {
         case .emptyKey:
             "TXT entry has no key"

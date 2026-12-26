@@ -38,9 +38,10 @@ extension AvahiDiscovery {
 
     /// Stops browsing and finishes every stream ``startBrowsing()`` handed out.
     /// Idempotent.
-    public func stopBrowsing() {
+    func stopBrowsing() {
         for task in browseTasks { task.cancel() }
         browseTasks = []
+        finishBrowserSignals()
         isBrowseReady = false
         if let path = browserPath {
             browserPath = nil
@@ -53,6 +54,7 @@ extension AvahiDiscovery {
             }
         }
         freeRecordWatches()
+        browsed = BrowsedPeers()
         for sink in eventSinks.values { sink.finish() }
         eventSinks = [:]
     }
@@ -80,13 +82,14 @@ extension AvahiDiscovery {
             do {
                 try await self.runBrowse()
             } catch {
+                guard !Task.isCancelled else { return }
                 await self.emit(.failed(.browsingFailed(reason: await self.describe(error))))
             }
         }
         browseTasks.append(task)
     }
 
-    /// Subscribes to all four browser signals, creates the browser, and fans
+    /// Subscribes to the browser's signals, creates the browser, and fans
     /// its signals into the event streams.
     ///
     /// The subscriptions come first and that is the point: avahi's browser
@@ -96,15 +99,7 @@ extension AvahiDiscovery {
     /// anything, at the cost of having to filter by path — which is one
     /// comparison per message.
     private func runBrowse() async throws {
-        let items = try await signals(
-            interface: AvahiNames.Interface.serviceBrowser, member: AvahiNames.Browser.itemNew)
-        let removals = try await signals(
-            interface: AvahiNames.Interface.serviceBrowser, member: AvahiNames.Browser.itemRemove)
-        let failures = try await signals(
-            interface: AvahiNames.Interface.serviceBrowser, member: AvahiNames.Browser.failure)
-        // Before `ServiceBrowserNew`, so no record browser a sighting creates
-        // can report before anything is listening. See
-        // `AvahiDiscovery+RecordWatch.swift`.
+        let messages = try await browserSignals(interface: AvahiNames.Interface.serviceBrowser)
         browseTasks.append(contentsOf: try await subscribeToRecordSignals())
 
         let path = try await newServiceBrowser()
@@ -113,9 +108,7 @@ extension AvahiDiscovery {
         recordBrowseWorking()
         emit(.ready)
 
-        browseTasks.append(consume(items, at: path, isArrival: true))
-        browseTasks.append(consume(removals, at: path, isArrival: false))
-        browseTasks.append(consumeFailures(failures, at: path))
+        browseTasks.append(consumeBrowserSignals(messages))
     }
 
     private func newServiceBrowser() async throws -> String {
@@ -136,45 +129,23 @@ extension AvahiDiscovery {
         return path
     }
 
-    private func consume(
-        _ signals: AsyncStream<DBusMessage>,
-        at path: String,
-        isArrival: Bool
-    ) -> Task<Void, Never> {
-        Task { [weak self] in
-            for await message in signals {
-                guard !Task.isCancelled else { return }
-                guard message.path == path, let item = AvahiSignals.browseItem(message.body) else {
-                    continue
-                }
-                await self?.browsed(item, isArrival: isArrival)
-            }
-        }
-    }
-
-    /// Reports one browse result, and starts or stops following its record.
-    private func browsed(_ item: AvahiSignals.BrowseItem, isArrival: Bool) {
-        if isArrival {
-            emit(.appeared(item.peer))
-            noteSighting(item)
-        } else {
-            emit(.disappeared(item.peer))
-            noteDeparture(item)
-        }
-    }
-
-    private func consumeFailures(
-        _ signals: AsyncStream<DBusMessage>,
-        at path: String
-    ) -> Task<Void, Never> {
-        Task { [weak self] in
-            for await message in signals {
-                guard !Task.isCancelled else { return }
-                guard message.path == path else { continue }
-                let reason = AvahiSignals.failureReason(message.body) ?? "the browse failed"
-                await self?.emit(.failed(.browsingFailed(reason: reason)))
-                return
-            }
+    /// Applies service-browser messages from one stream in bus order; input is a raw signal.
+    func receiveServiceSignal(_ message: DBusMessage) {
+        guard message.path == browserPath else { return }
+        switch message.member {
+        case AvahiNames.Browser.itemNew, AvahiNames.Browser.itemRemove:
+            guard let item = AvahiSignals.browseItem(message.body) else { return }
+            let events =
+                message.member == AvahiNames.Browser.itemNew ? browsed.arrived(item) : browsed.left(item)
+            for event in events { emit(event) }
+            followRecord(of: item)
+        case AvahiNames.Browser.allForNow:
+            for event in browsed.enumerated() { emit(event) }
+        case AvahiNames.Browser.failure:
+            let reason = AvahiSignals.failureReason(message.body) ?? "the browse failed"
+            emit(.failed(.browsingFailed(reason: reason)))
+        default:
+            return
         }
     }
 }

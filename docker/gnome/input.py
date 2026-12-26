@@ -11,7 +11,7 @@ import gi
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib  # noqa: E402
 
-USAGE = "usage: skrepka-gnome-input key MOD+KEY | type TEXT | click X Y [primary|secondary]"
+USAGE = "usage: skrepka-gnome-input plug | key MOD+KEY | type TEXT | click X Y [primary|secondary]"
 
 
 def evaluate(script: str) -> None:
@@ -32,28 +32,51 @@ def evaluate(script: str) -> None:
         raise SystemExit(result)
 
 
-def keyval(name: str) -> int:
-    aliases = {
-        "ctrl": "Control_L",
-        "control": "Control_L",
-        "alt": "Alt_L",
-        "shift": "Shift_L",
-        "super": "Super_L",
-        "meta": "Super_L",
-        "esc": "Escape",
-        "return": "Return",
-        "enter": "Return",
-        "space": "space",
-    }
-    value = Gdk.keyval_from_name(aliases.get(name.lower(), name))
-    if value == 0 and len(name) == 1:
-        value = Gdk.unicode_to_keyval(ord(name))
-    if value == 0:
-        raise SystemExit(f"unknown key: {name}")
-    return value
+def device(kind: str) -> str:
+    """JavaScript for the Shell's one virtual device of a kind.
+
+    A headless session has no input hardware, so this device is the whole seat.
+    It is kept on the Shell's global object: one per call would be garbage
+    collected at any later moment, taking the keyboard, and the focused window's
+    keyboard focus, away with it.
+
+    Args:
+        kind: "KEYBOARD" or "POINTER".
+
+    Returns:
+        An expression that yields the device, creating it on first use.
+    """
+    return (
+        f"(globalThis.skrepka{kind} ??= global.stage.context.get_backend()"
+        f".get_default_seat().create_virtual_device(Clutter.InputDeviceType.{kind}_DEVICE))"
+    )
+
+
+def plug() -> None:
+    """Creates the virtual keyboard and pointer.
+
+    The session does this before any client starts, as a machine with its
+    hardware plugged in would be. A seat that gains its pointer with the first
+    click loses that click: a client only asks for the pointer once told the
+    seat has one, and the button has been delivered to nobody by then.
+    """
+    evaluate(f"""(() => {{
+const Clutter = imports.gi.Clutter;
+{device("KEYBOARD")};
+{device("POINTER")};
+return "plugged";
+}})()""")
 
 
 def send_key(names: list[str]) -> None:
+    """Presses a chord of physical keys and releases it.
+
+    Args:
+        names: The keys, in the order to press them.
+
+    Raises:
+        SystemExit: A name has no input-event code here.
+    """
     # Linux input-event codes, verified in the image's linux/input-event-codes.h.
     # notify_key takes hardware codes; notify_keyval is kept for text below.
     codes = {
@@ -69,7 +92,7 @@ def send_key(names: list[str]) -> None:
     evaluate(f"""(async () => {{
 const Clutter = imports.gi.Clutter;
 const GLib = imports.gi.GLib;
-const device = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+const device = {device("KEYBOARD")};
 const keys = {json.dumps(values)};
 const events = keys.map(k => [k, Clutter.KeyState.PRESSED]).concat([...keys].reverse().map(k => [k, Clutter.KeyState.RELEASED]));
 for (const [key, state] of events) {{
@@ -81,11 +104,16 @@ return "sent";
 
 
 def type_text(text: str) -> None:
+    """Types characters one after another.
+
+    Args:
+        text: What to type.
+    """
     values = [Gdk.unicode_to_keyval(ord(character)) for character in text]
     evaluate(f"""(async () => {{
 const Clutter = imports.gi.Clutter;
 const GLib = imports.gi.GLib;
-const device = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+const device = {device("KEYBOARD")};
 const keys = {json.dumps(values)};
 const events = keys.flatMap(k => [[k, Clutter.KeyState.PRESSED], [k, Clutter.KeyState.RELEASED]]);
 for (const [key, state] of events) {{
@@ -97,6 +125,16 @@ return "sent";
 
 
 def click(x: int, y: int, button: str = "primary") -> None:
+    """Moves the pointer and clicks there.
+
+    Args:
+        x: Stage coordinate from the left.
+        y: Stage coordinate from the top.
+        button: "primary" or "secondary".
+
+    Raises:
+        SystemExit: The button is neither.
+    """
     clutter_button = {
         "primary": "BUTTON_PRIMARY",
         "secondary": "BUTTON_SECONDARY",
@@ -107,7 +145,7 @@ def click(x: int, y: int, button: str = "primary") -> None:
 const Clutter = imports.gi.Clutter;
 const GLib = imports.gi.GLib;
 const wait = ms => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {{ resolve(); return GLib.SOURCE_REMOVE; }}));
-const device = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+const device = {device("POINTER")};
 device.notify_absolute_motion(GLib.get_monotonic_time(), {x}, {y});
 await wait(60);
 device.notify_button(GLib.get_monotonic_time(), Clutter.{clutter_button}, Clutter.ButtonState.PRESSED);
@@ -117,10 +155,12 @@ return "sent";
 }})()""")
 
 
-if len(sys.argv) < 3:
+if len(sys.argv) < 2:
     raise SystemExit(USAGE)
 command = sys.argv[1]
-if command == "key" and len(sys.argv) == 3:
+if command == "plug" and len(sys.argv) == 2:
+    plug()
+elif command == "key" and len(sys.argv) == 3:
     send_key(sys.argv[2].split("+"))
 elif command == "type" and len(sys.argv) == 3:
     type_text(sys.argv[2])

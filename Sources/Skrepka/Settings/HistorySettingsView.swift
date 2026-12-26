@@ -1,4 +1,5 @@
 import SkrepkaCore
+import SkrepkaRules
 import SwiftUI
 
 /// Retention limits, a summary of what is stored, and the clear button.
@@ -8,9 +9,6 @@ struct HistorySettingsView: View {
     @State private var isConfirmingClear = false
 
     private var preferences: Preferences { coordinator.preferences }
-
-    private static let itemChoices: [Int?] = [100, 250, 500, 1000, 5000, nil]
-    private static let ageChoices: [Int?] = [1, 7, 30, 90, 365, nil]
 
     var body: some View {
         HistorySummary(items: coordinator.store.items)
@@ -30,8 +28,8 @@ struct HistorySettingsView: View {
                         }
                     )
                 ) {
-                    ForEach(Self.itemChoices, id: \.self) { choice in
-                        Text(choice.map { "\($0) items" } ?? "Unlimited").tag(choice)
+                    ForEach(SettingLimit.items.choices(including: preferences.maximumItems), id: \.self) {
+                        Text(SettingLimit.items.label(for: $0)).tag($0)
                     }
                 }
                 .labelsHidden()
@@ -51,8 +49,8 @@ struct HistorySettingsView: View {
                         }
                     )
                 ) {
-                    ForEach(Self.ageChoices, id: \.self) { choice in
-                        Text(choice.map(Self.ageLabel) ?? "Never").tag(choice)
+                    ForEach(SettingLimit.ageDays.choices(including: preferences.maximumAgeDays), id: \.self) {
+                        Text(SettingLimit.ageDays.label(for: $0)).tag($0)
                     }
                 }
                 .labelsHidden()
@@ -87,14 +85,6 @@ struct HistorySettingsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This cannot be undone.")
-        }
-    }
-
-    private static func ageLabel(_ days: Int) -> String {
-        switch days {
-        case 1: "1 day"
-        case 365: "1 year"
-        default: "\(days) days"
         }
     }
 }

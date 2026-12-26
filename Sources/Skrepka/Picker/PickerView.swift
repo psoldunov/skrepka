@@ -19,8 +19,6 @@ struct PickerView: View {
     @State private var scrollPosition = ScrollPosition(edge: .top)
 
     private static let cornerRadius: CGFloat = 20
-    /// Rows to move for one Page Up / Page Down.
-    private static let pageJump = 8
 
     var body: some View {
         // GeometryReader, not a flexible frame: a `LazyVStack` inside a
@@ -78,17 +76,13 @@ struct PickerView: View {
         if keyPress.modifiers.contains(.command) {
             return handleCommand(keyPress)
         }
-        if let offset = Self.moveOffset(for: keyPress.key) {
-            model.moveSelection(by: offset)
+        if let move = Self.move(for: keyPress.key) {
+            model.move(move)
             return .handled
         }
         switch keyPress.key {
         case .escape:
             model.dismiss()
-        case .home:
-            model.selectFirst()
-        case .end:
-            model.selectLast()
         case .return:
             model.chooseSelection()
         default:
@@ -97,13 +91,15 @@ struct PickerView: View {
         return .handled
     }
 
-    /// Rows to move for a navigation key, or nil if it is not one.
-    private static func moveOffset(for key: KeyEquivalent) -> Int? {
+    /// The move a navigation key makes, or nil if it is not one.
+    private static func move(for key: KeyEquivalent) -> PickerMove? {
         switch key {
-        case .upArrow: -1
-        case .downArrow: 1
-        case .pageUp: -pageJump
-        case .pageDown: pageJump
+        case .upArrow: .up
+        case .downArrow: .down
+        case .pageUp: .pageUp
+        case .pageDown: .pageDown
+        case .home: .first
+        case .end: .last
         default: nil
         }
     }
@@ -127,24 +123,24 @@ struct PickerView: View {
 
     private var resultList: some View {
         // Read once for the whole list rather than once per row.
-        let selectedID = model.selection?.id
+        let selectedID = model.selection.selected
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: PickerMetrics.rowSpacing) {
                     ForEach(Array(model.results.enumerated()), id: \.element.id) { index, item in
+                        let row = model.row(for: item)
                         ClipRowView(
                             item: item,
+                            row: row,
                             index: index,
                             isSelected: selectedID == item.id,
-                            thumbnail: model.thumbnail(for: item),
-                            stackImages: model.stackImages(for: item),
-                            filesNote: model.filesNote(for: item),
+                            pictures: model.pictures(for: item, leading: row.visual),
                             transferFraction: model.transferFraction(for: item)
                         )
                         .id(item.id)
                         .onTapGesture { model.onChoose?(item, .rich) }
                         .onHover { hovering in
-                            if hovering { model.hoverSelect(item) }
+                            if hovering { model.hover(item) }
                         }
                         .contextMenu {
                             RowContextMenu(model: model, item: item)
@@ -170,12 +166,10 @@ struct PickerView: View {
                 guard old != new else { return }
                 model.noteScrolling()
             }
-            .onChange(of: model.selection?.id) { _, newValue in
-                // Keyboard only: scrolling on hover drags the list around under
-                // the pointer. `anchor: nil` scrolls the least amount needed to
-                // bring the row into view rather than recentring on every
-                // arrow press.
-                guard let newValue, model.selectionSource == .keyboard else { return }
+            .onChange(of: selectedID) { _, newValue in
+                // `anchor: nil` scrolls the least amount needed to bring the row
+                // into view rather than recentring on every arrow press.
+                guard let newValue, model.selection.needsReveal else { return }
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.15)) {
                     proxy.scrollTo(newValue)
                 }

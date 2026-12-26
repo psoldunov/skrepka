@@ -37,8 +37,9 @@ final class AppController {
     var daemonFailures = 0
     /// The next check, while the daemon is not answering.
     var daemonRecheck: LoopTimer?
-    /// The activation token the tray last handed over, spent on the next
-    /// window it opens — how KWin on Wayland lets that window take focus.
+    /// The activation token the tray or the shortcut last handed over, spent on
+    /// the next window opened — how a Wayland compositor lets that window take
+    /// focus.
     var activationToken: String?
     /// Called at the end of ``quit()``, once this controller has given up its
     /// hold. The shell drops it, so the next command builds a fresh one.
@@ -132,30 +133,40 @@ final class AppController {
 
     // MARK: - Windows
 
+    /// Opens the picker, or Settings when the picker could not be built.
     func showPicker() {
         guard let picker else {
             openSettings()
             return
         }
-        picker.show()
+        picker.show(activationToken: takeActivationToken())
     }
 
+    /// Opens or closes the picker, or opens Settings when there is none.
     func togglePicker() {
         guard let picker else {
             openSettings()
             return
         }
-        picker.toggle()
+        picker.toggle(activationToken: takeActivationToken())
     }
 
+    /// Closes the picker and raises the Settings window.
     func openSettings() {
         picker?.hide()
-        settings.present(activationToken: activationToken)
-        activationToken = nil
+        settings.present(activationToken: takeActivationToken())
+    }
+
+    /// The token waiting to be spent, which is good for one window.
+    private func takeActivationToken() -> String? {
+        defer { activationToken = nil }
+        return activationToken
     }
 
     // MARK: - Wiring
 
+    /// Connects what the windows, the tray and the shortcut report to what the
+    /// app does about it.
     private func wire() {
         picker?.onOpenSettings = { [weak self] in self?.openSettings() }
         appearance.onChange = { [weak self] preference in
@@ -163,8 +174,9 @@ final class AppController {
             self?.settings.apply(preference)
         }
         settings.onInterfaceScale = { [weak self] scale in self?.setInterfaceScale(scale) }
-        shortcuts.onActivated = { [weak self] shortcutID, _ in
+        shortcuts.onActivated = { [weak self] shortcutID, token in
             guard shortcutID == Self.pickerShortcutID else { return }
+            self?.activationToken = token
             self?.togglePicker()
         }
         shortcuts.onStateChanged = { [weak self] state in

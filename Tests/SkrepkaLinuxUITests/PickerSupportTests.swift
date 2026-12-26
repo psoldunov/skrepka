@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaCore
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -94,15 +95,11 @@ struct PickerLRUCacheTests {
 }
 
 struct PickerIconNameTests {
-    @Test func concealedOverridesKind() {
-        #expect(PickerIconName.names(kind: "image", isConcealed: true).first == "system-lock-screen-symbolic")
-    }
-
     @Test func kindChains() {
-        #expect(PickerIconName.names(kind: "link", isConcealed: false).first == "insert-link-symbolic")
-        #expect(PickerIconName.names(kind: "folder", isConcealed: false).first == "folder-symbolic")
+        #expect(PickerIconName.names(for: .link).first == "insert-link-symbolic")
+        #expect(PickerIconName.names(for: .folder).first == "folder-symbolic")
         #expect(
-            PickerIconName.names(kind: "nonsense", isConcealed: false).first
+            PickerIconName.names(for: nil).first
                 == "format-justify-left-symbolic")
     }
 
@@ -114,10 +111,10 @@ struct PickerIconNameTests {
             "text-x-generic-symbolic", "view-list-symbolic", "folder-symbolic",
             "insert-image-symbolic", "changes-prevent-symbolic", "dialog-password-symbolic",
         ]
-        for kind in ["text", "link", "folder", "image", "file", "nonsense"] {
-            let names = Set(PickerIconName.names(kind: kind, isConcealed: false))
+        for kind in ClipKind.allCases + [nil] {
+            let names = Set(PickerIconName.names(for: kind))
             #expect(!names.isDisjoint(with: builtIns))
         }
-        #expect(!Set(PickerIconName.names(kind: "text", isConcealed: true)).isDisjoint(with: builtIns))
+        #expect(!Set(PickerIconName.lock).isDisjoint(with: builtIns))
     }
 }

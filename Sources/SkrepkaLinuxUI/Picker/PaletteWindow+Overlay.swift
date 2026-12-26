@@ -1,7 +1,8 @@
 import CGtk4
 
-// The layer-shell window: an overlay surface covering the whole output, with
-// the panel laid out inside it where the macOS picker would put it.
+// The covering window: transparent over the whole output — on GNOME, the work
+// area — with the panel laid out inside it where the macOS picker would put it.
+// With layer-shell it is an overlay surface; without, a maximized toplevel.
 //
 // Why the whole output rather than a surface the size of the panel:
 //
@@ -31,6 +32,11 @@ import CGtk4
 // protocol's own example of a lock screen, so a click on the taskbar dismisses
 // rather than reaching the taskbar through a hole the size of it.
 extension PaletteWindow {
+    /// Puts the panel in an overlay that fills the window, over a backdrop that
+    /// dismisses on any button or touch. The panel sits above the backdrop, so
+    /// only a press outside it gets there.
+    ///
+    /// - Throws: ``Unavailable`` when GTK builds no widget.
     func buildOverlay() throws {
         guard let overlay = gtk_overlay_new(),
             let overlayCast = skrepka_as_overlay(overlay),
@@ -45,20 +51,17 @@ extension PaletteWindow {
         gtk_overlay_add_overlay(overlayCast, panel.root)
         gtk_window_set_child(window, overlay)
 
-        // Any button, and a touch: the panel sits above the backdrop in the
-        // overlay, so only a press outside it reaches this gesture.
         gtk_gesture_single_set_button(skrepka_as_gesture_single(click), 0)
         PickerRowSignals.onPressed(click) { [weak self] _, _ in self?.dismissFromOutside() }
         gtk_widget_add_controller(backdrop, click)
 
         self.overlay = overlay
         connectPlacement(overlayCast)
-        Self.raiseAsOverlay(window)
     }
 
     /// Overlay layer, all four edges, over the panels, exclusive keyboard. See
     /// the discussion at the top of this file.
-    private static func raiseAsOverlay(_ window: UnsafeMutablePointer<GtkWindow>) {
+    static func raiseAsOverlay(_ window: UnsafeMutablePointer<GtkWindow>) {
         gtk_layer_init_for_window(window)
         gtk_layer_set_layer(window, GTK_LAYER_SHELL_LAYER_OVERLAY)
         gtk_layer_set_namespace(window, "skrepka-picker")
@@ -83,8 +86,8 @@ extension PaletteWindow {
             Self.onContextReleased)
     }
 
-    /// The panel's rectangle for the overlay's current size — the output's,
-    /// since the surface is anchored to every edge.
+    /// The panel's rectangle for the overlay's current size — the output's, or
+    /// the work area's.
     ///
     /// Never smaller than the panel measures: GTK warns on an allocation below
     /// what a widget measured, and a panel squeezed under its chrome is broken

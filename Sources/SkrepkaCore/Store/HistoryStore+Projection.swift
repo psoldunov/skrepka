@@ -15,7 +15,7 @@
         /// ``items`` is a *projection* of the store, and every mutation already
         /// knows exactly which rows it touched: `capture(_:)` writes one, a pin
         /// flips one, `delete(_:)` removes one, `applyRemote(_:)` carries an
-        /// explicit action list and `applyRetention()` an evicted id set. Throwing
+        /// explicit action list and `sweepRetention()` an evicted id set. Throwing
         /// that away and rebuilding the whole list was the cost this replaces.
         ///
         /// Measured on Apple silicon, debug and release within noise of each
@@ -44,17 +44,12 @@
         /// history becomes the complaint.
         ///
         /// - Parameters:
-        ///   - upserts: records written or edited, already saved. Order is the
+        ///   - upserts: rows written or edited, already saved. Order is the
         ///     order they were written, which is how entries sharing a `createdAt`
         ///     are ranked.
         ///   - removals: ids of rows that are gone.
-        func project(upserts: [ClipRecord] = [], removals: Set<UUID> = []) {
-            publish(
-                projection.applying(
-                    upserts: upserts.map(ClipRecordMapping.summary(from:)),
-                    removals: removals
-                )
-            )
+        func project(upserts: [ClipSummary] = [], removals: Set<UUID> = []) {
+            publish(projection.applying(upserts: upserts, removals: removals))
             // Every path that removes a row — deletion, clearing, eviction, a
             // peer's tombstone, a relay — publishes it through here, so this is
             // the one place a removed row's files can be sure to go with it.

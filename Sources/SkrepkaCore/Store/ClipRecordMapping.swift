@@ -1,8 +1,9 @@
 // Maps the SwiftData ClipRecord, so it belongs to that conformance. The Linux
-// SQLite store writes its own mapping in Phase 4 storage work (D-9).
+// SQLite store has its own mapping (D-9).
 #if canImport(SwiftData)
 
     import Foundation
+    import SkrepkaSync
 
     /// Conversions between the persisted ``ClipRecord`` and the value types the
     /// rest of the app uses. Kept out of `ClipRecord` so the model stays a shape.
@@ -23,71 +24,100 @@
             return ClipPayload(representations: representations)
         }
 
-        /// - Parameters:
-        ///   - details: what the off-actor detail pass read off the copied content
-        ///     — see ``ThumbnailRenderer``.
-        ///   - originDeviceID: `SyncDeviceID.hex` of this machine, or `nil` when it
-        ///     has no sync identity yet.
+        /// A row for a copy made on this device.
+        ///
+        /// - Parameter details: what the off-actor detail pass read off the
+        ///   copied content — see ``ThumbnailRenderer``.
         static func makeRecord(
             from item: ClipItem,
-            details: ClipDetails,
-            originDeviceID: String? = nil
+            clip: ClipState,
+            details: ClipDetails
         ) throws -> ClipRecord {
-            // The pixel size comes from decoding the image, which only the preview
-            // step does — the capture rules never touch AppKit imaging.
-            let imageSize = details.preview?.pixelSize ?? item.imageSize
-            let record = ClipRecord(
-                id: item.id,
-                // The capture rules call every file URL a `.file`; only the detail
-                // pass can say it is a folder, and only when the disk answered.
-                kindRaw: (details.kind ?? item.kind).rawValue,
-                text: item.text,
-                sourceBundleID: item.sourceBundleID,
-                createdAt: item.createdAt,
-                isPinned: item.isPinned,
-                isConcealed: item.isConcealed,
-                contentHash: item.contentHash,
-                imageWidth: imageSize?.width,
-                imageHeight: imageSize?.height,
-                byteCount: details.byteCount,
-                thumbnailData: details.preview?.thumbnail,
-                stackIcons: details.stackIcons,
-                // Nil rather than an empty array for an entry that holds no files,
-                // so "this copy had none" and "this row predates the column" read
-                // the same way: as nothing to paste back beyond the payload.
-                fileURLStrings: item.fileURLs.isEmpty ? nil : item.fileURLs.map(\.absoluteString),
-                payloadData: try encode(item.payload),
-                // Written here, in the one place a row is created from a capture,
-                // so it cannot be forgotten: it describes the payload beside it and
-                // the two must never disagree. See ``RepresentationIndex``.
-                originDeviceID: originDeviceID,
-                representationIndex: try RepresentationIndex.encode(
-                    RepresentationIndex.make(from: item.payload)
-                )
-            )
+            let record = ClipRecord(id: item.id, contentHash: item.contentHash, clip: clip)
+            record.byteCount = details.byteCount
+            record.thumbnailData = details.preview?.thumbnail
+            record.stackIcons = details.stackIcons
+            record.payloadData = try encode(item.payload)
+            record.representationIndex = try RepresentationIndex.encode(
+                RepresentationIndex.make(from: item.payload))
             record.heldRepresentationIndex = record.representationIndex
             return record
         }
 
-        /// Projects the persisted row into a picker summary without reading its payload or previews.
-        static func summary(from record: ClipRecord) -> ClipSummary {
-            let imageSize: ClipItem.ImageSize? =
-                if let width = record.imageWidth, let height = record.imageHeight {
-                    ClipItem.ImageSize(width: width, height: height)
-                } else {
-                    nil
-                }
-            return ClipSummary(
-                id: record.id,
-                kind: ClipKind(rawValue: record.kindRaw) ?? .text,
+        /// A row for content learned from a peer, with the sizes it claims and no
+        /// bytes: metadata is eager and payload is lazy (design §7), and the
+        /// index is what tells the fetch what there is to ask for.
+        static func makeRecord(from meta: SyncClipMeta, clip: ClipState) throws -> ClipRecord {
+            let record = ClipRecord(contentHash: meta.contentHash, clip: clip)
+            record.representationIndex = try RepresentationIndex.encode(
+                RepresentationKeyMap.byteCounts(from: meta.representations))
+            record.heldRepresentationIndex = Data()
+            return record
+        }
+
+        /// What the row says, as the history rules read it.
+        static func clip(from record: ClipRecord) -> ClipState {
+            ClipState(
+                kind: record.kindRaw,
                 text: record.text,
                 sourceBundleID: record.sourceBundleID,
                 createdAt: record.createdAt,
                 isPinned: record.isPinned,
+                pinnedAt: record.pinnedAt,
+                pinnedBy: record.pinnedBy,
                 isConcealed: record.isConcealed,
-                imageSize: imageSize,
+                imageWidth: record.imageWidth,
+                imageHeight: record.imageHeight,
+                originDeviceID: record.originDeviceID,
+                fileURLStrings: record.fileURLStrings,
+                fileCount: record.fileCount
+            )
+        }
+
+        /// Writes what the rules changed from `held`, leaving the other columns
+        /// clean. The origin and a peer's file count never change after the insert.
+        static func write(_ clip: ClipState, over held: ClipState, to record: ClipRecord) {
+            func set<Value: Equatable>(
+                _ column: ReferenceWritableKeyPath<ClipRecord, Value>,
+                _ field: KeyPath<ClipState, Value>
+            ) {
+                guard clip[keyPath: field] != held[keyPath: field] else { return }
+                record[keyPath: column] = clip[keyPath: field]
+            }
+            set(\.kindRaw, \.kind)
+            set(\.text, \.text)
+            set(\.sourceBundleID, \.sourceBundleID)
+            set(\.createdAt, \.createdAt)
+            set(\.isPinned, \.isPinned)
+            set(\.pinnedAt, \.pinnedAt)
+            set(\.pinnedBy, \.pinnedBy)
+            set(\.isConcealed, \.isConcealed)
+            set(\.imageWidth, \.imageWidth)
+            set(\.imageHeight, \.imageHeight)
+            set(\.fileURLStrings, \.fileURLStrings)
+        }
+
+        /// The types the row has bytes for. Only a row written before the index
+        /// existed has its payload decoded to say.
+        static func heldTypes(of record: ClipRecord) throws -> Set<String> {
+            guard let index = record.heldRepresentationIndex else {
+                return Set(try decodePayload(record.payloadData).representations.keys)
+            }
+            return Set(try RepresentationIndex.decode(index).keys)
+        }
+
+        /// Projects the persisted row into a picker summary without reading its payload or previews.
+        static func summary(from record: ClipRecord) -> ClipSummary {
+            summary(from: record, clip: clip(from: record))
+        }
+
+        /// ``summary(from:)`` for a caller that has just read or written `clip`.
+        /// Reading a record twice is a tenth of what a merge costs.
+        static func summary(from record: ClipRecord, clip: ClipState) -> ClipSummary {
+            ClipSummary(
+                id: record.id,
+                clip: clip,
                 byteCount: record.byteCount,
-                fileCount: record.fileURLStrings?.count ?? record.fileCount ?? 0,
                 hasThumbnail: record.thumbnailData != nil,
                 hasStackIcons: !(record.stackIcons ?? []).isEmpty
             )

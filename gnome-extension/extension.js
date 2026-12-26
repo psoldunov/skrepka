@@ -125,10 +125,19 @@ export default class SkrepkaExtension extends Extension {
         this._selection = null;
     }
 
+    /**
+     * Notes the time of a clipboard change and schedules its capture. The time
+     * is taken here, before the debounce and the transfers, so a history clear
+     * made while they run still covers the copy.
+     *
+     * @param {Meta.Selection} _selection - The emitter, unused.
+     * @param {Meta.SelectionType} selectionType - Which selection changed.
+     */
     _onOwnerChanged(_selection, selectionType) {
         if (selectionType !== CLIPBOARD)
             return;
 
+        const capturedAt = GLib.get_real_time() / 1_000_000;
         const generation = ++this._generation;
         const sourceApplication = focusedApplication();
         if (this._timeout)
@@ -141,18 +150,30 @@ export default class SkrepkaExtension extends Extension {
             DEBOUNCE_MILLISECONDS,
             () => {
                 this._timeout = 0;
-                this._capture(generation, sourceApplication);
+                this._capture(generation, sourceApplication, capturedAt);
                 return GLib.SOURCE_REMOVE;
             }
         );
     }
 
-    async _capture(generation, sourceApplication) {
+    /**
+     * Submits what the clipboard holds. A copy with nothing Skrepka can read is
+     * submitted empty, so that no older push from a peer overwrites it. A
+     * clipboard that offers nothing was cleared, which is not a copy.
+     *
+     * @param {number} generation - The owner change this capture answers.
+     * @param {?string} sourceApplication - The app that was in front.
+     * @param {number} capturedAt - When the owner changed.
+     */
+    async _capture(generation, sourceApplication, capturedAt) {
         const selection = this._selection;
         if (!selection || generation !== this._generation)
             return;
 
         const offered = new Set(selection.get_mimetypes(CLIPBOARD) ?? []);
+        if (offered.size === 0)
+            return;
+
         const cancellable = new Gio.Cancellable();
         this._transfer = cancellable;
 
@@ -162,8 +183,12 @@ export default class SkrepkaExtension extends Extension {
                 offered,
                 cancellable
             );
-            if (isConcealed)
+            if (generation !== this._generation)
                 return;
+            if (isConcealed) {
+                submit({}, sourceApplication, true, capturedAt);
+                return;
+            }
 
             const representations = await this._readRepresentations(
                 selection,
@@ -171,12 +196,14 @@ export default class SkrepkaExtension extends Extension {
                 cancellable,
                 generation
             );
-            if (generation !== this._generation || Object.keys(representations).length === 0)
+            if (generation !== this._generation)
                 return;
-            submit(representations, sourceApplication, false);
+            submit(representations, sourceApplication, false, capturedAt);
         } catch (error) {
-            if (generation === this._generation)
+            if (generation === this._generation) {
                 console.warn(`Skrepka could not read the clipboard: ${error.message}`);
+                submit({}, sourceApplication, false, capturedAt);
+            }
         } finally {
             if (this._transfer === cancellable)
                 this._transfer = null;

@@ -12,7 +12,7 @@ import Foundation
 ///   mode `0600`, **created with those permissions rather than `chmod`-ed into
 ///   them afterwards** — the window between creating a world-readable file and
 ///   tightening it is small and real. Phase 6 writes that conformance.
-/// - **Tests** keep everything in ``InMemoryTrustStore``.
+/// - **Tests** keep everything in memory.
 public protocol TrustStore: PairedDeviceStoring {
     /// This device's certificate and key, generating and persisting one the
     /// first time it is asked.

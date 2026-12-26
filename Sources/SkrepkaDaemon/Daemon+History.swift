@@ -18,34 +18,26 @@ extension Daemon {
         let matched = Matcher().filter(listing.map(\.summary), query: query)
         let local = await localDeviceHex(ifAnyOf: listing)
         let fileLimit = settings.fileSync.maximumBytes
-        let clips = matched.compactMap { byID[$0.id] }.map {
+        let shown = limit == 0 ? matched : Array(matched.prefix(Int(limit)))
+        let clips = shown.compactMap { byID[$0.id] }.map {
             Self.clipDocument($0, localDeviceHex: local, fileLimit: fileLimit)
         }
-        let limited = limit == 0 ? clips : Array(clips.prefix(Int(limit)))
-        return HistoryDocument(clips: limited, total: clips.count)
+        return HistoryDocument(clips: clips, total: matched.count)
     }
 
-    /// Copies with the requested wire style, refusing an unknown style before
-    /// it could silently turn a plain-text request into a rich copy.
-    public func copyAs(_ selector: ClipSelector, style: String) async -> ActionDocument {
-        guard let style = CopyStyle(wireValue: style) else {
-            return .refused("unknown copy style \"\(style)\"")
-        }
-        switch style {
-        case .rich: return await copy(selector)
-        case .plain:
-            return await copy(
-                selector,
-                targetBuilder: \.plainTargets,
-                emptyTargetDetail: "that entry has no text to copy as plain text"
-            )
-        }
+    /// Copies one entry in the style a client asked for.
+    public func copyAs(_ selector: ClipSelector, style: CopyStyle) async -> ActionDocument {
+        await copy(selector, style: style == .plain ? .plainText : .rich)
     }
 
     /// Pins or unpins an entry only when its state differs, so an idempotent
     /// command does not create a newer sync register write for the same value.
+    /// - Parameters:
+    ///   - selector: The clip to resolve.
+    ///   - pinned: The required pin value.
+    /// - Returns: The action result and resolved clip identity.
     public func setPinned(_ selector: ClipSelector, pinned: Bool) async -> ActionDocument {
-        guard let listing = await readHistoryListing() else {
+        guard let listing = await readHistoryListing(for: selector) else {
             return .refused("could not read the history")
         }
         guard let entry = Self.resolve(selector, in: listing) else {
@@ -56,13 +48,14 @@ extension Daemon {
         } catch {
             return .refused("could not pin: \(error)")
         }
-        notifyHistoryChanged()
         return .succeeded(pinned ? "pinned" : "unpinned", subject: entry.contentHash)
     }
 
     /// Deletes one resolved entry; the store writes its sync tombstone with it.
+    /// - Parameter selector: The clip to resolve and remove.
+    /// - Returns: The action result and removed clip identity.
     public func delete(_ selector: ClipSelector) async -> ActionDocument {
-        guard let listing = await readHistoryListing() else {
+        guard let listing = await readHistoryListing(for: selector) else {
             return .refused("could not read the history")
         }
         guard let entry = Self.resolve(selector, in: listing) else {
@@ -73,11 +66,12 @@ extension Daemon {
         } catch {
             return .refused("could not delete: \(error)")
         }
-        notifyHistoryChanged()
         return .succeeded("deleted", subject: entry.contentHash)
     }
 
     /// Clears the requested subset and reports the rows SQLite removed.
+    /// - Parameter keepingPinned: Whether pinned entries survive.
+    /// - Returns: The result and number of removed entries.
     public func clear(keepingPinned: Bool) async -> ActionDocument {
         let count: Int
         do {
@@ -85,7 +79,6 @@ extension Daemon {
         } catch {
             return .refused("could not clear: \(error)")
         }
-        notifyHistoryChanged()
         return .succeeded("cleared \(count) entr\(count == 1 ? "y" : "ies")")
     }
 
@@ -114,7 +107,7 @@ extension Daemon {
 
     /// Resolves `selector` and applies `maxBytes` to an entry preview or its requested `layer`.
     private func preview(_ selector: ClipSelector, layer: Int?, maxBytes: UInt32) async -> PreviewDocument {
-        guard let listing = await readHistoryListing() else {
+        guard let listing = await readHistoryListing(for: selector) else {
             return .unavailable("could not read the history", contentHash: selector.wireValue)
         }
         guard let entry = Self.resolve(selector, in: listing) else {
@@ -157,7 +150,7 @@ extension Daemon {
             return .unavailable("that entry has no files to preview", contentHash: hash)
         }
         let local = await localDeviceHex(ifAnyOf: [entry])
-        if Self.isForeign(entry, local: local) {
+        if entry.isForeign(to: local) {
             guard
                 let picture = ImageFileProbe.bundledPicture(
                     at: index, in: contents.payload.representations)
@@ -196,7 +189,7 @@ extension Daemon {
         let hash = entry.contentHash
         let local = await localDeviceHex(ifAnyOf: [entry])
         guard entry.summary.kind == .imageFile, fileURLs.count == 1, let url = fileURLs.first,
-            !Self.isForeign(entry, local: local)
+            !entry.isForeign(to: local)
         else { return .unavailable("that entry has no picture to preview", contentHash: hash) }
         return await Self.previewFile(at: url, hash: hash, limit: limit)
     }
@@ -213,9 +206,14 @@ extension Daemon {
         }
     }
 
-    private func readHistoryListing() async -> [SQLiteHistoryStore.ClipListing]? {
+    /// What `selector` may name, or the whole history without one. Nil when it
+    /// could not be read.
+    private func readHistoryListing(
+        for selector: ClipSelector? = nil
+    ) async -> [SQLiteHistoryStore.ClipListing]? {
         do {
-            return try await store.listing()
+            guard let selector else { return try await store.listing() }
+            return try await listing(for: selector)
         } catch {
             logger.error(
                 "could not read the history for a client",

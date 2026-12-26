@@ -127,7 +127,7 @@ if compgen -G "${BIN_DIR}/*.bundle" > /dev/null; then
 fi
 
 echo "▸ Signing as: ${SIGN_IDENTITY}"
-if ! security find-identity -v -p codesigning | grep -qF "${SIGN_IDENTITY}"; then
+if ! security find-identity -v -p codesigning | grep -F "${SIGN_IDENTITY}" > /dev/null; then
 	if [[ "${SKREPKA_NOTARIZE:-0}" == "1" ]]; then
 		echo "error: '${SIGN_IDENTITY}' is not in the keychain." >&2
 		echo "error: an ad-hoc signature cannot be notarized; refusing to build one." >&2

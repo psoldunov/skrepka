@@ -151,9 +151,27 @@ public struct DiagnosticsDocument: SkrepkaDocument, Hashable {
     public let network: Network
     public let storage: Storage
 
+    /// Something wrong: a few words, and the paragraph saying what it costs and
+    /// what to do.
+    public struct Finding: Codable, Sendable, Hashable {
+        public let headline: String
+        public let detail: String
+        /// Whether nothing new is being recorded while this stands.
+        public let isBlocking: Bool
+
+        public init(headline: String, detail: String, isBlocking: Bool) {
+            self.headline = headline
+            self.detail = detail
+            self.isBlocking = isBlocking
+        }
+    }
+
     /// The problems worth putting in front of the user, most serious first.
-    /// Empty when there are none, which is what makes `doctor` worth running:
-    /// an empty list is an answer.
+    /// Empty when there are none; nil from a daemon older than interface
+    /// version 8, which has only ``problems``.
+    public let findings: [Finding]?
+
+    /// Each finding's detail, which is all a client older than version 8 reads.
     public let problems: [String]
 
     public init(
@@ -162,7 +180,7 @@ public struct DiagnosticsDocument: SkrepkaDocument, Hashable {
         session: Session,
         network: Network,
         storage: Storage,
-        problems: [String],
+        findings: [Finding],
         version: UInt32 = SkrepkaInterface.version
     ) {
         self.version = version
@@ -171,6 +189,7 @@ public struct DiagnosticsDocument: SkrepkaDocument, Hashable {
         self.session = session
         self.network = network
         self.storage = storage
-        self.problems = problems
+        self.findings = findings
+        self.problems = findings.map(\.detail)
     }
 }

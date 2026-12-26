@@ -25,8 +25,11 @@ final class LinuxClipboardState: Sendable {
         /// never derived from anything the compositor sends, because neither
         /// Wayland nor X11 offers a counter of its own.
         var changeCount = 0
+        /// Detection date of the latest foreign nonempty selection, nil before one.
+        /// Own writes, clears and completed reads leave it unchanged.
+        var lastForeignCopyAt: Date?
         var read: PasteboardRead = .contents(
-            PasteboardSnapshot(representations: [:], declaredTypes: [])
+            PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: .distantPast)
         )
         /// False before the loop has connected, and again once it has stopped.
         var isRunning = false

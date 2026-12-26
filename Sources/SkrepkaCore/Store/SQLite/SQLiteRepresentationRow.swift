@@ -16,7 +16,7 @@
     /// Keys are the *platform's own* representation names, exactly as
     /// `RepresentationIndex` documents for the SwiftData side: `PasteboardType`
     /// raw values, which port to Linux unchanged. Mapping them to the wire's
-    /// canonical media types is ``SQLiteClipMapping``'s job.
+    /// canonical media types is `RepresentationKeyMap`'s job.
     struct SQLiteRepresentationRow: Sendable, Equatable {
         let type: String
         let byteCount: Int
@@ -51,7 +51,7 @@
 
     /// Payload bytes in and out of ``SQLiteRepresentationRow``.
     ///
-    /// Separate from ``SQLiteClipMapping`` because this half never touches the
+    /// Separate from ``SQLiteClipRow`` because this half never touches the
     /// clip row: it is only ever about which representations exist, how large they
     /// are, and which of them this machine actually holds.
     enum SQLiteRepresentationMapping {
@@ -63,28 +63,10 @@
             }
         }
 
-        /// Rows for content learned from a peer.
-        ///
-        /// Byte counts come from the metadata, which is eager; bytes come from
-        /// whatever the transport chose to send with it, which is usually nothing
-        /// (design §7). A descriptor with no local type is dropped rather than
-        /// stored under an invented one — the same rule
-        /// `SyncMetaMapping.index(from:)` applies, and for the same reason: a row
-        /// naming a type no clipboard here can serve would have a peer fetch bytes
-        /// it cannot read.
-        static func rows(
-            from meta: SyncClipMeta,
-            payloads: [RepresentationKey: Data]
-        ) -> [SQLiteRepresentationRow] {
-            meta.representations.compactMap { descriptor in
-                guard let type = RepresentationKeyMap.uti(forCanonical: descriptor.key.canonical) else {
-                    return nil
-                }
-                return SQLiteRepresentationRow(
-                    type: type,
-                    byteCount: descriptor.byteCount,
-                    bytes: payloads[descriptor.key]
-                )
+        /// Rows for content learned from a peer: the sizes it claims, and no bytes.
+        static func rows(from meta: SyncClipMeta) -> [SQLiteRepresentationRow] {
+            RepresentationKeyMap.byteCounts(from: meta.representations).map { type, byteCount in
+                SQLiteRepresentationRow(type: type, byteCount: byteCount, bytes: nil)
             }
         }
 

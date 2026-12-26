@@ -22,6 +22,35 @@
             return item
         }
 
+        /// Supplies text on demand and notes when it was asked.
+        private final class Provider: NSObject, NSPasteboardItemDataProvider {
+            var askedAt: Date?
+
+            /// Answers one request for data.
+            /// - Parameters:
+            ///   - pasteboard: The pasteboard asking, unused.
+            ///   - item: The item to fill.
+            ///   - type: The type to fill it with.
+            func pasteboard(
+                _ pasteboard: NSPasteboard?,
+                item: NSPasteboardItem,
+                provideDataForType type: NSPasteboard.PasteboardType
+            ) {
+                askedAt = Date()
+                item.setString("late", forType: type)
+            }
+        }
+
+        /// Reading may block on the owner, so the date has to precede it.
+        @Test("A capture is dated before its data is read")
+        func datedBeforeRead() throws {
+            let provider = Provider()
+            let item = NSPasteboardItem()
+            item.setDataProvider(provider, forTypes: [.string])
+            let snapshot = try #require(PasteboardReader.snapshot(of: [item], sourceBundleID: nil))
+            #expect(snapshot.capturedAt <= (try #require(provider.askedAt)))
+        }
+
         @Test("Every item's file is read, not just the first")
         func readsEveryFileURL() {
             // The bug: only `pasteboardItems.first` was ever read, and a copy of

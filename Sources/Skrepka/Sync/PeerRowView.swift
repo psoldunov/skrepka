@@ -1,10 +1,11 @@
+import SkrepkaRules
 import SkrepkaSync
 import SwiftUI
 
 /// One device in the Sync pane: what it is, what it is doing, and the two
 /// decisions the user can take about it.
 struct PeerRowView: View {
-    let peer: SyncPeerRow
+    let peer: SyncPeer
     let pair: () -> Void
     let unpair: () -> Void
     let setLivePush: (LivePushChoice) -> Void
@@ -13,10 +14,10 @@ struct PeerRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsRow(title: peer.name, subtitle: subtitle, symbol: symbol) {
+            SettingsRow(title: peer.name, subtitle: status.sentence, symbol: symbol) {
                 trailing
             }
-            if peer.isPaired {
+            if peer.paired != nil {
                 SettingsRowSeparator()
                 livePushRow
             }
@@ -33,45 +34,25 @@ struct PeerRowView: View {
         }
     }
 
-    /// One line under the name, chosen by what the user most needs to know now.
-    ///
-    /// A failure outranks a timestamp, a timestamp outranks a fingerprint. Only
-    /// one of the three is shown, because a row that stacks all of them is a row
-    /// nobody reads.
-    private var subtitle: String {
-        switch peer.link {
-        case .failed(let reason): reason
-        case .connecting: "Connecting…"
-        case .connected, .idle: settledSubtitle
+    private var status: PeerStatus {
+        guard peer.paired != nil else {
+            return PeerStatus(
+                strangerWithFingerprint: peer.id.fingerprint, isAcceptingPairing: isAcceptingPairing)
         }
-    }
-
-    private var settledSubtitle: String {
-        guard peer.isPaired else {
-            if case .seen(let isAcceptingPairing) = peer.trust, !isAcceptingPairing {
-                return "Not accepting new pairings — \(peer.fingerprint)"
-            }
-            return "On this network — \(peer.fingerprint)"
-        }
-        guard let lastSyncedAt = peer.lastSyncedAt else { return peer.fingerprint }
-        return "\(Self.exchangeSummary(peer)) · \(Self.relative(lastSyncedAt))"
-    }
-
-    private static func exchangeSummary(_ peer: SyncPeerRow) -> String {
-        let received = peer.received == 1 ? "1 item received" : "\(peer.received) items received"
-        guard peer.pushed > 0 else { return received }
-        return "\(received), \(peer.pushed) pushed"
-    }
-
-    private static func relative(_ date: Date) -> String {
-        date.formatted(.relative(presentation: .named))
+        return PeerStatus(
+            fingerprint: peer.id.fingerprint,
+            link: peer.activity.linkStatus,
+            isSighted: peer.sighting != nil,
+            lastSyncedAt: peer.activity.lastSyncedAt,
+            now: Date()
+        )
     }
 
     @ViewBuilder
     private var trailing: some View {
-        if peer.isPaired {
+        if peer.paired != nil {
             HStack(spacing: 10) {
-                StatusIndicator(state: indicator)
+                StatusIndicator(state: status.indicator)
                 Button("Unpair") { isConfirmingUnpair = true }
                     .font(SettingsMetrics.controlFont)
                     .buttonStyle(.borderless)
@@ -100,31 +81,16 @@ struct PeerRowView: View {
     }
 
     private var isAcceptingPairing: Bool {
-        guard case .seen(let accepting) = peer.trust else { return false }
-        return accepting
-    }
-
-    private var indicator: StatusIndicator.State {
-        switch peer.link {
-        case .connected: .good
-        case .connecting: .neutral
-        case .failed: .warning
-        case .idle: .neutral
-        }
+        peer.sighting?.advertisement.isAcceptingPairing == true
     }
 
     // MARK: - Live push
 
-    /// The switch, and — when it is off by default — the sentence design §11
-    /// requires beside it.
-    ///
-    /// "Universal Clipboard already does this" is something the user can act on;
-    /// a switch that is simply off, or worse disabled, is a bug report waiting
-    /// to be filed.
     private var livePushRow: some View {
         SettingsRow(
             title: "Live clipboard",
-            subtitle: livePushExplanation,
+            subtitle: peer.livePush.reason.explanation(
+                isOn: peer.livePush.isOn, isChosen: peer.livePush.isOverridden),
             symbol: "arrow.left.arrow.right"
         ) {
             Toggle(
@@ -140,26 +106,14 @@ struct PeerRowView: View {
             .accessibilityLabel("Live clipboard with \(peer.name)")
         }
     }
+}
 
-    private var livePushExplanation: String {
-        guard !peer.livePush.isOverridden else {
-            return peer.livePush.isOn
-                ? "What you copy here goes straight to this device's clipboard."
-                : "Only history is shared with this device."
-        }
-        switch peer.livePush.reason {
-        case .on:
-            return "What you copy here goes straight to this device's clipboard."
-        case .offBetweenAppleDevices:
-            return """
-                Off by default — Universal Clipboard already does this between \
-                two Apple devices. History is still shared.
-                """
-        case .offForUnrecognisedPlatform:
-            return """
-                Off by default — Skrepka does not recognise this device's \
-                system. History is still shared.
-                """
+extension PeerStatus {
+    fileprivate var indicator: StatusIndicator.State {
+        switch level {
+        case .good: .good
+        case .neutral: .neutral
+        case .warning: .warning
         }
     }
 }

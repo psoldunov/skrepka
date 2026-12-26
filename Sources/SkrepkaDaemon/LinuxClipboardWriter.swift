@@ -1,45 +1,37 @@
 import Foundation
+import SkrepkaCore
+import SkrepkaLinuxPlatform
 import SkrepkaSync
 
-/// Wire-keyed payload bytes as the targets a Linux selection is offered under.
+/// Spells a ``SkrepkaCore/PastePlan`` as the targets a Linux selection offers.
 ///
-/// The counterpart of `RepresentationKeyMap.utiKeyed(_:)`, which does the same
-/// job for a macOS pasteboard, and it lives here for the same reason that one
-/// lives in the map: there is more than one caller — the live-push write today,
-/// and `skrepka copy` — and two spellings of one mapping is how they drift.
-///
-/// ## Keyed off `canonical`, never off `origin`
-///
-/// A ``SkrepkaSync/RepresentationKey`` carries the sender's own name for the
-/// representation in `origin`, which is a macOS uniform type identifier when
-/// the sender was a Mac. Offering `public.utf8-plain-text` as an X11 selection
-/// target or a Wayland MIME type would advertise something no Linux application
-/// asks for, and the paste would come back empty with nothing saying why.
-///
-/// ## What is dropped, and why that is right
-///
-/// A key `RepresentationKeyMap` has no Linux target for is left out rather than
-/// offered under an invented name. The map refusing to name it means no Linux
-/// application would know to ask for it, and a target advertised with bytes
-/// nothing can read is worse than one that was never offered — a toolkit that
-/// picks the richest target it recognises would pick that one.
-public enum LinuxClipboardWriter {
-    /// The selection to offer, or an empty dictionary when nothing here can be.
+/// A type `RepresentationKeyMap` has no Linux target for is left out rather
+/// than offered under an invented name. No Linux application would know to ask
+/// for it, and a target advertised with bytes nothing can read is worse than
+/// one that was never offered — a toolkit that picks the richest target it
+/// recognises would pick that one.
+enum LinuxClipboardWriter {
+    /// The targets to offer, empty when the plan holds nothing Linux can name.
     ///
-    /// Empty is a real answer and the caller must check it: setting a selection
-    /// with no targets claims the clipboard and serves nothing, which loses
-    /// whatever was on it.
-    public static func targets(for payloads: [RepresentationKey: Data]) -> [String: Data] {
+    /// The caller must check for that: setting a selection with no targets
+    /// claims the clipboard and serves nothing, which loses whatever was on it.
+    ///
+    /// Files are offered as one list, in both Linux spellings. Files received
+    /// from a peer are offered as text by their local URIs rather than their
+    /// names, so that an app that asks for text first can still open them.
+    static func targets(for plan: PastePlan) -> [String: Data] {
         var targets: [String: Data] = [:]
-        for (key, data) in payloads {
-            guard !data.isEmpty,
-                let target = RepresentationKeyMap.linuxTarget(forCanonical: key.canonical)
+        for (type, data) in plan.items.first?.representations ?? [:] {
+            guard let canonical = RepresentationKeyMap.canonical(forUTI: type),
+                let target = RepresentationKeyMap.linuxTarget(forCanonical: canonical)
             else { continue }
-            // First writer wins. Two wire keys mapping to one target would be a
-            // bug in the map rather than something to resolve here, and
-            // overwriting would make which bytes survive depend on dictionary
-            // order.
-            if targets[target] == nil { targets[target] = data }
+            targets[target] = data
+        }
+        let files = plan.items.compactMap(\.fileURL)
+        targets.merge(LinuxRepresentationMap.fileListTargets(files)) { _, list in list }
+        if plan.replacesRow, !files.isEmpty {
+            let uris = files.map(\.absoluteString).joined(separator: "\n")
+            targets["text/plain;charset=utf-8"] = Data(uris.utf8)
         }
         return targets
     }

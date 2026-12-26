@@ -1,27 +1,22 @@
 import SkrepkaCore
 import SwiftUI
 
-/// The leading visual on a row.
+/// The leading visual on a row, as ``PickerRow/visual`` decided it.
 ///
-/// Anything Skrepka could render a picture of — image data, and image files —
-/// gets a real preview wide enough to recognise the picture from; a 30-point
-/// square tells you nothing about a screenshot. A copy of several files gets a
-/// stack of their own icons, the way the Dock draws a folder. Everything else
-/// gets a square kind symbol, so text rows stay compact.
+/// A picture gets a landscape tile wide enough to recognise it from; a 30-point
+/// square tells you nothing about a screenshot. Everything else gets a square
+/// one, so text rows stay compact.
 struct ClipThumbnailView: View {
-    let item: ClipSummary
-    /// Already resolved by the list, from `ThumbnailCache`. Nil means a kind
-    /// symbol — the entry has no picture, is concealed, or would not decode.
+    let row: PickerRow
+    /// The pictures ``PickerRow/visual`` calls for, front first. Empty when it
+    /// calls for none, or when the stored bytes would not decode; the row then
+    /// draws its kind's symbol.
     ///
     /// Handed in rather than looked up here so the resolution happens once per
     /// row that is actually built, and synchronously: a row that fetched its own
     /// preview asynchronously would draw a symbol first and swap it for the
     /// picture a frame later, which reads as the list flickering as it scrolls.
-    let image: NSImage?
-    /// The icons of the files this entry holds, front first, or empty when it
-    /// holds too few to stack. Resolved by the list for the same reason
-    /// ``image`` is.
-    let stackImages: [NSImage]
+    let pictures: [NSImage]
 
     /// Square side for non-image rows.
     static let symbolSide: CGFloat = 30
@@ -33,17 +28,24 @@ struct ClipThumbnailView: View {
     static let stackSize = CGSize(width: 52, height: 48)
 
     var body: some View {
-        Group {
-            if let stack = FileIconStackView(images: stackImages) {
-                stack
-            } else if let image {
-                preview(image)
-            } else {
-                symbol
-            }
+        leading
+            .overlay(alignment: .bottomTrailing) { fileCount }
+            .accessibilityLabel(row.typeLabel)
+    }
+
+    @ViewBuilder private var leading: some View {
+        switch row.visual {
+        case .preview:
+            if let picture = pictures.first { preview(picture) } else { symbol("photo") }
+        case .stack:
+            if pictures.isEmpty { symbol("doc") } else { FileIconStackView(images: pictures) }
+        case .fileIcon:
+            if let picture = pictures.first { fileIcon(picture) } else { symbol("doc") }
+        case .symbol(let kind):
+            symbol((kind ?? .text).symbolName)
+        case .lock:
+            symbol("lock.fill")
         }
-        .overlay(alignment: .bottomTrailing) { fileCount }
-        .accessibilityLabel(item.typeLabel)
     }
 
     private func preview(_ image: NSImage) -> some View {
@@ -57,8 +59,16 @@ struct ClipThumbnailView: View {
             .modifier(TileChrome())
     }
 
-    private var symbol: some View {
-        Image(systemName: item.isConcealed ? "lock.fill" : item.kind.symbolName)
+    private func fileIcon(_ image: NSImage) -> some View {
+        Image(nsImage: image)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: Self.symbolSide, height: Self.symbolSide)
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name)
             .font(.system(size: 13))
             .foregroundStyle(.secondary)
             .frame(width: Self.symbolSide, height: Self.symbolSide)
@@ -66,13 +76,9 @@ struct ClipThumbnailView: View {
             .modifier(TileChrome())
     }
 
-    /// How many files the row holds.
-    ///
-    /// Kept even beside a stack, because a stack is three icons whether the copy
-    /// held three files or thirty: it says "several", and this says how many.
     @ViewBuilder private var fileCount: some View {
-        if item.fileCount > 1, !item.isConcealed {
-            Text("\(item.fileCount)")
+        if let badge = row.badge {
+            Text("\(badge)")
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .padding(.horizontal, 4)

@@ -5,7 +5,7 @@ import Foundation
 /// There are exactly two answers and no third, because the third — "accept
 /// anything, we will check later" — is the failure this whole layer exists to
 /// prevent.
-public enum PinPolicy: Sendable, Hashable {
+enum PinPolicy: Sendable, Hashable {
     /// Accept only a leaf whose DER hashes to one of these identifiers.
     ///
     /// An empty set accepts nothing, which is the right answer for a device
@@ -46,7 +46,7 @@ extension PinPolicy {
     /// either — if the human staring at a ``ShortAuthString`` ever outlasts an
     /// idle timeout, adding a keepalive is a one-line change that comes with its
     /// own written reason rather than a hole that was always there.
-    public static let pairingMessages: Set<SyncMessageType> = [.pairRequest, .pairConfirm]
+    static let pairingMessages: Set<SyncMessageType> = [.pairRequest, .pairConfirm]
 
     /// Whether a connection made under this policy may carry `type` at all.
     ///
@@ -54,7 +54,7 @@ extension PinPolicy {
     /// caller checking it and the transport enforcing it cannot drift apart.
     /// ``pinned(_:)`` carries everything: its peer presented a certificate the
     /// user has already approved.
-    public func permits(_ type: SyncMessageType) -> Bool {
+    func permits(_ type: SyncMessageType) -> Bool {
         switch self {
         case .pinned: true
         case .pairing: Self.pairingMessages.contains(type)

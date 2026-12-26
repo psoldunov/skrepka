@@ -105,7 +105,7 @@ extension AvahiDiscovery {
     /// `STRING GetNameOwner (in STRING name)`, from the D-Bus specification's
     /// `org.freedesktop.DBus` interface, which answers
     /// `org.freedesktop.DBus.Error.NameHasNoOwner` when nothing owns the name.
-    private func avahiNameOwner() async -> String? {
+    func avahiNameOwner() async -> String? {
         do {
             let reply = try await call(
                 destination: AvahiNames.BusDaemon.name,
@@ -161,12 +161,19 @@ extension AvahiDiscovery {
     /// `AvahiDiscovery+Reconnect.swift` holds the second route — why it is
     /// dormant, what would make it fire, and how the two are kept from each
     /// spending a rebuild for one event once it does.
+    ///
+    /// A spent budget with no live browser ends the browse as failed: the owner
+    /// loss only stalled it, and a caller retries a failed browse, not a stalled one.
     func recover() async {
-        let descriptor = published
-        let wasBrowsing = browserPath != nil || !browseTasks.isEmpty
+        let descriptor = announcer == nil ? published : nil
+        let wasBrowsing = browserPath != nil || !browseTasks.isEmpty || !eventSinks.isEmpty
         guard descriptor != nil || wasBrowsing else { return }
-        if wasBrowsing, spendBrowseAttempt() {
-            restartBrowse()
+        if wasBrowsing {
+            if spendBrowseAttempt() {
+                restartBrowse()
+            } else if browserPath == nil, browseTasks.isEmpty {
+                emit(.failed(.browsingFailed(reason: "avahi-daemon kept restarting")))
+            }
         }
         if let descriptor, spendPublishAttempt() {
             await republish(descriptor)
@@ -213,23 +220,16 @@ extension AvahiDiscovery {
     private func restartBrowse() {
         for task in browseTasks { task.cancel() }
         browseTasks = []
+        finishBrowserSignals()
         browserPath = nil
         isBrowseReady = false
         // Gone with the daemon, like the service browser: nothing to free.
         forgetRecordWatches()
+        browsed.startAgain()
         startBrowse()
     }
 
-    /// Publishes again under a fresh entry group, keeping the failure sinks.
-    ///
-    /// Same reasoning as the browse: ``stopAdvertising()`` finishes the streams
-    /// ``advertisementFailures()`` handed out, and a caller whose stream ends is
-    /// entitled to conclude the advertisement is gone for good.
-    ///
-    /// The teardown itself is ``dropAdvertisement()``, which
-    /// `AvahiDiscovery+Withdrawal.swift` also gives the
-    /// ``SkrepkaSync/AdvertisementChange/republish`` case — one narrow teardown
-    /// for both of the ways an advertisement is replaced rather than ended.
+    /// Publishes again under a fresh entry group.
     private func republish(_ descriptor: ServiceDescriptor) async {
         // Awaited before `publish` creates the replacement group, so the two
         // never exist at once — see ``dropAdvertisement()``.
@@ -238,8 +238,7 @@ extension AvahiDiscovery {
             try await publish(descriptor)
         } catch {
             // Now it is a genuine loss: the record is gone and this side could
-            // not put it back. `reportLoss` finishes the failure streams, which
-            // is the honest end state.
+            // not put it back.
             reportLoss(.advertisingLost(reason: describe(error)))
         }
     }

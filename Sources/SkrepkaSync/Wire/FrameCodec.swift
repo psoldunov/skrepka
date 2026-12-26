@@ -11,11 +11,11 @@ import Foundation
 /// a codec that works on loopback and fails on a real TCP connection, and Phase
 /// 2 wraps this in a NIO `ByteToMessageDecoder` where partial frames are the
 /// normal case rather than the exception.
-public enum FrameCodec {
+enum FrameCodec {
     /// Bytes of length prefix ahead of every frame.
     static let lengthPrefixBytes = 4
 
-    public static func encode(_ message: SyncMessage) throws -> Data {
+    static func encode(_ message: SyncMessage) throws -> Data {
         let body: Data
         do {
             body = try CBOREncoder.encode(SyncMessageEncoding.value(for: message))
@@ -51,7 +51,7 @@ public enum FrameCodec {
     ///   build has never heard of; the caller logs it and reads the next frame.
     /// - ``FrameError/truncated`` means a length that cannot even hold the type
     ///   byte, which is a stream that is not on a frame boundary.
-    public static func decode(from buffer: inout Data) throws -> Frame? {
+    static func decode(from buffer: inout Data) throws -> Frame? {
         guard buffer.count >= lengthPrefixBytes else { return nil }
         let start = buffer.startIndex
 
@@ -89,7 +89,7 @@ public enum FrameCodec {
     ///
     /// Separate from ``decode(from:)`` so a caller that wants to log or count
     /// frames it cannot interpret still gets to see them go past.
-    public static func message(from frame: Frame) throws -> SyncMessage {
+    static func message(from frame: Frame) throws -> SyncMessage {
         do {
             return try SyncMessageDecoding.message(
                 ofType: frame.type,
@@ -102,7 +102,7 @@ public enum FrameCodec {
 
     /// The two steps together, for a caller with no interest in frames it
     /// cannot read.
-    public static func decodeMessage(from buffer: inout Data) throws -> SyncMessage? {
+    static func decodeMessage(from buffer: inout Data) throws -> SyncMessage? {
         guard let frame = try decode(from: &buffer) else { return nil }
         return try message(from: frame)
     }

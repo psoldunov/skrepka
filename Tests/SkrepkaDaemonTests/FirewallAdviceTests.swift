@@ -1,5 +1,5 @@
 import Foundation
-import SkrepkaIPC
+import SkrepkaRules
 import Testing
 
 /// Which firewall a distribution ships, and the command that opens Skrepka's

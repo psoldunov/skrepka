@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -6,7 +7,7 @@ import Testing
 /// Launch at login when the entry is not only the user's: a `.deb`, an `.rpm`
 /// or a NixOS system puts it in `$XDG_CONFIG_DIRS/autostart`, where the
 /// freedesktop Autostart spec says the user's own directory overrides it.
-@Suite("Settings: the autostart entry across directories")
+@Suite("Settings: the autostart entry across directories", .temporaryFolders)
 struct AutostartEntryTests {
     static let packaged = """
         [Desktop Entry]
@@ -20,14 +21,12 @@ struct AutostartEntryTests {
     /// A user directory and two system directories under one temporary root,
     /// removed when the test ends.
     struct Layout {
-        let root: URL
         let user: URL
         let systems: [URL]
 
+        /// Places a user entry and two system entries in the test's folder.
         init() {
-            let root = FileManager.default.temporaryDirectory
-                .appendingPathComponent("skrepka-autostart-\(UUID().uuidString)")
-            self.root = root
+            let root = TemporaryFolders.path("autostart")
             user = root.appendingPathComponent("home/autostart").appendingPathComponent(
                 AutostartFile.fileName)
             systems = ["etc-xdg", "usr-etc-xdg"].map {
@@ -44,16 +43,11 @@ struct AutostartEntryTests {
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try text.write(to: file, atomically: true, encoding: .utf8)
         }
-
-        func remove() {
-            try? FileManager.default.removeItem(at: root)
-        }
     }
 
     @Test("a system entry with no user entry reads as on")
     func systemEntryIsOn() throws {
         let layout = Layout()
-        defer { layout.remove() }
         try layout.write(Self.packaged, to: layout.systems[1])
         #expect(layout.entry().status.isEnabled)
     }
@@ -61,7 +55,6 @@ struct AutostartEntryTests {
     @Test("turning a system entry off hides it from the user's directory and leaves it alone")
     func disablingSystemEntry() throws {
         let layout = Layout()
-        defer { layout.remove() }
         try layout.write(Self.packaged, to: layout.systems[0])
         let entry = layout.entry()
 
@@ -78,7 +71,6 @@ struct AutostartEntryTests {
     @Test("turning on a system entry that is already on writes nothing")
     func enablingSystemEntryIsQuiet() throws {
         let layout = Layout()
-        defer { layout.remove() }
         try layout.write(Self.packaged, to: layout.systems[0])
 
         #expect(layout.entry().setEnabled(true) == AutostartStatus(isEnabled: true))
@@ -88,7 +80,6 @@ struct AutostartEntryTests {
     @Test("the user's entry wins over a system one")
     func userEntryWins() throws {
         let layout = Layout()
-        defer { layout.remove() }
         try layout.write(Self.packaged, to: layout.systems[0])
         try layout.write(AutostartFile.disabling(Self.packaged, executable: "/x"), to: layout.user)
         #expect(!layout.entry().status.isEnabled)
@@ -97,7 +88,6 @@ struct AutostartEntryTests {
     @Test("the first system directory with the entry wins over later ones")
     func systemPrecedence() throws {
         let layout = Layout()
-        defer { layout.remove() }
         try layout.write(AutostartFile.disabling(Self.packaged, executable: "/x"), to: layout.systems[0])
         try layout.write(Self.packaged, to: layout.systems[1])
         #expect(!layout.entry().status.isEnabled)
@@ -106,7 +96,6 @@ struct AutostartEntryTests {
     @Test("with no entry anywhere, on writes a fresh one for this executable")
     func freshEntry() throws {
         let layout = Layout()
-        defer { layout.remove() }
         #expect(!layout.entry().status.isEnabled)
         #expect(layout.entry().setEnabled(true) == AutostartStatus(isEnabled: true))
         let user = try String(contentsOf: layout.user, encoding: .utf8)

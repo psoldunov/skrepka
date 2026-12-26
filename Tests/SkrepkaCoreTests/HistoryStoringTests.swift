@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaCore
@@ -13,8 +14,8 @@ import Testing
 /// - **The schema is defined twice.** A column added on one side and forgotten on
 ///   the other is the failure mode; ``everyStoredColumnSurvivesARoundTrip``
 ///   reads every one of them back.
-/// - **Each conformance owns its own mapping.** `ClipRecordMapping` and
-///   `SyncMetaMapping` belong to SwiftData, `SQLiteClipMapping` to SQLite;
+/// - **Each conformance owns its own mapping.** `ClipRecordMapping` belongs to
+///   SwiftData, `SQLiteClipRow` to SQLite;
 ///   ``theIndexDescribesWhatAPeerNeeds`` in `HistoryStoringSyncTests` compares
 ///   what the two produce against the same fixture.
 /// - **Semantics can drift** — sort order, what a nil column means, transaction
@@ -24,7 +25,7 @@ import Testing
 /// The sync surface is in `HistoryStoringSyncTests.swift`, paired peers in
 /// `HistoryStoringPairingTests.swift` and the files a multi-file copy holds in
 /// `HistoryStoringSelectionTests.swift` — all extensions of this suite.
-@Suite("History storing, against every engine")
+@Suite("History storing, against every engine", .temporaryFolders)
 struct HistoryStoringTests {
     static func makeStore(
         _ engine: HistoryStoreEngine,
@@ -166,12 +167,11 @@ struct HistoryStoringTests {
         #expect(!summary.hasThumbnail)
 
         // A row that names no device is described as this one's, and a pin that
-        // was never written falls back to createdAt rather than to the clock.
+        // was never written loses to any that was.
         await store.setLocalDeviceID(EngineFixtures.localDevice)
         let meta = try #require(try await store.syncIndex(since: nil).first)
         #expect(meta.originDeviceID == EngineFixtures.localDevice)
-        #expect(meta.isPinned.deviceID == EngineFixtures.localDevice)
-        #expect(meta.isPinned.timestamp == EngineFixtures.at(1))
+        #expect(meta.isPinned == .neverPinned(on: EngineFixtures.localDevice))
     }
 
     // MARK: - Deletion, and the difference from eviction

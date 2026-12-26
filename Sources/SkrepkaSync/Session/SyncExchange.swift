@@ -6,20 +6,31 @@ import Foundation
 /// the part with rules in it and the link is the part with a socket in it.
 /// Everything here is derived from two indexes and a plan, so a reader checking
 /// "can this resurrect something the user deleted" has one file to read.
-public struct SyncExchange: Sendable {
-    public let runtime: SyncRuntime
-    public let initiator: SyncInitiator
+struct SyncExchange: Sendable {
+    let runtime: SyncRuntime
+    let initiator: SyncInitiator
     /// An item to fetch before any other, whatever its age — the one a peer
     /// just pushed without its bytes. See ``PeerLink/fetchPushed(_:)``.
-    public let priority: String?
+    let priority: String?
     /// Told about every item whose bytes this exchange fetched and stored,
-    /// with the bytes it fetched.
+    /// with those bytes, and about ``priority`` with all of its bytes that are
+    /// held, fetched now or not.
     private let onFetched: LivePushSink
     /// Bytes this exchange may fetch — ``PeerLink/payloadBudgetPerSync``
     /// outside a test.
     let budget: Int
+    /// The committed learned count and any failure that followed during payload fetching.
+    struct Outcome: Sendable {
+        let learned: Int
+        let payloadFailure: (any Error)?
+    }
 
-    public init(
+    /// Creates an exchange with the normal payload budget.
+    /// - Parameter runtime: The receiving device's sync services.
+    /// - Parameter initiator: The established peer connection.
+    /// - Parameter priority: A pushed hash to fetch first, if present.
+    /// - Parameter onFetched: Receives completed payloads.
+    init(
         runtime: SyncRuntime,
         initiator: SyncInitiator,
         priority: String? = nil,
@@ -34,6 +45,12 @@ public struct SyncExchange: Sendable {
         )
     }
 
+    /// Creates an exchange with an explicit payload budget.
+    /// - Parameter runtime: The receiving device's sync services.
+    /// - Parameter initiator: The established peer connection.
+    /// - Parameter priority: A pushed hash to fetch first, if present.
+    /// - Parameter budget: Maximum payload bytes to fetch.
+    /// - Parameter onFetched: Receives completed payloads.
     init(
         runtime: SyncRuntime,
         initiator: SyncInitiator,
@@ -48,31 +65,35 @@ public struct SyncExchange: Sendable {
         self.onFetched = onFetched
     }
 
-    /// Runs the exchange and answers how many items this device did not have
-    /// before.
+    /// Runs an index exchange and fetches missing payloads.
+    /// - Returns: Committed learned count and any subsequent payload failure.
+    /// - Throws: Index retrieval or merge failures, or `CancellationError` before merging.
     ///
     /// **The whole index, every time, rather than a cursor.** A cursor would
     /// save the peer describing items this device already has, and it would buy
     /// that with a rule about which of `createdAt` and `deletedAt` it advances
     /// against and what happens to the items an interrupted round never reached.
-    /// The local half of the merge reads the full local index regardless —
-    /// `MergeEngine` needs all of it — so the saving is one direction of a few
-    /// hundred bytes per item, once every ``PeerLink/resyncInterval``. Re-asking
-    /// is also what makes the payload fetch self-healing: an item the budget
+    /// Re-asking also makes payload fetching self-healing: an item the budget
     /// skipped is offered again next round and picked up then.
-    public func run() async throws -> Int {
+    ///
+    /// The local index is read after the offer arrives: the exchange takes real
+    /// time, and anything copied during it belongs in the merge.
+    func run() async throws -> Outcome {
         let offer = try await initiator.requestIndex(since: nil)
-        // Read after the offer arrives rather than before it: the exchange takes
-        // real time, and anything captured locally during it belongs in the
-        // merge's picture of what this device holds.
+        try Task.checkCancellation()
         let (localItems, plan) = try await runtime.store.mergeRemote(
             items: offer.items, tombstones: offer.tombstones, receivedAt: Date()
         )
-        try await fetchPayloads(offered: offer.items, holding: localItems, after: plan)
-        return plan.count { action in
-            if case .insert = action { return true }
+        let learned = plan.count {
+            if case .insert = $0 { return true }
             return false
         }
+        do {
+            try await fetchPayloads(offered: offer.items, holding: localItems, after: plan)
+        } catch {
+            return Outcome(learned: learned, payloadFailure: error)
+        }
+        return Outcome(learned: learned, payloadFailure: nil)
     }
 
     // MARK: - Payloads
@@ -126,7 +147,10 @@ public struct SyncExchange: Sendable {
                 !available.contains($0.key)
                     && FileSyncLimit.admits($0, under: fileLimit)
             }
-            guard !missing.isEmpty else { continue }
+            guard !missing.isEmpty else {
+                try await handOn(meta)
+                continue
+            }
             // Ended however the fetch ends, and only once the bytes are stored,
             // so a row's bar gives way to the finished row rather than to
             // "not synced yet" for the moment in between.
@@ -140,6 +164,14 @@ public struct SyncExchange: Sendable {
         }
     }
 
+    /// Fetches missing bytes, discards relays, and captures accepted payloads.
+    /// - Parameters:
+    ///   - missing: Representations to fetch.
+    ///   - meta: The offered clip.
+    ///   - fileLimit: Maximum allowed file bytes.
+    ///   - budget: Remaining bytes, reduced by each fetch.
+    /// - Throws: Fetch or store failures, including `CancellationError` before capture.
+    /// Bytes first distinguish a relay from a file: the index names files by display name alone.
     private func fetchAndStore(
         _ missing: [RepresentationDescriptor],
         of meta: SyncClipMeta,
@@ -147,15 +179,27 @@ public struct SyncExchange: Sendable {
         budget: inout Int
     ) async throws {
         let fetched = try await fetch(missing, of: meta, fileLimit: fileLimit, budget: &budget)
-        guard !fetched.isEmpty else { return }
-        // The bytes are the first point at which a relay can be told from a
-        // file: an index entry names its files by display name alone.
+        guard !fetched.isEmpty else { return try await handOn(meta) }
+        try Task.checkCancellation()
         if UniversalClipboardRelay.isRelay(meta, payloads: fetched) {
             try await runtime.store.discardRelay(meta, by: runtime.deviceID, at: Date())
             return
         }
         guard try await runtime.store.capture(meta, payloads: fetched) else { return }
-        await onFetched(meta, fetched)
+        try await handOn(meta, fetched: fetched)
+    }
+
+    /// Reports an item and the bytes just fetched for it. The pushed one is
+    /// completed from the history, which may have held some or all of it.
+    private func handOn(_ meta: SyncClipMeta, fetched: [RepresentationKey: Data] = [:]) async throws {
+        var payloads = fetched
+        if meta.contentHash == priority {
+            for key in meta.representations.map(\.key) where payloads[key] == nil {
+                payloads[key] = try await runtime.store.payload(for: meta.contentHash, key: key)
+            }
+        }
+        guard !payloads.isEmpty else { return }
+        await onFetched(meta, payloads)
     }
 
     private func fetchOrder(_ offered: [SyncClipMeta]) -> [SyncClipMeta] {
@@ -247,7 +291,7 @@ public struct SyncExchange: Sendable {
             case .insert(let meta):
                 guard !meta.isConcealed else { break }
                 held.insert(meta.contentHash)
-            case .deleteLocally(let contentHash): held.remove(contentHash)
+            case .deleteLocally(let contentHash), .evictLocally(let contentHash, _): held.remove(contentHash)
             case .bumpCreatedAt, .applyPin, .recordTombstone, .dropTombstone: break
             }
         }

@@ -76,6 +76,26 @@
             )
         }
 
+        /// Moves a paired peer's name and platform to what it proved inside the
+        /// tunnel. Does nothing for a device that is not paired: the `WHERE`
+        /// matches no row.
+        /// - Parameter identity: The name and platform proved by the peer.
+        public func refreshPeerIdentity(_ identity: PeerIdentity) throws {
+            try database.run(
+                """
+                UPDATE paired_device SET device_name = ?, platform_raw = ?
+                WHERE device_id = ? AND (device_name != ? OR platform_raw != ?)
+                """,
+                [
+                    .value(identity.deviceName),
+                    .value(identity.platform.rawValue),
+                    .value(identity.deviceID.hex),
+                    .value(identity.deviceName),
+                    .value(identity.platform.rawValue),
+                ]
+            )
+        }
+
         /// Forgets a peer and its high-water mark — a forgotten device is a
         /// stranger again, which is what makes re-pairing mean anything.
         ///

@@ -29,6 +29,16 @@ public struct SessionProbe: Sendable {
         public let desktop: String?
         public let problem: LinuxCaptureProblem?
 
+        /// The named display has not answered; the daemon will keep trying.
+        public var displayWaitMessage: String? {
+            guard backend == nil,
+                x11Display != nil || (waylandDisplay != nil && waylandGlobals.isEmpty)
+            else { return nil }
+            let names = [waylandDisplay.map { "WAYLAND_DISPLAY=\($0)" }, x11Display.map { "DISPLAY=\($0)" }]
+                .compactMap { $0 }.joined(separator: ", ")
+            return "No clipboard display is answering (\(names)). Skrepka keeps trying every 30 seconds."
+        }
+
         /// Whether the X11 backend was chosen while a Wayland session was
         /// running — the lossy path, per the phase plan, because XWayland only
         /// sees what XWayland clients put on the clipboard.
@@ -120,21 +130,23 @@ public struct SessionProbe: Sendable {
     /// the chosen backend would make the two impossible to test apart.
     public func run(environment: [String: String] = ProcessInfo.processInfo.environment) -> Report {
         let waylandDisplay = environment["WAYLAND_DISPLAY"]
-        // The name from `environment`, not from the process's own — otherwise
-        // `run(environment:)` would only appear to take an argument.
         let globals = waylandDisplay.map { WaylandGlobals.enumerate(displayName: $0) } ?? []
         let x11Display = environment["DISPLAY"]
         if x11Display != nil { _ = XClipboardSession.installIOErrorHandler }
 
-        return Self.decide(
+        let report = Self.decide(
             waylandGlobals: globals,
             waylandDisplay: waylandDisplay,
-            // A `DISPLAY` that nothing answers is worse than no `DISPLAY` at
-            // all: it would send the chooser down the X11 path to fail there
-            // instead of reporting an unwatchable session. So the variable is
-            // only believed once a connection has actually opened.
             x11Display: x11Display.flatMap { XDisplayProbe.canConnect($0) ? $0 : nil },
             desktop: environment["XDG_CURRENT_DESKTOP"]
+        )
+        return Report(
+            backend: report.backend,
+            waylandGlobals: globals,
+            waylandDisplay: waylandDisplay,
+            x11Display: x11Display,
+            desktop: report.desktop,
+            problem: report.problem
         )
     }
 }

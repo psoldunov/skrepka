@@ -73,9 +73,5 @@ public enum SyncTLSError: Error, Sendable, Hashable, CustomStringConvertible {
 /// the raw name keeps ``SyncTLSError`` free of a `NIOSSL` import in every file
 /// that catches one.
 public struct TLSVersionDescription: Sendable, Hashable {
-    public let rawValue: String
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
+    let rawValue: String
 }

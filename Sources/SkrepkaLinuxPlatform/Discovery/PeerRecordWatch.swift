@@ -1,79 +1,80 @@
 import Foundation
 import SkrepkaSync
 
-/// What one peer's TXT record browser has said so far, and what the next
-/// signal from it means.
-///
-/// ## Why a record browser at all
-///
-/// A Mac opens its pairing window by rewriting its TXT record **in place** —
-/// `DNSServiceUpdateRecord` adds `pair=<port>` — and avahi's `ServiceBrowser`
-/// says nothing about that: `avahi-core/browse-service.c` keys on the PTR
-/// record alone, and the PTR did not change. A one-shot resolve at `ItemNew`
-/// therefore froze every Mac's record as it was when it was first seen, and a
-/// Mac that started pairing afterwards stayed "not accepting pairings" on this
-/// side for good. A long-lived `RecordBrowser` on the instance's TXT record is
-/// the change feed avahi does offer.
-///
-/// ## The rules, from how avahi's cache reports a change
-///
-/// - **The latest `ItemNew` is the record.** A fresh browser replays the
-///   cached record first, and a cache-flush update arrives as `ItemNew` for the
-///   new rdata before `ItemRemove` for the old one (`avahi-core/cache.c`).
-/// - **An `ItemRemove` only matters for the current rdata**, and even then it
-///   reports nothing: the old record expiring behind a newer one is exactly the
-///   second half of an update, and a peer that really left is the service
-///   browser's `ItemRemove` to report, not this one's.
-/// - **Only a change is news.** The same advertisement arriving again — a
-///   re-announcement, the replay after a restart — is not reported twice.
-///
-/// A value type rather than state on the actor, so the rules above are tested
-/// without a daemon.
+/// Tracks the TXT records Avahi still holds, including records reused during a cache flush.
 struct PeerRecordWatch: Sendable, Hashable {
-    /// What the next `ItemNew` means to a caller.
     enum Outcome: Sendable, Hashable {
         case unchanged
         case changed(PeerAdvertisement)
         case unreadable(AdvertisementError)
     }
 
-    /// The browse result the watch belongs to, carried so a change can be
-    /// reported as the same peer with a new advertisement.
-    let peer: DiscoveredPeer
-    /// The rdata of the record avahi currently holds, or nil before the first
-    /// `ItemNew` and after the current record expired.
-    let current: [UInt8]?
-    /// The advertisement last reported, so an unchanged one is not reported
-    /// again.
-    let reported: PeerAdvertisement?
+    /// One cache entry; identical bytes on another interface expire independently.
+    struct Record: Sendable, Hashable {
+        let rdata: [UInt8]
+        let interfaceIndex: Int32
+        let networkProtocol: Int32
+    }
 
-    init(peer: DiscoveredPeer, current: [UInt8]? = nil, reported: PeerAdvertisement? = nil) {
+    let peer: DiscoveredPeer
+    let current: [UInt8]?
+    let reported: PeerAdvertisement?
+    let records: [Record]
+
+    /// Creates a watch for a peer, optionally preserving its cache entries and last report.
+    init(
+        peer: DiscoveredPeer,
+        current: [UInt8]? = nil,
+        reported: PeerAdvertisement? = nil,
+        records: [Record] = []
+    ) {
         self.peer = peer
         self.current = current
         self.reported = reported
+        self.records = records
     }
 
-    /// A record arrived.
-    func arriving(_ rdata: [UInt8]) -> (watch: PeerRecordWatch, outcome: Outcome) {
-        guard rdata != current else { return (self, .unchanged) }
+    /// Adds the bytes reported on an interface and protocol, returning any new advertisement.
+    func arriving(
+        _ rdata: [UInt8], on interfaceIndex: Int32 = 0, protocol networkProtocol: Int32 = 0
+    ) -> (watch: PeerRecordWatch, outcome: Outcome) {
+        let record = Record(rdata: rdata, interfaceIndex: interfaceIndex, networkProtocol: networkProtocol)
+        guard !records.contains(record) else { return (self, .unchanged) }
+        return reading(rdata, records: records + [record])
+    }
+
+    /// Removes one cache entry and restores a surviving record if the latest one expired.
+    /// Avahi refreshes identical cached bytes without ItemNew, so a quick reversal
+    /// can be reported only by removal of the intermediate record.
+    func leaving(
+        _ rdata: [UInt8], on interfaceIndex: Int32 = 0, protocol networkProtocol: Int32 = 0
+    ) -> PeerRecordWatch {
+        let record = Record(rdata: rdata, interfaceIndex: interfaceIndex, networkProtocol: networkProtocol)
+        let standing = records.filter { $0 != record }
+        if rdata == current, !standing.contains(where: { $0.rdata == rdata }) {
+            if let last = standing.last { return reading(last.rdata, records: standing).watch }
+            return PeerRecordWatch(peer: peer, reported: reported, records: standing)
+        }
+        return PeerRecordWatch(peer: peer, current: current, reported: reported, records: standing)
+    }
+
+    /// Decodes bytes from standing records, preserving the last readable advertisement on failure.
+    private func reading(
+        _ rdata: [UInt8], records: [Record]
+    ) -> (watch: PeerRecordWatch, outcome: Outcome) {
         let advertisement: PeerAdvertisement
         do {
             advertisement = try PeerAdvertisement(dnsSDWireFormat: Data(rdata))
         } catch {
             let reason = (error as? AdvertisementError) ?? .malformedRecord(reason: "\(error)")
-            return (PeerRecordWatch(peer: peer, current: rdata, reported: reported), .unreadable(reason))
+            let next = PeerRecordWatch(peer: peer, current: rdata, reported: reported, records: records)
+            return (next, .unreadable(reason))
         }
-        let next = PeerRecordWatch(peer: peer, current: rdata, reported: advertisement)
+        let next = PeerRecordWatch(peer: peer, current: rdata, reported: advertisement, records: records)
         return (next, advertisement == reported ? .unchanged : .changed(advertisement))
     }
 
-    /// A record expired or was withdrawn.
-    func leaving(_ rdata: [UInt8]) -> PeerRecordWatch {
-        guard rdata == current else { return self }
-        return PeerRecordWatch(peer: peer, current: nil, reported: reported)
-    }
-
-    /// The browse result to report a changed advertisement under.
+    /// Returns this peer carrying a changed advertisement.
     func changedPeer(_ advertisement: PeerAdvertisement) -> DiscoveredPeer {
         DiscoveredPeer(
             instanceName: peer.instanceName,

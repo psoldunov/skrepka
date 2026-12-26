@@ -74,6 +74,7 @@ RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
 		ca-certificates \
 		curl \
+		dbus \
 		git \
 		grim \
 		libgtk-4-dev \

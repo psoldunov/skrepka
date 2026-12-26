@@ -159,12 +159,11 @@ extension AvahiDiscovery {
             guard let states = await subscribeToServerState() else { return }
             let built = busGeneration
             busGeneration = await session.generation
-            // Never on the first pass. Nothing has been built yet, and the
-            // first connection is a change from ``busGeneration``'s zero that
-            // would otherwise read as a bus that went away.
             if isReconnect { await handleWatchEnding(builtOn: built) }
             isReconnect = true
+            let ownerWatch = await watchOwner()
             await readServerStates(states)
+            ownerWatch?.cancel()
             guard !Task.isCancelled, await pauseBeforeRetrying() else { return }
         }
     }

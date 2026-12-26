@@ -121,7 +121,8 @@ over raw SQLite is not free.
   mode.
 - **Each conformance owns its own mapping.** `ClipRecordMapping` and
   `SyncMetaMapping` belong to the SwiftData side; the SQLite side writes its
-  own.
+  own. (`SyncMetaMapping` was removed later: both stores now go through
+  `ClipState` and `HistoryRules`.)
 - **Semantics can drift** — sort stability, what a nil column means,
   transaction boundaries.
 

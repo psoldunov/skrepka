@@ -49,8 +49,6 @@ struct CLIConfigTests {
     @Test("the file limit and paste lines read as a person would say them")
     func fileLimitAndPasteWording() {
         #expect(SettingsReport.fileLimit(0).hasPrefix("off"))
-        #expect(SettingsReport.megabytes(5 * 1024 * 1024) == "5 MB")
-        #expect(SettingsReport.megabytes(1024 * 1024 * 25 / 2) == "12.5 MB")
         #expect(SettingsReport.paste(.init(isAutomatic: false)).hasPrefix("off"))
     }
 

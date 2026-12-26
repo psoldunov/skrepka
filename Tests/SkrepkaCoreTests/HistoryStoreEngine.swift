@@ -1,8 +1,8 @@
 import Foundation
-import SkrepkaSync
 import Testing
 
 @testable import SkrepkaCore
+@testable import SkrepkaSync
 
 /// Every history store this build has, as one interchangeable surface.
 ///
@@ -36,8 +36,15 @@ protocol HistoryStoreConforming: Sendable {
     func livePushCreatedAt(for item: ClipItem) async -> Date?
     func syncIndex(since cursor: Date?) async throws -> [SyncClipMeta]
     func applyRemote(_ actions: [MergeAction]) async throws
+    @discardableResult
+    func mergeRemote(
+        items: [SyncClipMeta], tombstones: [Tombstone], receivedAt: Date
+    ) async throws -> (localItems: [SyncClipMeta], actions: [MergeAction])
     func tombstones(since cursor: Date?) async throws -> [Tombstone]
     func recordTombstone(_ tombstone: Tombstone) async throws
+
+    /// `now` is explicit for the reason `asOf` is below.
+    @discardableResult func sweepRetention(now: Date) async throws -> Int
 
     /// Housekeeping `HistoryStoring` never asks for, because a transport has no
     /// business scheduling it — but both engines have to do it and both have to
@@ -53,6 +60,7 @@ protocol HistoryStoreConforming: Sendable {
     func pairedPeers() async throws -> [PairedPeer]
     func pairedPeer(_ deviceID: SyncDeviceID) async throws -> PairedPeer?
     func savePairedPeer(_ peer: PairedPeer) async throws
+    func refreshPeerIdentity(_ identity: PeerIdentity) async throws
     func forgetPairedPeer(_ deviceID: SyncDeviceID) async throws
     func highestProtocolVersion(for deviceID: SyncDeviceID) async throws -> ProtocolVersion?
     func recordProtocolVersion(_ version: ProtocolVersion, for deviceID: SyncDeviceID) async throws

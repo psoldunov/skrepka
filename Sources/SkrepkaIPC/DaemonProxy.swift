@@ -9,13 +9,8 @@ import Logging
 /// Calls the daemon, one typed method per bus member.
 ///
 /// Holds a connection rather than opening one per call, because `DBusClient`'s
-/// connection API is scoped — see ``SkrepkaBus/withDaemon(logger:_:)``, which is
+/// connection API is scoped — see ``SkrepkaBus/withDaemon(_:)``, which is
 /// how a caller gets one of these.
-///
-/// Every method here is the same three steps: build a method call, send it,
-/// read one value out of the reply. The steps are worth keeping visible rather
-/// than folded into a generic helper, because the interesting part of each is
-/// the argument types, which is exactly what a generic helper hides.
 public struct DaemonProxy: Sendable {
     let connection: DBusClient.Connection
     private let session: BusSession?
@@ -26,7 +21,7 @@ public struct DaemonProxy: Sendable {
     ///     A call that fails in a way only a dead transport explains
     ///     ``BusSession/invalidate()``s it, so the next caller opens a fresh
     ///     connection rather than reusing a corpse. Nil — the default — is the
-    ///     CLI path: ``SkrepkaBus/withDaemon(logger:_:)`` scopes the connection
+    ///     CLI path: ``SkrepkaBus/withDaemon(_:)`` scopes the connection
     ///     to one command and tears it down on the way out, so there is nothing
     ///     for a later call to inherit.
     ///   - timeout: How long one member call waits for its reply.
@@ -50,53 +45,51 @@ public struct DaemonProxy: Sendable {
     /// reads exactly like a daemon that is not running, and this distinguishes
     /// them in one round trip.
     public func interfaceVersion() async throws -> UInt32 {
-        let reply = try await call(SkrepkaInterface.Member.interfaceVersion)
-        guard case .uint32(let version) = reply.first else {
-            throw IPCError.unexpectedReply(member: SkrepkaInterface.Member.interfaceVersion)
-        }
-        return version
+        try await invoke(SkrepkaInterface.Member.interfaceVersion, ())
     }
 
     /// History, newest first with pinned entries hoisted. `limit` of 0 is every
     /// entry.
     public func history(limit: UInt32 = 0) async throws -> HistoryDocument {
-        try await document(HistoryDocument.self, SkrepkaInterface.Member.history, .uint32(limit))
+        try await invoke(SkrepkaInterface.Member.history, limit)
     }
 
+    /// Reads known peers and devices currently visible on the network.
     public func peers() async throws -> PeersDocument {
-        try await document(PeersDocument.self, SkrepkaInterface.Member.peers)
+        try await invoke(SkrepkaInterface.Member.peers, ())
     }
 
+    /// Reads the daemon’s session and sync diagnostics.
     public func diagnostics() async throws -> DiagnosticsDocument {
-        try await document(DiagnosticsDocument.self, SkrepkaInterface.Member.diagnostics)
+        try await invoke(SkrepkaInterface.Member.diagnostics, ())
     }
 
     // MARK: - Acting
 
+    /// Copies the selected entry using its stored representations.
     public func copy(_ selector: ClipSelector) async throws -> ActionDocument {
-        try await document(
-            ActionDocument.self, SkrepkaInterface.Member.copy, .string(selector.wireValue))
+        try await invoke(SkrepkaInterface.Member.copy, selector)
     }
 
+    /// Records the clipboard change observed by a client.
     public func submit(_ request: SubmitRequest) async throws -> ActionDocument {
-        let json = try SkrepkaDocumentCoding.encode(request)
-        return try await document(ActionDocument.self, SkrepkaInterface.Member.submit, .string(json))
+        try await invoke(SkrepkaInterface.Member.submit, request)
     }
 
+    /// Requests an immediate index exchange and reports the outcome.
     public func syncNow() async throws -> ActionDocument {
-        try await document(ActionDocument.self, SkrepkaInterface.Member.syncNow)
+        try await invoke(SkrepkaInterface.Member.syncNow, ())
     }
 
+    /// Forgets the device identified by the given fingerprint.
     public func unpair(fingerprint: String) async throws -> ActionDocument {
-        try await document(
-            ActionDocument.self, SkrepkaInterface.Member.unpair, .string(fingerprint))
+        try await invoke(SkrepkaInterface.Member.unpair, fingerprint)
     }
 
     /// `choice` is one of ``PeerDocument/LivePushChoiceName``. Needs interface
     /// version 2 — see ``interfaceVersion()``.
     public func setLivePush(device: String, choice: String) async throws -> ActionDocument {
-        try await document(
-            ActionDocument.self, SkrepkaInterface.Member.setLivePush, .string(device), .string(choice))
+        try await invoke(SkrepkaInterface.Member.setLivePush, (device, choice))
     }
 
     /// This proxy, waiting `timeout` for each reply instead.
@@ -110,27 +103,24 @@ public struct DaemonProxy: Sendable {
 
     // MARK: - Pairing
 
+    /// Opens the pairing listener for the requested duration, or its default when zero.
     public func openPairing(seconds: UInt32) async throws -> PairingWindowDocument {
-        try await document(
-            PairingWindowDocument.self, SkrepkaInterface.Member.openPairing, .uint32(seconds))
+        try await invoke(SkrepkaInterface.Member.openPairing, seconds)
     }
 
+    /// Closes the pairing listener and reports success even if it was already closed.
     public func closePairing() async throws -> ActionDocument {
-        try await document(ActionDocument.self, SkrepkaInterface.Member.closePairing)
+        try await invoke(SkrepkaInterface.Member.closePairing, ())
     }
 
+    /// Dials the peer identified by its fingerprint and returns its pairing proposal.
     public func pair(with fingerprint: String) async throws -> PairingProposalDocument {
-        try await document(
-            PairingProposalDocument.self, SkrepkaInterface.Member.pairWith, .string(fingerprint))
+        try await invoke(SkrepkaInterface.Member.pairWith, fingerprint)
     }
 
+    /// Accepts or refuses the waiting proposal for the given device ID.
     public func confirmPairing(deviceID: String, accept: Bool) async throws -> ActionDocument {
-        try await document(
-            ActionDocument.self,
-            SkrepkaInterface.Member.confirmPairing,
-            .string(deviceID),
-            .boolean(accept)
-        )
+        try await invoke(SkrepkaInterface.Member.confirmPairing, (deviceID, accept))
     }
 
     /// Every pairing a peer starts against this device, until the caller stops
@@ -150,29 +140,29 @@ public struct DaemonProxy: Sendable {
     /// Subscribing first cannot lose one: a subscriber with no rule yet simply
     /// has nothing delivered to it.
     public func pairingRequests() async throws -> AsyncStream<PairingProposalDocument> {
-        let signals = await connection.subscribeToSignal(
+        try await subscribe(SkrepkaInterface.Signal.pairingRequested)
+    }
+
+    // MARK: - Plumbing
+
+    /// Subscribes locally before asking the bus to route the signal, then
+    /// skips any unreadable broadcast without closing the stream.
+    func subscribe<Value>(_ signal: BusSignal<Value>) async throws -> AsyncStream<Value> {
+        let messages = await connection.subscribeToSignal(
             interface: SkrepkaInterface.name,
-            member: SkrepkaInterface.Signal.pairingRequested
+            member: signal.name
         )
         let rule = """
             type='signal',sender='\(SkrepkaInterface.busName)',\
             interface='\(SkrepkaInterface.name)',\
-            member='\(SkrepkaInterface.Signal.pairingRequested)'
+            member='\(signal.name)'
             """
         try await addMatch(rule)
         return AsyncStream { continuation in
             let task = Task {
-                for await message in signals {
-                    guard case .string(let json) = message.body.first else { continue }
-                    // A signal this build cannot read is skipped rather than
-                    // ending the stream: the next one may be from a member it
-                    // does understand, and a CLI waiting to pair should not
-                    // exit because one malformed broadcast arrived.
-                    guard
-                        let proposal = try? SkrepkaDocumentCoding.decode(
-                            PairingProposalDocument.self, from: json)
-                    else { continue }
-                    continuation.yield(proposal)
+                for await message in messages {
+                    guard let value = try? signal.body.decode(message.body[...]) else { continue }
+                    continuation.yield(value)
                 }
                 continuation.finish()
             }
@@ -180,9 +170,8 @@ public struct DaemonProxy: Sendable {
         }
     }
 
-    // MARK: - Plumbing
-
-    func addMatch(_ rule: String) async throws {
+    /// Asks the bus to route matching signals to this connection.
+    private func addMatch(_ rule: String) async throws {
         _ = try await send(
             DBusRequest.createMethodCall(
                 destination: "org.freedesktop.DBus",
@@ -195,19 +184,17 @@ public struct DaemonProxy: Sendable {
         )
     }
 
-    func document<Document: SkrepkaDocument>(
-        _ type: Document.Type,
-        _ member: String,
-        _ arguments: DBusValue...
-    ) async throws -> Document {
-        let reply = try await call(member, arguments)
-        guard case .string(let json) = reply.first else {
-            throw IPCError.unexpectedReply(member: member)
+    /// Sends the operation's typed input and decodes its first reply field.
+    func invoke<Input, Reply>(_ operation: BusOperation<Input, Reply>, _ input: Input) async throws -> Reply {
+        let body = try await call(operation.name, operation.input.encode(input))
+        guard let reply = try operation.reply.decode(body[...]) else {
+            throw IPCError.unexpectedReply(member: operation.name)
         }
-        return try SkrepkaDocumentCoding.decode(type, from: json)
+        return reply
     }
 
-    private func call(_ member: String, _ arguments: [DBusValue] = []) async throws -> [DBusValue] {
+    /// Sends a method call and translates bus and transport failures to IPC errors.
+    private func call(_ member: String, _ arguments: [DBusValue]) async throws -> [DBusValue] {
         let request = DBusRequest.createMethodCall(
             destination: SkrepkaInterface.busName,
             path: SkrepkaInterface.objectPath,

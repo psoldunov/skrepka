@@ -1,4 +1,5 @@
 import Foundation
+import SkrepkaCore
 import Testing
 
 @testable import SkrepkaLinuxUI
@@ -38,7 +39,8 @@ struct InterfaceScaleLayoutTests {
     @Test("the panel wants the sum of its rows at the size they are drawn at")
     func wantedHeightAddsUp() throws {
         let metrics = try Self.metrics(125)
-        let rows = [metrics.rowHeight(isImage: false), metrics.rowHeight(isImage: true)]
+        let rows = [PickerRow(kindName: "text"), PickerRow(kindName: "image", hasPreview: true)]
+            .map(metrics.rowHeight(for:))
         #expect(
             metrics.wantedHeight(rowHeights: rows)
                 == metrics.chromeHeight + metrics.standardRowHeight + metrics.imageRowHeight + metrics.gutter)

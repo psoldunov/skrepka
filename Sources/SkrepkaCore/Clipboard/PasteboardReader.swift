@@ -32,18 +32,34 @@
         ///
         /// Returns ``PasteboardRead/unreadable`` rather than an empty snapshot when
         /// the pasteboard yields no item at all, so a denied read is reportable
-        /// instead of silent.
+        /// instead of silent. The snapshot is dated before the pasteboard is
+        /// touched, because asking for its items may block on their owner.
+        ///
+        /// - Parameter sourceBundleID: The app the copy came from, where known.
+        /// - Returns: The snapshot, or `.unreadable`.
         public func read(sourceBundleID: String?) -> PasteboardRead {
+            let capturedAt = Date()
             guard
                 let snapshot = Self.snapshot(
-                    of: NSPasteboard.general.pasteboardItems ?? [], sourceBundleID: sourceBundleID
+                    of: NSPasteboard.general.pasteboardItems ?? [],
+                    sourceBundleID: sourceBundleID,
+                    capturedAt: capturedAt
                 )
             else { return .unreadable }
             return .contents(snapshot)
         }
 
-        /// Freezes the supplied items and source app into a snapshot, or nil when there are no items.
-        static func snapshot(of items: [NSPasteboardItem], sourceBundleID: String?) -> PasteboardSnapshot? {
+        /// Freezes the supplied items and source app into a snapshot.
+        ///
+        /// - Parameters:
+        ///   - items: The pasteboard's items.
+        ///   - sourceBundleID: The app the copy came from, where known.
+        ///   - capturedAt: When the read began. The default is evaluated at the
+        ///     call, so it too precedes any item's data.
+        /// - Returns: The snapshot, or nil when there are no items.
+        static func snapshot(
+            of items: [NSPasteboardItem], sourceBundleID: String?, capturedAt: Date = Date()
+        ) -> PasteboardSnapshot? {
             guard let item = items.first else { return nil }
 
             let fileURLType = NSPasteboard.PasteboardType(PasteboardType.fileURL)
@@ -51,7 +67,10 @@
             let declaredTypes = consumedItems.flatMap(\.types).map(\.rawValue)
             guard !PrivacyMarkers.isRejected(types: declaredTypes) else {
                 return PasteboardSnapshot(
-                    representations: [:], declaredTypes: declaredTypes, sourceBundleID: sourceBundleID
+                    representations: [:],
+                    declaredTypes: declaredTypes,
+                    sourceBundleID: sourceBundleID,
+                    capturedAt: capturedAt
                 )
             }
 
@@ -65,7 +84,8 @@
                 representations: representations,
                 declaredTypes: declaredTypes,
                 fileURLs: Self.fileURLs(in: consumedItems),
-                sourceBundleID: sourceBundleID
+                sourceBundleID: sourceBundleID,
+                capturedAt: capturedAt
             )
         }
 
@@ -99,19 +119,20 @@
         /// Writes a marker and reads it straight back, which is what provokes the
         /// system's pasteboard access alert on a first run.
         ///
-        /// - Returns: true when the marker came back intact — direct proof that
-        ///   programmatic reads are allowed. The policy cannot answer this: an
-        ///   "Allow Once" leaves `accessBehavior` reporting `.ask`.
+        /// The marker is Skrepka's own content, so nothing of the user's is read
+        /// to provoke the prompt. Call it through
+        /// ``ClipboardWatcher/makeOwnWrite(_:)``, or the marker is captured.
         ///
-        /// The round trip is Skrepka's own content, so nothing of the user's is
-        /// touched to provoke the prompt. Callers must pause the watcher around it;
-        /// otherwise the marker is captured as a history entry.
-        public func probeAccess() -> Bool {
+        /// - Returns: the change count the marker left, and whether it came back
+        ///   intact — direct proof that programmatic reads are allowed. The
+        ///   policy cannot answer this: an "Allow Once" leaves `accessBehavior`
+        ///   reporting `.ask`.
+        public func probeAccess() -> (changeCount: Int?, answer: Bool) {
             let marker = "Skrepka is ready"
             let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
+            let changeCount = pasteboard.clearContents()
             pasteboard.setString(marker, forType: .string)
-            return pasteboard.pasteboardItems?.first?.string(forType: .string) == marker
+            return (changeCount, pasteboard.pasteboardItems?.first?.string(forType: .string) == marker)
         }
     }
 

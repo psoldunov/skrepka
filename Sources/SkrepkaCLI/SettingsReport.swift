@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 
 /// `skrepka config`, rendered for a person.
 ///
@@ -55,15 +56,8 @@ public enum SettingsReport {
 
     static func fileLimit(_ bytes: Int) -> String {
         guard bytes > 0 else { return "off — copied files reach other devices as their names" }
-        return "\(megabytes(bytes)) — larger copies of files reach other devices as their names"
-    }
-
-    /// Whole megabytes as `32 MB`; a hand-edited value that is not one as
-    /// `12.5 MB`, so it is never rounded into a choice it is not.
-    static func megabytes(_ bytes: Int) -> String {
-        let megabyte = 1024 * 1024
-        if bytes.isMultiple(of: megabyte) { return "\(bytes / megabyte) MB" }
-        return String(format: "%.1f MB", Double(bytes) / Double(megabyte))
+        return
+            "\(SettingLimit.fileBytes.label(for: bytes)) — larger copies of files reach other devices as their names"
     }
 
     static func paste(_ paste: SettingsDocument.Paste) -> String {

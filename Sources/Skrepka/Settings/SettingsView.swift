@@ -1,4 +1,5 @@
 import SkrepkaCore
+import SkrepkaSync
 import SwiftUI
 
 /// The settings window.
@@ -61,14 +62,15 @@ struct SettingsView: View {
         // that is not on screen never appears.
         .sheet(
             item: Binding(
-                get: { coordinator.sync.pendingPairing },
-                set: { if $0 == nil { coordinator.sync.dismissPairing() } }
+                get: { coordinator.sync.prompt.proposal },
+                set: { if $0 == nil { coordinator.sync.closePrompt(accepting: false) } }
             )
-        ) { pairing in
+        ) { proposal in
             PairingSheet(
-                pairing: pairing,
-                confirm: { coordinator.sync.answerPairing(true) },
-                cancel: { coordinator.sync.dismissPairing() }
+                proposal: proposal,
+                ending: coordinator.sync.prompt.ending,
+                canAccept: coordinator.sync.prompt.canAccept,
+                close: { coordinator.sync.closePrompt(accepting: $0) }
             )
         }
     }

@@ -74,7 +74,8 @@ actor FakeClipboardSource: ClipboardSource {
             .contents(
                 PasteboardSnapshot(
                     representations: [PasteboardType.string: Data(text.utf8)],
-                    declaredTypes: [PasteboardType.string]
+                    declaredTypes: [PasteboardType.string],
+                    capturedAt: Date()
                 )
             )
         )

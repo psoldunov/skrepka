@@ -46,13 +46,13 @@ public struct PeerAdvertisement: Sendable, Hashable {
 
     /// Keys the peer advertised that this build has no meaning for, lowercased
     /// and sorted. Worth logging; not worth refusing over.
-    public let unrecognisedKeys: [String]
+    let unrecognisedKeys: [String]
 
     /// Whether this peer says it will accept a pairing dial right now.
     public var isAcceptingPairing: Bool { pairingPort != nil }
 
     /// Whether this build has heard of the peer's protocol version.
-    public var speaksAKnownProtocolVersion: Bool { protocolVersion <= .current }
+    var speaksAKnownProtocolVersion: Bool { protocolVersion <= .current }
 
     /// The short form of the identifier, for a user-facing pairing screen.
     public var fingerprint: String { deviceID.fingerprint }

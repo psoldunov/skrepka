@@ -10,14 +10,14 @@ import NIOSSL
 /// which silently verifies nothing looks exactly like one that works, so
 /// writing it twice doubles the chance of shipping the broken one without
 /// doubling anything that would catch it.
-public enum SyncTLS {
+enum SyncTLS {
     // MARK: - Sources
 
-    public static func certificateSource(_ identity: DeviceCertificate) throws -> NIOSSLCertificateSource {
+    static func certificateSource(_ identity: DeviceCertificate) throws -> NIOSSLCertificateSource {
         .certificate(try NIOSSLCertificate(bytes: Array(identity.certificateDER), format: .der))
     }
 
-    public static func privateKeySource(_ identity: DeviceCertificate) throws -> NIOSSLPrivateKeySource {
+    static func privateKeySource(_ identity: DeviceCertificate) throws -> NIOSSLPrivateKeySource {
         .privateKey(try NIOSSLPrivateKey(bytes: Array(identity.privateKeyPEM.utf8), format: .pem))
     }
 
@@ -34,7 +34,7 @@ public enum SyncTLS {
     /// `trustRoots` is deliberately empty. The custom callback replaces every
     /// bit of BoringSSL's chain building, so a trust root would be dead weight
     /// that reads as though some certificate authority mattered here.
-    public static func serverConfiguration(identity: DeviceCertificate) throws -> TLSConfiguration {
+    static func serverConfiguration(identity: DeviceCertificate) throws -> TLSConfiguration {
         var configuration = TLSConfiguration.makeServerConfigurationWithMTLS(
             certificateChain: [try certificateSource(identity)],
             privateKey: try privateKeySource(identity),
@@ -55,7 +55,7 @@ public enum SyncTLS {
     /// is no hostname worth checking — the peer is identified by the hash of
     /// its certificate, and a name in a self-signed subject alternative name is
     /// whatever its holder typed.
-    public static func clientConfiguration(identity: DeviceCertificate) throws -> TLSConfiguration {
+    static func clientConfiguration(identity: DeviceCertificate) throws -> TLSConfiguration {
         var configuration = TLSConfiguration.makeClientConfiguration()
         configuration.minimumTLSVersion = .tlsv13
         configuration.maximumTLSVersion = .tlsv13
@@ -71,7 +71,7 @@ public enum SyncTLS {
     ///
     /// This is the only way a context is built in this target, so neither
     /// mistake is reachable by picking a different factory upstream.
-    public static func context(for configuration: TLSConfiguration) throws -> NIOSSLContext {
+    static func context(for configuration: TLSConfiguration) throws -> NIOSSLContext {
         switch configuration.certificateVerification {
         case .fullVerification, .noHostnameVerification:
             break
@@ -105,7 +105,7 @@ public enum SyncTLS {
     /// 3. **It does not run at all** if the configuration says
     ///    `certificateVerification: .none` — which is why ``context(for:)``
     ///    refuses that configuration before a context exists to attach this to.
-    public static func verificationCallback(
+    static func verificationCallback(
         policy: PinPolicy,
         verification: PeerVerification
     ) -> NIOSSLCustomVerificationCallback {

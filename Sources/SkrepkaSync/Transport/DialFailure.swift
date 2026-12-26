@@ -17,9 +17,7 @@ import NIOPosix
 /// one "could not connect", which is how a Linux firewall blocking every dial
 /// from a Mac read exactly like a sleeping laptop.
 ///
-/// This is the classification only. The words belong to each platform's
-/// surface — this target owns no user-facing copy — and they can say more than
-/// the error can, because they know which device and which port was dialled.
+/// This is the classification only. `LinkFailure` has the words.
 public enum DialFailure: Sendable, Hashable {
     /// Nothing came back before the connect deadline.
     ///

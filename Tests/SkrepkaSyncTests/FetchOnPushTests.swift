@@ -1,11 +1,13 @@
 import Foundation
+import SkrepkaProbe
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaSync
 
 /// A push too large to carry its bytes is fetched straight away, rather than
 /// on the exchange up to thirty seconds later.
-@Suite("Fetch on push")
+@Suite("Fetch on push", .temporaryFolders)
 struct FetchOnPushTests {
     private static let key = RepresentationKey(canonical: "image/png", origin: "public.png")
 
@@ -45,28 +47,9 @@ struct FetchOnPushTests {
         let pushed = Self.item("c", byteCount: 32, harness: harness, age: 60)
         await harness.serverStore.capture(pushed.meta, payloads: pushed.payloads)
 
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
-        let responder = harness.responder(for: pair.serverSide)
-        async let served: Void = try responder.serve()
-        let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
-        _ = try await initiator.handshake()
-
-        let fetched = FetchedItems()
-        let runtime = FileCapabilityTests.runtime(harness: harness, store: FakeHistoryStore())
-        let exchange = SyncExchange(
-            runtime: runtime,
-            initiator: initiator,
-            priority: pushed.meta.contentHash,
-            onFetched: fetched.record
-        )
-        _ = try await exchange.run()
-
+        let fetched = try await Self.exchange(
+            in: harness, into: FakeHistoryStore(), priority: pushed.meta.contentHash)
         #expect(await fetched.hashes() == [pushed.meta.contentHash, LoopbackHarness.contentHash])
-        await pair.close()
-        _ = try? await served
     }
 
     @Test("A representation that does not fit what is left of the budget waits for the next round")
@@ -112,6 +95,20 @@ struct FetchOnPushTests {
         _ = try? await served
     }
 
+    @Test("A pushed item held in part is handed on with whatever is left to fetch", arguments: [true, false])
+    func handsOnHeldAndFetched(isRestServed: Bool) async throws {
+        let harness = try await LoopbackHarness()
+        defer { harness.shutdown() }
+        let (meta, png, jpeg) = Self.twoPictures(harness: harness)
+        let rest = isRestServed ? [Self.jpegKey: jpeg] : [:]
+        await harness.serverStore.capture(meta, payloads: rest)
+        let store = try ProbeStore(url: TemporaryFolders.path("held").appending(path: "history.json"))
+        _ = try await store.capture(meta, payloads: [Self.key: png])
+
+        let fetched = try await Self.exchange(in: harness, into: store, priority: meta.contentHash)
+        #expect(await fetched.items.first?.payloads == rest.merging([Self.key: png]) { held, _ in held })
+    }
+
     @Test("A link handed a push fetches it now and hands the bytes on")
     func linkFetchesAPushNow() async throws {
         let harness = try await LoopbackHarness()
@@ -132,7 +129,7 @@ struct FetchOnPushTests {
             peerDeviceID: harness.serverIdentity.deviceID,
             runtime: FileCapabilityTests.runtime(harness: harness, store: FakeHistoryStore()),
             resolve: { try Self.resolved(harness: harness, port: server.port) },
-            report: { _, event in await events.record(event) },
+            onEvent: { event in await events.record(event) },
             onPushFetched: delivered.record
         )
         await link.start()
@@ -156,6 +153,34 @@ struct FetchOnPushTests {
     }
 
     // MARK: - Fixtures
+
+    /// Runs one exchange with the harness's server, and answers what it handed on.
+    private static func exchange(
+        in harness: LoopbackHarness,
+        into store: any HistoryStoring,
+        priority: String
+    ) async throws -> FetchedItems {
+        let pair = try await harness.connectedPair(
+            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
+            clientPolicy: .pinned([harness.serverIdentity.deviceID])
+        )
+        let responder = harness.responder(for: pair.serverSide)
+        async let served: Void = try responder.serve()
+        let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
+        _ = try await initiator.handshake()
+
+        let fetched = FetchedItems()
+        let exchange = SyncExchange(
+            runtime: FileCapabilityTests.runtime(harness: harness, store: store),
+            initiator: initiator,
+            priority: priority,
+            onFetched: fetched.record
+        )
+        _ = try await exchange.run()
+        await pair.close()
+        _ = try? await served
+        return fetched
+    }
 
     private static let jpegKey = RepresentationKey(canonical: "image/jpeg", origin: "public.jpeg")
 
@@ -238,13 +263,13 @@ actor PushRequests {
 
 /// What a link reported about itself.
 actor LinkEvents {
-    private var events: [PeerLinkEvent] = []
+    private var events: [LinkEvent] = []
 
-    nonisolated func record(_ event: PeerLinkEvent) async {
+    nonisolated func record(_ event: LinkEvent) async {
         await append(event)
     }
 
-    private func append(_ event: PeerLinkEvent) { events.append(event) }
+    private func append(_ event: LinkEvent) { events.append(event) }
 
     func hasSynced() -> Bool {
         events.contains {

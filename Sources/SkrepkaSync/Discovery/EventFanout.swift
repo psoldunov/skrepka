@@ -29,11 +29,12 @@ struct EventFanout<Element: Sendable> {
     /// hands the token back out and the owner does the removal, rather than
     /// this type reaching into itself from a `@Sendable` closure.
     mutating func subscribe(
+        buffering policy: AsyncStream<Element>.Continuation.BufferingPolicy = .unbounded,
         whenTerminated terminated: @escaping @Sendable (Token) -> Void
     ) -> (token: Token, stream: AsyncStream<Element>) {
         let token = nextToken
         nextToken += 1
-        let (stream, continuation) = AsyncStream<Element>.makeStream()
+        let (stream, continuation) = AsyncStream<Element>.makeStream(bufferingPolicy: policy)
         continuation.onTermination = { _ in terminated(token) }
         subscribers[token] = continuation
         return (token, stream)

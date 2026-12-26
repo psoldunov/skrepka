@@ -171,7 +171,7 @@ struct LoopbackSyncTests {
         // 2. A second connection, now pinned to the certificate each end saw.
         await harness.serverTrust.savePairedPeer(serverProposal.peer)
         let pinned = try await harness.connectedPair(
-            serverPolicy: .pinned(await harness.serverTrust.pinnedDeviceIDs()),
+            serverPolicy: .pinned(await harness.serverTrust.pinnedDeviceIDs),
             clientPolicy: .pinned([harness.serverIdentity.deviceID])
         )
         #expect(pinned.client.peerDeviceID == harness.serverIdentity.deviceID)

@@ -64,6 +64,7 @@ start_peers() {
 
 	A_PAIR=$(grep -o 'pairing  port [0-9]*' "${WORK}/a.out" | head -1 | awk '{print $3}')
 	A_SYNC=$(grep -o 'sync     port [0-9]*' "${WORK}/a.out" | head -1 | awk '{print $3}')
+	A_DEVICE=$(grep -o '^device   [0-9a-f]*' "${WORK}/a.out" | head -1 | awk '{print $2}')
 }
 
 # stop_peers [keep]
@@ -118,7 +119,7 @@ latest_list() {
 # fixed — `PeerLink.retryDelays` grows 2 → 5 → 15 → 60, so any single number
 # either lands in a bucket and fails or is padded to the worst case and slows
 # every clean run. And the probe only *prints* a link's state when asked: it is
-# `peers` that renders `linkState`, so waiting without asking again watches a
+# `peers` that renders the link, so waiting without asking again watches a
 # file nothing is writing to.
 poll_for() {
 	local name="$1" peer="$2" command="$3" file="$4" pattern="$5"
@@ -140,7 +141,7 @@ scenario_cross() {
 	bold "cross-platform pair — linux ↔ macos"
 	start_peers linux macos
 
-	say_b "connect 127.0.0.1 ${A_PAIR} ${A_SYNC}"
+	say_b "connect 127.0.0.1 ${A_PAIR} ${A_SYNC} ${A_DEVICE}"
 	sleep 3
 	expect "step 1 — both ends derive the same code" a.out "pairing request"
 	CODE=$(grep -o 'code    [0-9A-F-]*' "${WORK}/a.out" | head -1 | awk '{print $2}')
@@ -185,9 +186,9 @@ scenario_cross() {
 	sleep 2
 	# The row has to still be there as well as unpinned: an unpin that dropped
 	# the entry would otherwise pass as an unpin that worked.
-	if ! latest_list a.out | grep -q '^  b4b7[0-9a-f]\{8\}  '; then
+	if ! latest_list a.out | grep '^  b4b7[0-9a-f]\{8\}  ' > /dev/null; then
 		fail "step 6 — an unpin propagates (alpha no longer lists b4b7)"
-	elif latest_list a.out | grep -q '^  [0-9a-f]\{12\}  pinned'; then
+	elif latest_list a.out | grep '^  [0-9a-f]\{12\}  pinned' > /dev/null; then
 		fail "step 6 — an unpin propagates (alpha still shows a pin)"
 	else
 		pass "step 6 — an unpin propagates"
@@ -238,7 +239,7 @@ scenario_apple() {
 	bold "two Apple devices — macos ↔ macos"
 	start_peers macos macos
 
-	say_b "connect 127.0.0.1 ${A_PAIR} ${A_SYNC}"
+	say_b "connect 127.0.0.1 ${A_PAIR} ${A_SYNC} ${A_DEVICE}"
 	sleep 3
 	say_a reject
 	sleep 3
@@ -249,7 +250,7 @@ scenario_apple() {
 	refute "step 2 — nothing is paired on the refusing end" a.out "^  paired  "
 	refute "step 2 — nothing is paired on the asking end" b.out "^  paired  "
 
-	say_b "connect 127.0.0.1 ${A_PAIR} ${A_SYNC}"
+	say_b "connect 127.0.0.1 ${A_PAIR} ${A_SYNC} ${A_DEVICE}"
 	sleep 3
 	say_a accept
 	sleep 4
@@ -276,7 +277,7 @@ scenario_apple() {
 	# lands is its own business, so this asks until it has happened.
 	say_b sync
 	poll_for "step 12 — the ex-peer's certificate is no longer accepted" \
-		b peers b.out "sslError"
+		b peers b.out "sslError\|handshakeIncomplete\|closed before the TLS handshake completed"
 
 	stop_peers
 }

@@ -75,7 +75,7 @@ in
     })
 
     (lib.mkIf cfg.openFirewall {
-      # SkrepkaPorts in Sources/SkrepkaIPC/SkrepkaPorts.swift — change both
+      # SkrepkaPorts in Sources/SkrepkaRules/Firewall/SkrepkaPorts.swift — change both
       # together.
       networking.firewall.allowedTCPPorts = [
         27182

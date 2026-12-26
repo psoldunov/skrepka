@@ -16,11 +16,13 @@
     /// `Sources/Skrepka/Sync/HistoryStore+PairedDeviceStoring.swift`, which is
     /// the same one-liner for the same reason.
     ///
-    /// The eight requirements, and where each lives:
+    /// The nine requirements, and where each lives:
     ///
     /// - ``SQLiteHistoryStore/pairedPeers()`` and
     ///   ``SQLiteHistoryStore/pairedPeer(_:)`` — reading the peer table.
     /// - ``SQLiteHistoryStore/savePairedPeer(_:)`` — insert or replace.
+    /// - ``SQLiteHistoryStore/refreshPeerIdentity(_:)`` — the name and platform
+    ///   of a peer already paired, and nothing else.
     /// - ``SQLiteHistoryStore/forgetPairedPeer(_:)`` — the peer *and* its
     ///   high-water mark, so a re-paired device is not refused for a downgrade
     ///   it never made.

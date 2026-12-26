@@ -1,49 +1,43 @@
 import Foundation
 import SkrepkaSync
 
-/// Taking an advertisement down, and who is told about it.
+/// Taking an advertisement down, and who is told when one is lost.
 ///
-/// Two teardowns, and they differ in two ways rather than one.
-///
-/// ``AvahiDiscovery/stopAdvertising()`` is the **end** of an advertisement: it
-/// gives the entry group back and then *finishes* every stream
-/// ``AvahiDiscovery/advertisementFailures()`` handed out, which is the
-/// protocol's signal that there is nothing more to come.
-/// ``AvahiDiscovery/dropAdvertisement()`` is for an advertisement being
-/// **replaced** rather than ended — a descriptor change, and a rebuild after
-/// avahi restarted. A caller whose failure stream finishes is entitled to
-/// conclude the advertisement is over for good, and neither of those is that.
-///
-/// The second difference is that the replacement one **waits for the `Free`**
-/// and the ending one cannot. Every caller of `dropAdvertisement()` publishes
-/// again immediately, and a `Free` still in flight when `EntryGroupNew` runs
-/// means two entry groups for one service name. Nothing follows
-/// `stopAdvertising()`, so it has nothing to race and stays best-effort — which
-/// is as well, because `PeerDiscovery` declares it neither `async` nor
-/// `throws`.
-///
-/// The subscription itself lives here too, because the thing that finishes a
-/// sink and the thing that hands one out are the same contract read from its
-/// two ends.
+/// Two teardowns: ``AvahiDiscovery/dropAdvertisement()`` **waits for the
+/// `Free`** and ``AvahiDiscovery/stopAdvertising()`` cannot. Every caller of the
+/// first publishes again immediately, and a `Free` still in flight when
+/// `EntryGroupNew` runs means two entry groups for one service name. The second
+/// ends a record for good or clears up after a lost one, and stays best-effort:
+/// `PeerDiscovery` declares it neither `async` nor `throws`.
 extension AvahiDiscovery {
     /// Withdraws the advertisement. Idempotent, and does not throw.
     ///
     /// `PeerDiscovery` declares this neither `async` nor `throws`
     /// (`Sources/SkrepkaSync/Discovery/PeerDiscovery.swift:90`), so the `Free`
-    /// here cannot be awaited and is sent best-effort. That is the right trade
-    /// at this call site and only at this one: nothing follows a final
-    /// withdrawal, so there is no new entry group for the old one to race, and
-    /// blocking a shutdown on a round trip to a daemon that may itself be going
-    /// away is worse than letting the connection close withdraw the record.
+    /// here cannot be awaited and is sent best-effort. Nothing follows a final
+    /// withdrawal, and blocking a shutdown on a round trip to a daemon that may
+    /// itself be going away is worse than letting the connection close withdraw
+    /// the record. After ``reportLoss(_:)`` a publish may follow, usually once
+    /// the retry delay has passed; a group freed then is one avahi has already
+    /// reported as no longer established.
     /// The **replacement** paths use ``dropAdvertisement()``, which waits.
     public func stopAdvertising() {
-        dropAdvertisementBestEffort()
-        for sink in failureSinks.values { sink.finish() }
-        failureSinks = [:]
+        if let announcer = takeAnnouncer() {
+            // The goodbye packets are best-effort too.
+            Task { await announcer.stop() }
+        }
+        guard let path = forgetAdvertisement() else { return }
+        Task { [weak self] in
+            await self?.free(
+                path: path,
+                interface: AvahiNames.Interface.entryGroup,
+                method: AvahiNames.EntryGroup.free
+            )
+        }
     }
 
     /// Gives up the entry group and everything this side knows about the
-    /// record, **keeping the failure sinks**.
+    /// record.
     ///
     /// The teardown a replacement advertisement needs. See the discussion on
     /// this file for why that is a different operation from ending one.
@@ -83,27 +77,6 @@ extension AvahiDiscovery {
             interface: AvahiNames.Interface.entryGroup,
             method: AvahiNames.EntryGroup.free
         )
-    }
-
-    /// ``dropAdvertisement()`` for the one caller that cannot suspend.
-    ///
-    /// Only ``stopAdvertising()`` may use this — see the reasoning there. A
-    /// `Free` that cannot be awaited is still worth sending: avahi withdraws
-    /// the record when the client disconnects either way, so the worst case is
-    /// that the record outlives this call by the life of the connection.
-    private func dropAdvertisementBestEffort() {
-        if let announcer = takeAnnouncer() {
-            // The goodbye packets are best-effort too; see above.
-            Task { await announcer.stop() }
-        }
-        guard let path = forgetAdvertisement() else { return }
-        Task { [weak self] in
-            await self?.free(
-                path: path,
-                interface: AvahiNames.Interface.entryGroup,
-                method: AvahiNames.EntryGroup.free
-            )
-        }
     }
 
     /// Clears everything this side knows about the record and hands back the

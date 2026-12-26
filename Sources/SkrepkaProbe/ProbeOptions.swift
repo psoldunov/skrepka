@@ -21,7 +21,7 @@ public struct ProbeOptions: Sendable {
           --name NAME       what this peer calls itself (default "skrepka-probe")
           --platform NAME   macos | linux (default linux)
           --port N          sync listener port (default: any free port)
-          --pair            also open the pairing listener, and advertise its port
+          --pair            also accept new devices, until one has paired
           --confirm-pairing wait for `accept` or `reject` instead of accepting
 
         COMMANDS, once running
@@ -32,7 +32,7 @@ public struct ProbeOptions: Sendable {
           unpin HASH           the reverse
           delete HASH          delete, writing the tombstone that makes it stick
           peers                paired devices and what each link is doing
-          connect HOST PAIR SYNC   pair with a peer by address, where there is no mDNS
+          connect HOST PAIR SYNC DEVICE   pair with a peer by address, where there is no mDNS
           address FP HOST PORT     point a paired peer at an address
           sync                     exchange indexes now rather than on the timer
           pair FINGERPRINT     pair with a device seen on the network

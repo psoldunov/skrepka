@@ -22,11 +22,16 @@ extension AppController {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Which kind of window the picker is, for `--status`.
     private var pickerSummary: String {
         guard picker != nil else { return "could not be built — see the journal" }
-        guard GtkSession.isLayerShellAvailable else {
-            return "plain window (this session has no wlr-layer-shell)"
+        switch PickerSurface.current {
+        case .layerShell:
+            return "full-screen overlay (wlr-layer-shell v\(GtkSession.layerShellProtocolVersion))"
+        case .maximized:
+            return "maximized window (this session has no wlr-layer-shell)"
+        case .plain:
+            return "plain window (X11)"
         }
-        return "full-screen overlay (wlr-layer-shell v\(GtkSession.layerShellProtocolVersion))"
     }
 }

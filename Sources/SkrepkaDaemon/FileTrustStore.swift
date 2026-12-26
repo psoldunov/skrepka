@@ -122,6 +122,10 @@ public actor FileTrustStore: TrustStore {
         try await peers.savePairedPeer(peer)
     }
 
+    public func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
+        try await peers.refreshPeerIdentity(identity)
+    }
+
     public func forgetPairedPeer(_ deviceID: SyncDeviceID) async throws {
         try await peers.forgetPairedPeer(deviceID)
     }

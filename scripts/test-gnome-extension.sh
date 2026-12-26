@@ -21,7 +21,12 @@ grep -Fq 'gnome-extension' scripts/build-deck.sh
 grep -Fq 'dev.soldunov.Skrepka1' "${EXTENSION}/dbus.js"
 grep -Fq "'Submit'" "${EXTENSION}/dbus.js"
 grep -Fq 'get_wayland_compositor()' "${EXTENSION}/extension.js"
-grep -Fq 'if (isConcealed)' "${EXTENSION}/extension.js"
+grep -Fq 'const capturedAt = GLib.get_real_time() / 1_000_000;' "${EXTENSION}/extension.js"
+grep -Fq 'submit({}, sourceApplication, true, capturedAt)' "${EXTENSION}/extension.js"
+grep -Fq 'submit({}, sourceApplication, false, capturedAt)' "${EXTENSION}/extension.js"
+grep -Fq 'submit(representations, sourceApplication, false, capturedAt)' "${EXTENSION}/extension.js"
+grep -Fq 'capturedAt,' "${EXTENSION}/dbus.js"
+test "$(grep -c 'submit(representations' "${EXTENSION}/extension.js")" -eq 1
 if grep -Eq '^! grep .*\$\{(DISABLED|ENABLED)_STATE\}' scripts/test-install-gnome-extension.sh; then
     echo 'install assertions must report failed GNOME extension state explicitly' >&2
     exit 1

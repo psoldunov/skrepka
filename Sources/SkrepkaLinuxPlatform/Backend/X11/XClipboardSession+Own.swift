@@ -26,7 +26,7 @@ extension XClipboardSession {
         ownedPayload = payload
         pendingEchoes.took(write, offering: payload.keys)
         ownedByAtom = [:]
-        for (name, bytes) in payload {
+        for (name, bytes) in LinuxRepresentationMap.served(payload) {
             ownedByAtom[XInternAtom(display, name, 0)] = bytes
         }
 
@@ -65,11 +65,12 @@ extension XClipboardSession {
     func publishOwnSelection() {
         guard pendingEchoes.takeReport() else { return }
         publish(
-            .contents(
+            .ownWrite(
                 LinuxSnapshotBuilder.snapshot(
                     offeredTargets: Array(ownedPayload.keys),
                     payloads: ownedPayload,
-                    concealedHintSecret: false
+                    concealedHintSecret: false,
+                    capturedAt: Date()
                 )
             )
         )

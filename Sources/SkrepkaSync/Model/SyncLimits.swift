@@ -25,7 +25,7 @@ public enum SyncLimits {
 
     /// Above this, live push sends metadata and lets the peer fetch lazily, so
     /// a 20 MB screenshot never blocks the live channel.
-    public static let livePushInlineLimit = 256 * 1024
+    static let livePushInlineLimit = 256 * 1024
 
     /// Ceiling on ``SyncClipMeta/preview``, in UTF-8 bytes.
     public static let previewByteLimit = 4 * 1024
@@ -39,7 +39,7 @@ public enum SyncLimits {
     /// is generous enough for two machines whose clocks were never
     /// synchronised, and short enough that an attacker gets one attempt at a
     /// 32-bit string rather than an afternoon of them.
-    public static let pairingFreshnessWindow: TimeInterval = 5 * 60
+    static let pairingFreshnessWindow: TimeInterval = 5 * 60
 
     /// How long a tombstone is honoured before it may be dropped. Without
     /// tombstones a re-sync resurrects everything the user deleted; without an
@@ -63,7 +63,7 @@ public enum SyncLimits {
     /// against NTP, and short enough that a wrong clock is caught the first
     /// time it matters. Only the future direction is bounded — a peer whose
     /// clock is *behind* loses ties, which is annoying and not a livelock.
-    public static let maximumClockSkew: TimeInterval = 5 * 60
+    static let maximumClockSkew: TimeInterval = 5 * 60
 
     /// Deepest nesting the wire decoder will follow before rejecting a body.
     ///
@@ -71,7 +71,7 @@ public enum SyncLimits {
     /// above that costs nothing and turns a nested-container bomb into a thrown
     /// error rather than a stack overflow, which is a crash a decoder cannot
     /// catch.
-    public static let maximumWireNestingDepth = 32
+    static let maximumWireNestingDepth = 32
 
     /// Most `CBORValue`s one frame body may decode into.
     ///
@@ -85,7 +85,7 @@ public enum SyncLimits {
     ///
     /// Index pages budget these values before sending, including map keys and
     /// collection headers, so a page within the byte limit can still be split.
-    public static let maximumWireItemCount = 1 << 20
+    static let maximumWireItemCount = 1 << 20
 
     /// Bounds the total accumulated index and fits the inbound mailbox of v1 peers.
     static let maximumIndexPages = 16

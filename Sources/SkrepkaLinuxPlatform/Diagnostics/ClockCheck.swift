@@ -63,20 +63,6 @@ public enum ClockCheck {
         case notSynchronised
         /// `timedate1` could not be reached, so nothing is known either way.
         case unknown(reason: String)
-
-        /// The line for `skrepka doctor`, or nil when there is nothing to say.
-        public var problem: String? {
-            switch self {
-            case .synchronised, .unknown:
-                nil
-            case .notSynchronised:
-                """
-                This machine's clock has not been set by a time server. Pins may fail to \
-                propagate, and a peer may silently refuse clippings from here. Turn on time \
-                synchronisation: `sudo timedatectl set-ntp true`.
-                """
-            }
-        }
     }
 
     /// Reads `NTPSynchronized` from `timedate1` on the system bus.

@@ -93,6 +93,8 @@ final class DataControlSession: DataControlSessionEvents {
     /// Every target the owner advertised for the capture in flight, which is
     /// what the snapshot declares — not the subset Skrepka asked to read.
     var captureTargets: [String] = []
+    /// When the change behind the capture in flight was seen.
+    var captureDetectedAt = Date.distantPast
     var isCapturing = false
     /// A capture a dispatch callback asked for and the loop has not issued yet.
     var pendingCapture: PendingCapture?
@@ -102,8 +104,12 @@ final class DataControlSession: DataControlSessionEvents {
     // MARK: Selection ownership
 
     var ownedSource: OpaquePointer?
-    /// What ``ownedSource`` serves, keyed by MIME target.
+    /// What Skrepka was given to put on the clipboard, keyed by MIME target,
+    /// and what a capture of its own selection holds.
     var ownedPayload: [String: Data] = [:]
+    /// What ``ownedSource`` serves for it; see
+    /// ``LinuxRepresentationMap/served(_:)``.
+    var servedPayload: [String: Data] = [:]
     /// Skrepka's own writes the compositor has not reported back yet.
     var pendingEchoes = PendingEchoes()
     var outbound: [OutboundTransfer] = []
@@ -141,7 +147,26 @@ final class DataControlSession: DataControlSessionEvents {
     /// regardless — so an in-flight capture of it is abandoned rather than
     /// finished. Finishing it would publish bytes the clipboard no longer
     /// holds, under a change count that says they are current.
+    ///
+    /// A foreign nonempty selection records its detection date before capture starts,
+    /// so a blocked read cannot hide a new copy from a pending history pick.
+    /// Completing the read, own reports and clears leave that date alone.
+    ///
+    /// The change is dated on entry. A cleared clipboard is published but does not
+    /// invalidate a pending history pick: an owner quitting is not a copy. The
+    /// one clear that is not published is Skrepka replacing its own
+    /// source — see `PendingEchoes.takeClear()`.
+    ///
+    /// Skrepka's own selection is short-circuited, the bytes being here already,
+    /// which also keeps a paste-back from being recorded as an application's
+    /// copy. Whether to publish is the reported write's to decide — see
+    /// `PendingEchoes`: a handoff, or a copy a later write overtook, publishes
+    /// nothing. The offer bookkeeping is done first either way, so the next
+    /// selection destroys this offer like any other.
+    ///
+    /// - Parameter offer: The new selection, or nil when it was cleared.
     func didReceiveSelection(_ offer: OpaquePointer?) {
+        let detectedAt = Date()
         abandonCapture()
         if let previous = currentOffer, previous != offer {
             offeredTargets[previous] = nil
@@ -150,37 +175,22 @@ final class DataControlSession: DataControlSessionEvents {
         currentOffer = offer
 
         guard let offer else {
-            // The clipboard was cleared. Published rather than ignored: it is a
-            // real change, and `CaptureRules` reads an empty snapshot as
-            // `.rejectedEmpty` rather than storing anything. The one clear that
-            // is not a change is Skrepka replacing its own source — see
-            // `PendingEchoes.takeClear()`.
             guard !pendingEchoes.takeClear() else { return }
             publish(
-                .contents(PasteboardSnapshot(representations: [:], declaredTypes: []))
+                .contents(
+                    PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: detectedAt))
             )
             return
         }
 
         let targets = offeredTargets[offer] ?? []
         if isOwnOffer(targets: targets) {
-            // Skrepka set this selection itself, so the bytes are already here.
-            // Short-circuiting is an optimisation rather than a correctness
-            // requirement — the loop is non-blocking, so receiving from our own
-            // source would work too, at the cost of a round trip through a pipe
-            // per representation. What it does buy for free is never recording
-            // Skrepka's own paste-back as if an application had made it.
-            //
-            // Whether to publish is the report's write's to decide, not the
-            // current one's — see `PendingEchoes`. A handoff, or a copy a later
-            // write overtook, publishes nothing. The offer bookkeeping above
-            // has still been done, so the next selection destroys this offer
-            // like any other.
-            if pendingEchoes.takeReport() { publish(snapshot(fromOwnedPayloadOfferedAs: targets)) }
+            if pendingEchoes.takeReport() { publish(ownedSnapshot(at: detectedAt)) }
             return
         }
 
-        beginCapture(from: offer, targets: targets)
+        state.update { $0.lastForeignCopyAt = detectedAt }
+        beginCapture(from: offer, targets: targets, detectedAt: detectedAt)
     }
 
     /// A new primary selection, which Skrepka declines to record but must still
@@ -221,7 +231,7 @@ final class DataControlSession: DataControlSessionEvents {
     }
 
     func sourceWasAskedToSend(mimeType: String, fileDescriptor: Int32) {
-        guard let bytes = ownedPayload[mimeType] else {
+        guard let bytes = servedPayload[mimeType] else {
             // Asked for something never offered. Closing is the only correct
             // answer: the requestor reads to EOF, and leaving it open hangs it.
             close(fileDescriptor)
@@ -269,16 +279,6 @@ final class DataControlSession: DataControlSessionEvents {
     /// means the protocol offers.
     func isOwnOffer(targets: [String]) -> Bool {
         ownedSource != nil && pendingEchoes.isReport(offering: targets)
-    }
-
-    private func snapshot(fromOwnedPayloadOfferedAs targets: [String]) -> PasteboardRead {
-        .contents(
-            LinuxSnapshotBuilder.snapshot(
-                offeredTargets: targets,
-                payloads: ownedPayload,
-                concealedHintSecret: false
-            )
-        )
     }
 
     /// Sets `O_NONBLOCK` on one end of a pipe and nothing else.

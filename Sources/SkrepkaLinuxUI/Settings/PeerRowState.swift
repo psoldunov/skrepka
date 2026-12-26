@@ -1,11 +1,9 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 
 /// One device in the Devices list, as the row draws it.
 ///
-/// The same decisions the macOS row makes, from the daemon's document rather
-/// than from a live `PeerLink`: one line under the name, chosen by what the
-/// user most needs to know now, and the one decision they can take about it.
 public struct PeerRowState: Sendable, Hashable {
     public enum Action: Sendable, Hashable {
         /// A device on the network and not paired.
@@ -40,7 +38,7 @@ public struct PeerRowState: Sendable, Hashable {
         id = peer.deviceID
         title = peer.name ?? peer.fingerprint
         platform = SyncText.platform(peer.platform)
-        subtitle = Self.subtitle(peer, now: now)
+        subtitle = peer.status(now: now).sentence
         if peer.isPaired {
             let unpairing = model.isInFlight(.unpair(deviceID: peer.deviceID))
             action = .unpair(isEnabled: canAct && !unpairing)
@@ -51,34 +49,6 @@ public struct PeerRowState: Sendable, Hashable {
             action = .pair(isEnabled: canAct && peer.isAcceptingPairing)
             livePush = nil
         }
-    }
-
-    // MARK: - The line under the name
-
-    /// A failure outranks everything; then being out of reach; then the last
-    /// exchange. Only one, because a row that stacks all three is a row
-    /// nobody reads.
-    static func subtitle(_ peer: PeerDocument, now: Date) -> String {
-        guard peer.isPaired else {
-            return peer.isAcceptingPairing
-                ? "On this network — \(peer.fingerprint)"
-                : "Not accepting new pairings — \(peer.fingerprint)"
-        }
-        let failurePrefix = "failed: "
-        if peer.linkState.hasPrefix(failurePrefix) {
-            let reason = peer.linkState.dropFirst(failurePrefix.count)
-            return "Could not connect: \(reason)"
-        }
-        if peer.linkState == "connecting" {
-            return "Connecting…"
-        }
-        guard peer.isSighted else {
-            return "Not on this network right now"
-        }
-        guard let last = peer.lastSyncedAt else {
-            return "Paired — \(peer.fingerprint)"
-        }
-        return "Synced \(SyncText.ago(last, now: now))"
     }
 
     // MARK: - Live push
@@ -103,43 +73,22 @@ public struct PeerRowState: Sendable, Hashable {
             )
         }
         let isOn: Bool
-        let choice: String
+        let isChosen: Bool
         if case .setLivePush(_, let wanted)? = pending {
             // A flip on its way is a choice the user has made, whatever the
             // document still says, and the sentence describes that one.
             isOn = wanted
-            choice = wanted ? PeerDocument.LivePushChoiceName.on : PeerDocument.LivePushChoiceName.off
+            isChosen = true
         } else {
             isOn = peer.livePush
-            choice = recorded
+            isChosen = recorded != PeerDocument.LivePushChoiceName.followsPlatformDefault
         }
+        // `.on` for a reason a newer daemon invented: it claims nothing about why.
+        let reason = peer.livePushDefault.flatMap(LivePushDefault.init(rawValue:)) ?? .on
         return LivePush(
             isOn: isOn,
             isEnabled: canAct,
-            explanation: explanation(choice: choice, reason: peer.livePushDefault, isOn: isOn)
+            explanation: reason.explanation(isOn: isOn, isChosen: isChosen)
         )
-    }
-
-    /// The sentence design §11 requires beside the switch, so a switch that is
-    /// off says why rather than looking broken.
-    static func explanation(choice: String, reason: String?, isOn: Bool) -> String {
-        let pushes = "What you copy here goes straight to this device's clipboard."
-        guard choice == PeerDocument.LivePushChoiceName.followsPlatformDefault else {
-            return isOn ? pushes : "Only history is shared with this device."
-        }
-        switch reason {
-        case PeerDocument.LivePushDefaultName.offBetweenAppleDevices:
-            return """
-                Off by default — Universal Clipboard already does this between two \
-                Apple devices. History is still shared.
-                """
-        case PeerDocument.LivePushDefaultName.offForUnrecognisedPlatform:
-            return """
-                Off until this device connects and says what system it runs. \
-                History is still shared.
-                """
-        default:
-            return isOn ? pushes : "Off. History is still shared."
-        }
     }
 }

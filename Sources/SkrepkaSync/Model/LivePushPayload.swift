@@ -6,7 +6,7 @@ import Foundation
 /// Design §11's size discipline: "inline the bytes for payloads under 256 KB;
 /// above that push metadata and let the peer fetch lazily, so a 20 MB
 /// screenshot never blocks the live channel."
-public enum LivePushPayload {
+enum LivePushPayload {
     /// The representations small enough to ride along, or nothing.
     ///
     /// **All or nothing, measured over the total.** Inlining the small
@@ -19,7 +19,7 @@ public enum LivePushPayload {
     ///
     /// The total is what is compared, not the largest one: the frame is what
     /// the limit protects, and a frame carries the sum.
-    public static func inline(
+    static func inline(
         _ payloads: [RepresentationKey: Data]
     ) -> [RepresentationKey: Data] {
         let total = payloads.values.reduce(0) { $0 + $1.count }

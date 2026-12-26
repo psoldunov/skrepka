@@ -1,5 +1,6 @@
 import Foundation
 import SkrepkaIPC
+import SkrepkaRules
 import Testing
 
 @testable import SkrepkaLinuxUI

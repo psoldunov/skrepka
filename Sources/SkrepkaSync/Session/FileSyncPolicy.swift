@@ -15,7 +15,7 @@ public actor FileSyncPolicy {
     /// The limit now, already inside `0...FileSyncLimit.ceiling`.
     public private(set) var maximumBytes: Int
 
-    public init(maximumBytes: Int = FileSyncLimit.defaultBytes) {
+    public init(maximumBytes: Int = FileSyncLimit.ceiling) {
         self.maximumBytes = FileSyncLimit.clamped(maximumBytes)
     }
 

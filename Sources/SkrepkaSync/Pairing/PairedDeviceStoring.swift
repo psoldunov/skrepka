@@ -22,6 +22,18 @@ public protocol PairedDeviceStoring: Sendable {
     /// Inserts or replaces the record for `peer.deviceID`.
     func savePairedPeer(_ peer: PairedPeer) async throws
 
+    /// Moves a paired peer's name and platform to what it proved inside the
+    /// tunnel, in one step.
+    ///
+    /// The side that dialled to pair learns the platform no earlier than this:
+    /// ``SyncInitiator/pair(at:)`` can only record ``PeerPlatform/unknown``,
+    /// which would leave live push to that peer off for good.
+    ///
+    /// Never touches the certificate or ``PairedPeer/pairedAt``. Does nothing
+    /// for a device that is not paired, or no longer is: an identity is not an
+    /// approval.
+    func refreshPeerIdentity(_ identity: PeerIdentity) async throws
+
     /// Removes the peer *and* its high-water mark. A forgotten device is a
     /// stranger again, which is what makes re-pairing meaningful — leaving the
     /// mark behind would have a reinstalled peer refused for a downgrade it
@@ -72,52 +84,4 @@ public protocol PairedDeviceStoring: Sendable {
     /// outlive the pairing and silently re-apply if the same machine paired
     /// again.
     func setLivePushChoice(_ choice: LivePushChoice, for deviceID: SyncDeviceID) async throws
-}
-
-extension PairedDeviceStoring {
-    /// Updates a paired peer's name and platform from the identity it proved
-    /// inside the tunnel.
-    ///
-    /// **The advisory half of a peer record is written at the wrong moment
-    /// otherwise, and one of the two fields is load-bearing.** A device that
-    /// dials to pair learns nothing about the peer except its certificate: the
-    /// peer's name and platform arrive in `hello`, which a
-    /// ``PinPolicy/pairing`` connection may not carry, so
-    /// ``SyncInitiator/pair(at:)`` records the fingerprint as a name and
-    /// ``PeerPlatform/unknown`` as a platform. The name is cosmetic; the
-    /// platform decides the live-push default, and `unknown` means off — so the
-    /// side that *initiated* the pairing would silently never push, for ever,
-    /// to a Linux peer.
-    ///
-    /// Called from both ends of the handshake, where the identity has been
-    /// checked against the certificate the connection was made with.
-    ///
-    /// **Cannot repin.** The certificate is taken from the stored record rather
-    /// than from the caller, so this can move a name and a platform and nothing
-    /// else. A device that is not paired is left alone: an identity is not an
-    /// approval, and creating a record here would make one out of a handshake.
-    ///
-    /// ``PairedPeer/pairedAt`` is preserved, so a peer that reconnects does not
-    /// have its pairing date rewritten to today.
-    public func refreshPeerIdentity(_ identity: PeerIdentity) async throws {
-        guard let held = try await pairedPeer(identity.deviceID) else { return }
-        guard held.deviceName != identity.deviceName || held.platform != identity.platform
-        else { return }
-        try await savePairedPeer(
-            PairedPeer(
-                certificateDER: held.certificateDER,
-                deviceName: identity.deviceName,
-                platform: identity.platform,
-                pairedAt: held.pairedAt
-            )
-        )
-    }
-
-    /// The set a ``PinPolicy/pinned(_:)`` is built from.
-    ///
-    /// Read once before a connection is made, because the TLS verification
-    /// callback runs on an event loop and cannot await a store.
-    public func pinnedDeviceIDs() async throws -> Set<SyncDeviceID> {
-        Set(try await pairedPeers().map(\.deviceID))
-    }
 }

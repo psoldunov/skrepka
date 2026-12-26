@@ -99,12 +99,12 @@ enum ClipProbe {
 
     /// Runs the real capture pipeline over the backend and prints each decision.
     private static func follow(_ running: ClipboardBackend.Running) async {
-        let watcher = ClipboardWatcher(source: running.source)
+        let watcher = ClipboardWatcher(source: running.session)
         let decisions = await watcher.start()
         for await decision in decisions {
             print(describe(decision))
         }
-        await running.stop()
+        await running.session.stop()
     }
 
     private static func describe(_ decision: CaptureDecision) -> String {
@@ -141,21 +141,8 @@ enum ClipProbe {
         }
         do {
             let running = try await ClipboardBackend.start()
-            var payload: [String: Data] = [:]
-            for target in LinuxRepresentationMap.targets(forPasteboardType: PasteboardType.string) {
-                // A target whose encoding cannot spell this text is left out of
-                // the payload rather than served UTF-8 bytes: `STRING` is ICCCM
-                // Latin-1, and a client reading UTF-8 under it gets mojibake.
-                // The UTF-8 targets carry every string, so what drops out here
-                // is one spelling and never the whole clipboard.
-                guard let bytes = LinuxRepresentationMap.encoded(text, forTarget: target) else {
-                    print("omitting \(target): its encoding cannot carry this text")
-                    continue
-                }
-                payload[target] = bytes
-            }
-            await running.setSelection(payload, as: .copy)
-            print("serving \(payload.count) targets — ^C to release the selection")
+            await running.session.setSelection(["text/plain;charset=utf-8": Data(text.utf8)], as: .copy)
+            print("serving the text — ^C to release the selection")
             // Both platforms' clipboards are ownership rather than storage: the
             // bytes live in this process and are served on request, so exiting
             // is what takes them off the clipboard.

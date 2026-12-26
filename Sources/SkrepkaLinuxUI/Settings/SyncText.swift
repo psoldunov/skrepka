@@ -16,24 +16,6 @@ enum SyncText {
         return capitalised + "."
     }
 
-    /// How long ago something happened, to the minute.
-    ///
-    /// Coarse on purpose: the list redraws when this string changes, and a
-    /// row counting seconds would rebuild the whole list every poll.
-    static func ago(_ date: Date, now: Date) -> String {
-        let seconds = max(0, Int(now.timeIntervalSince(date)))
-        switch seconds {
-        case ..<60: return "just now"
-        case ..<3600:
-            let minutes = seconds / 60
-            return minutes == 1 ? "1 minute ago" : "\(minutes) minutes ago"
-        case ..<86_400:
-            let hours = seconds / 3600
-            return hours == 1 ? "1 hour ago" : "\(hours) hours ago"
-        default: return "more than a day ago"
-        }
-    }
-
     /// A wall-clock time, `14:05`, in `timeZone`.
     static func clock(_ date: Date, in timeZone: TimeZone) -> String {
         var calendar = Calendar(identifier: .gregorian)

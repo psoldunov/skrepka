@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Numbered from 1 rather than 0, so a run of zero bytes — a zeroed buffer, a
 /// half-written frame — is never a valid message type.
-public enum SyncMessageType: UInt8, Sendable, Hashable, Codable, CaseIterable {
+enum SyncMessageType: UInt8, Sendable, Hashable, Codable, CaseIterable {
     /// Protocol version, device id, platform, capabilities.
     case hello = 1
     /// First contact, design §9.

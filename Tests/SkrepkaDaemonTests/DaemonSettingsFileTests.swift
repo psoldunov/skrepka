@@ -2,6 +2,7 @@ import Foundation
 import SkrepkaCore
 import SkrepkaIPC
 import SkrepkaSync
+import SkrepkaTestSupport
 import Testing
 
 @testable import SkrepkaDaemon
@@ -10,12 +11,14 @@ import Testing
 ///
 /// The broken cases carry the weight. The daemon must never refuse to start
 /// over this file, and must never silently overwrite a file it could not read.
-@Suite("The settings file")
+@Suite("The settings file", .temporaryFolders)
 struct DaemonSettingsFileTests {
+    /// A settings file in the test's folder.
+    ///
+    /// - Returns: The file, not yet written.
     static func file() -> DaemonSettingsFile {
         DaemonSettingsFile(
-            url: FileManager.default.temporaryDirectory
-                .appending(path: "skrepka-settings-\(UUID().uuidString)", directoryHint: .isDirectory)
+            url: TemporaryFolders.path("settings")
                 .appending(path: "config.json", directoryHint: .notDirectory))
     }
 
@@ -196,26 +199,16 @@ struct DaemonSettingsFileTests {
     }
 }
 
-/// The range rule the CLI and the daemon share.
+/// The range rule the CLI and the daemon share; the ranges are `SettingLimit`'s.
 @Suite("Settings patch validation")
 struct SettingsPatchValidationTests {
-    @Test("in range, including 0 for no limit and the limits themselves")
-    func inRangeIsAccepted() {
+    @Test("a patch is refused for the first limit it names out of range, and for nothing else")
+    func refusals() {
         #expect(SettingsPatch().refusal == nil)
-        #expect(SettingsPatch(maximumItems: 0, maximumAgeDays: 0).refusal == nil)
-        #expect(
-            SettingsPatch(
-                maximumItems: SettingsPatch.maximumItemsLimit,
-                maximumAgeDays: SettingsPatch.maximumAgeDaysLimit
-            ).refusal == nil)
         #expect(SettingsPatch(syncEnabled: false).refusal == nil)
-    }
-
-    @Test("negative or past the limit is refused, with the setting named")
-    func outOfRangeIsRefused() {
+        #expect(SettingsPatch(maximumItems: 0, maximumAgeDays: 0, maximumFileSyncBytes: 0).refusal == nil)
         #expect(SettingsPatch(maximumItems: -1).refusal?.contains("item limit") == true)
-        #expect(SettingsPatch(maximumItems: SettingsPatch.maximumItemsLimit + 1).refusal != nil)
         #expect(SettingsPatch(maximumAgeDays: -3).refusal?.contains("age limit") == true)
-        #expect(SettingsPatch(maximumAgeDays: SettingsPatch.maximumAgeDaysLimit + 1).refusal != nil)
+        #expect(SettingsPatch(maximumFileSyncBytes: -1).refusal?.contains("file size limit") == true)
     }
 }
