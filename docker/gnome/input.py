@@ -11,7 +11,7 @@ import gi
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib  # noqa: E402
 
-USAGE = "usage: skrepka-gnome-input key MOD+KEY | type TEXT | click X Y [primary|secondary]"
+USAGE = "usage: skrepka-gnome-input plug | key MOD+KEY | type TEXT | click X Y [primary|secondary]"
 
 
 def evaluate(script: str) -> None:
@@ -50,6 +50,22 @@ def device(kind: str) -> str:
         f"(globalThis.skrepka{kind} ??= global.stage.context.get_backend()"
         f".get_default_seat().create_virtual_device(Clutter.InputDeviceType.{kind}_DEVICE))"
     )
+
+
+def plug() -> None:
+    """Creates the virtual keyboard and pointer.
+
+    The session does this before any client starts, as a machine with its
+    hardware plugged in would be. A seat that gains its pointer with the first
+    click loses that click: a client only asks for the pointer once told the
+    seat has one, and the button has been delivered to nobody by then.
+    """
+    evaluate(f"""(() => {{
+const Clutter = imports.gi.Clutter;
+{device("KEYBOARD")};
+{device("POINTER")};
+return "plugged";
+}})()""")
 
 
 def send_key(names: list[str]) -> None:
@@ -139,10 +155,12 @@ return "sent";
 }})()""")
 
 
-if len(sys.argv) < 3:
+if len(sys.argv) < 2:
     raise SystemExit(USAGE)
 command = sys.argv[1]
-if command == "key" and len(sys.argv) == 3:
+if command == "plug" and len(sys.argv) == 2:
+    plug()
+elif command == "key" and len(sys.argv) == 3:
     send_key(sys.argv[2].split("+"))
 elif command == "type" and len(sys.argv) == 3:
     type_text(sys.argv[2])
