@@ -35,11 +35,15 @@ final class StatusItemController {
     /// keeps only a weak reference to its target.
     private let menuTarget: MenuActions
 
+    /// Puts the icon in the menu bar and builds its menu.
+    ///
+    /// - Parameter actions: what each menu item asks the coordinator to do.
     init(actions: Actions) {
         menuTarget = MenuActions(actions: actions)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         configureButton()
         statusItem.menu = makeMenu()
+        refreshShortcut()
     }
 
     private func configureButton() {

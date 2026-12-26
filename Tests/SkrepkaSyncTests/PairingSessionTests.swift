@@ -36,6 +36,16 @@ struct PairingSessionTests {
         try PairingSession.verifyNoDowngrade(offered: .v1, remembered: nil)
     }
 
+    @Test("The in-memory trust store keeps no version for a device that is not paired")
+    func inMemoryStoreIgnoresAnUnpairedVersion() async throws {
+        let trust = InMemoryTrustStore()
+        let stranger = try #require(Self.remote).deviceID
+
+        await trust.recordProtocolVersion(.v1, for: stranger)
+
+        #expect(await trust.highestProtocolVersion(for: stranger) == nil)
+    }
+
     // MARK: - The pair request
 
     @Test("A well-formed request produces a proposal and a string")

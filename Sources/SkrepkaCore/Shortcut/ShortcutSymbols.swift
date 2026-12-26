@@ -59,7 +59,7 @@
         /// A table and not a range: Carbon's `kVK_F*` codes are not contiguous and
         /// do not ascend — `kVK_F1` is 0x7A and `kVK_F12` is 0x6F — so
         /// `kVK_F1...kVK_F12` is an invalid range that traps at runtime.
-        static let functionKeys: [Int: Int] = [
+        public static let functionKeys: [Int: Int] = [
             kVK_F1: 1, kVK_F2: 2, kVK_F3: 3, kVK_F4: 4, kVK_F5: 5,
             kVK_F6: 6, kVK_F7: 7, kVK_F8: 8, kVK_F9: 9, kVK_F10: 10,
             kVK_F11: 11, kVK_F12: 12, kVK_F13: 13, kVK_F14: 14, kVK_F15: 15,

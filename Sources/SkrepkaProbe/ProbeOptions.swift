@@ -94,6 +94,12 @@ public struct ProbeOptions: Sendable {
     }
 
     /// One flag, and the value it takes if it takes one.
+    ///
+    /// - Parameters:
+    ///   - flag: The flag to apply.
+    ///   - rest: What follows it; the flag's value is taken off the front.
+    /// - Throws: ``ProbeError`` for an unknown flag, or a value that is missing
+    ///   or cannot be used.
     private mutating func apply(_ flag: String, from rest: inout ArraySlice<String>) throws {
         switch flag {
         case "--pair": opensPairingListener = true
@@ -101,7 +107,7 @@ public struct ProbeOptions: Sendable {
         case "--dir": directory = URL(fileURLWithPath: try Self.value(&rest, for: flag))
         case "--name": name = try Self.value(&rest, for: flag)
         case "--platform": platform = PeerPlatform(wireValue: try Self.value(&rest, for: flag))
-        case "--port": port = Int(try Self.value(&rest, for: flag)) ?? 0
+        case "--port": port = try Self.port(&rest, for: flag)
         default: throw ProbeError.unknownCommand(flag)
         }
     }
@@ -118,6 +124,21 @@ public struct ProbeOptions: Sendable {
         }
         rest = rest.dropFirst()
         return value
+    }
+
+    /// Takes a port number off the front of the arguments.
+    ///
+    /// - Parameters:
+    ///   - rest: What follows the flag.
+    ///   - flag: The flag the port belongs to, for the error.
+    /// - Returns: The port, where zero means any free one.
+    /// - Throws: ``ProbeError/missingArgument(command:expected:)`` for a value
+    ///   that is missing or is not a port number.
+    private static func port(_ rest: inout ArraySlice<String>, for flag: String) throws -> Int {
+        guard let port = UInt16(try value(&rest, for: flag)) else {
+            throw ProbeError.missingArgument(command: flag, expected: "a port number from 0 to 65535")
+        }
+        return Int(port)
     }
 
     public var storeURL: URL { directory.appending(path: "history.json") }

@@ -131,6 +131,13 @@ words.
 - **Copied text with a NUL character in it is kept whole on Linux.** The picker
   and search saw only the part before it. Entries already stored that way keep
   their short preview, and they paste in full as before.
+- **Open Skrepka in the Mac menu bar shows its shortcut from launch.** The hint
+  used to appear only after you changed a setting.
+- **Escape cancels recording a shortcut on the Mac while Caps Lock is on.** It
+  used to become the shortcut.
+- **The Mac no longer accepts a single letter, Tab, Space or Return as the
+  shortcut.** That key then stopped working in every other app. Hold ⌘, ⌥ or ⌃
+  with it, or use a function key.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
