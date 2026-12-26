@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/wendylabsinc/dbus.git",
       "state" : {
-        "revision" : "21c555abc6ff26c2cd1f9383976f706c25af207d",
-        "version" : "0.4.1"
+        "revision" : "083cb4c0f8368783d11cb51e2bbadd940c439e6d",
+        "version" : "0.4.2"
       }
     },
     {
