@@ -76,10 +76,13 @@ enum AutostartFile {
     /// The spec's escape rule for every string value turns `\\` into `\` before
     /// the quoting is undone, so each backslash is written twice.
     ///
+    /// A `%` starts a field code, quoted or not, and is written `%%`.
+    ///
     /// - Parameter path: The program's path.
     /// - Returns: The path as the first word of an `Exec=` value.
     static func execQuoted(_ path: String) -> String {
         let reserved = Set(" \t\"'\\><~|&;$*?#()`")
+        let path = path.replacing("%", with: "%%")
         guard path.contains(where: { reserved.contains($0) }) else { return path }
         var quoted = "\""
         for character in path {

@@ -84,4 +84,10 @@ struct AutostartFileTests {
         #expect(AutostartFile.execQuoted(#"/a\b"#) == #""/a\\\\b""#)
     }
 
+    @Test("a percent sign is doubled, or a launcher reads it as a field code")
+    func percentSign() {
+        #expect(AutostartFile.execQuoted("/home/100%dir/skrepka-gui") == "/home/100%%dir/skrepka-gui")
+        #expect(AutostartFile.execQuoted("/my 100%/skrepka-gui") == "\"/my 100%%/skrepka-gui\"")
+    }
+
 }
