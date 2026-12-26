@@ -25,6 +25,8 @@ final class PickerPanel {
     /// it hears of it.
     var onPressed: (() -> Void)?
 
+    /// Builds the panel at the standard size, showing the list. Nil when GTK
+    /// cannot create a widget.
     init?() {
         guard let searchBar = PickerSearchBar(),
             let list = PickerListView(),
@@ -100,6 +102,7 @@ final class PickerPanel {
         emptyState.apply(isDark: isDark)
     }
 
+    /// A one-pixel line across the panel, or nil when GTK cannot create it.
     private static func hairline() -> UnsafeMutablePointer<GtkWidget>? {
         guard let line = GtkBuild.box(vertical: false, spacing: 0, classes: ["skrepka-hairline"]) else {
             return nil

@@ -18,6 +18,7 @@ final class PickerSearchBar {
     /// Fires as the field changes, with its current contents.
     var onQueryChanged: ((String) -> Void)?
 
+    /// Builds the row with an empty query. Nil when GTK cannot create a widget.
     init?() {
         guard let root = GtkBuild.box(vertical: false, spacing: 10, classes: ["skrepka-search"]),
             let magnifier = Build.icon(["system-search-symbolic", "edit-find-symbolic"]),

@@ -46,6 +46,11 @@ public struct SettingsDocument: SkrepkaDocument, Hashable {
         /// before interface version 8, which never says.
         public let problem: String?
 
+        /// - Parameters:
+        ///   - entries: How many entries the history holds.
+        ///   - pinned: How many of them are pinned.
+        ///   - images: How many of them are pictures.
+        ///   - problem: Why the figures could not be read, or nil.
         public init(entries: Int, pinned: Int, images: Int, problem: String? = nil) {
             self.entries = entries
             self.pinned = pinned

@@ -31,6 +31,8 @@ final class PickerFooter {
         isAutomatic ? "Paste" : "Copy"
     }
 
+    /// Builds the footer with its hints showing. Nil when GTK cannot create a
+    /// widget.
     init?() {
         guard let root = GtkBuild.box(vertical: false, spacing: 0, classes: ["skrepka-footer"]),
             let builtHints = Self.buildHints(),
@@ -78,6 +80,9 @@ final class PickerFooter {
         gtk_widget_set_visible(hints, message == nil ? 1 : 0)
     }
 
+    /// Builds the row of key hints.
+    /// - Returns: The row, and the label that says what Return does. Nil when GTK
+    ///   cannot create a widget.
     private static func buildHints() -> (row: GtkWidgetPointer, action: GtkWidgetPointer)? {
         guard let row = GtkBuild.box(vertical: false, spacing: 14) else { return nil }
         var action: GtkWidgetPointer?
@@ -90,6 +95,10 @@ final class PickerFooter {
         return (row, action)
     }
 
+    /// Builds one hint: its keys as caps, then what they do.
+    /// - Parameter hint: The keys and the label.
+    /// - Returns: The hint and the label in it, or nil when GTK cannot create a
+    ///   widget.
     private static func buildHint(
         _ hint: Hint
     ) -> (group: GtkWidgetPointer, label: GtkWidgetPointer)? {

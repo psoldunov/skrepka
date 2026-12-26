@@ -24,6 +24,8 @@ final class PickerEmptyState {
     private let detail: UnsafeMutablePointer<GtkWidget>
     private var isDark = true
 
+    /// Builds the hidden pieces at the standard size. Nil when GTK cannot create
+    /// a widget.
     init?() {
         guard let root = GtkBuild.box(vertical: true, spacing: 8, classes: ["skrepka-empty"]),
             let mark = gtk_drawing_area_new(),
