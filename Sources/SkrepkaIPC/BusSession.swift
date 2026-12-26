@@ -127,7 +127,8 @@ public actor BusSession {
     /// should be — see the note in ``beginConnecting(epoch:)`` — which is what
     /// ``invalidate()`` is for. A call that lands while one is in flight opens
     /// the replacement rather than returning the connection just dropped, or
-    /// failing because its handshake was.
+    /// failing because its handshake was. Only another ``invalidate()`` sends it
+    /// round again.
     ///
     /// - Returns: The connection, for this call alone.
     /// - Throws: ``SessionError``, also when ``stop()`` runs during the wait.
@@ -145,18 +146,13 @@ public actor BusSession {
             let attempt = epoch
             do {
                 let opened = try await opening.value
-                // An ``invalidate()`` that landed meanwhile dropped exactly this
-                // connection: go round and open the replacement. Only another
-                // invalidation can send it round again, so this terminates.
                 if epoch == attempt { return opened }
+                guard stops == stopsBefore else { throw SessionError.cancelled }
             } catch {
-                // Unwind the failed attempt, or the next caller awaits a task
-                // that can only rethrow. The epoch says if somebody else has.
                 guard epoch != attempt else {
                     await drop()
                     throw error
                 }
-                // Cancelled without a ``stop()``: an ``invalidate()`` did it.
                 guard case SessionError.cancelled = error, stops == stopsBefore else { throw error }
             }
         }
