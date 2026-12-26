@@ -24,6 +24,7 @@
     public actor ThumbnailRenderer {
         private let maker = ThumbnailMaker()
 
+        /// A renderer with nothing in progress.
         public init() {}
 
         /// Everything about an entry that needed the copied thing opened. Any part
