@@ -70,7 +70,7 @@ public actor Daemon {
     var watcher: ClipboardWatcher?
     /// Only a newer explicit pick advances this preparation generation.
     var latestPick = 0
-    /// When the latest pick began, so a push waiting for bytes yields to it.
+    /// When the last written pick began, so a push waiting for bytes yields to it.
     var latestPickedAt: Date?
     /// The newest foreign submission's capture time, independent of delivery.
     var lastSubmittedCopyAt: Date?

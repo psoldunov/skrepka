@@ -6,13 +6,17 @@ extension XClipboardSession {
     /// XFIXES only reports changes from here on, so whatever is already on the
     /// clipboard has to be asked for explicitly — otherwise the first copy
     /// after launch would be the first thing Skrepka ever saw.
+    /// Dating the baseline with its snapshot protects an existing copy from
+    /// an older live push after reconnecting.
     ///
     /// - Parameters:
     ///   - display: The open connection.
     ///   - atoms: Its interned atoms.
     func readInitialSelection(on display: OpaquePointer, atoms: XAtoms) {
         if XGetSelectionOwner(display, atoms.clipboard) != X11.none {
-            beginRead(at: lastServerTime, detectedAt: Date())
+            let detectedAt = Date()
+            state.update { $0.lastForeignCopyAt = detectedAt }
+            beginRead(at: lastServerTime, detectedAt: detectedAt)
         } else {
             publish(
                 .contents(PasteboardSnapshot(representations: [:], declaredTypes: [], capturedAt: Date())))
@@ -54,7 +58,6 @@ extension XClipboardSession {
     func handle(selectionNotify event: XSelectionEvent) {
         note(time: event.time)
         guard let display, let atoms, event.selection == atoms.clipboard else { return }
-
         // ICCCM §2.2: a property of `None` is the only refusal signal the
         // protocol has. There is no error code to read.
         guard event.property != 0 else {
@@ -92,7 +95,6 @@ extension XClipboardSession {
             namesByAtom[atom] = XAtoms.name(of: atom, display: display)
         }
         advertisedNames = atomList.compactMap { namesByAtom[$0] }
-
         // Ranked richest-first by the identifier each maps to, so the order the
         // owner happened to list them in does not decide which representation
         // the entry is identified by.
@@ -269,7 +271,6 @@ extension XClipboardSession {
     func finishRead() {
         guard phase != .idle else { return }
         abandonRead()
-
         let concealed = LinuxRepresentationMap.isConcealed(
             offeredTargets: advertisedNames, payloads: payloads
         )

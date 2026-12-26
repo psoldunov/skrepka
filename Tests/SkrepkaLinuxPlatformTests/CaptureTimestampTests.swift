@@ -17,6 +17,46 @@ import Testing
 /// the reader asked for the data, so neither depends on how fast anything runs.
 @Suite("Capture timestamps", .serialized, .temporaryFolders)
 struct CaptureTimestampTests {
+    /// Checks that an existing X11 owner protects its copy before any ownership change.
+    @Test("an initial X11 owner dates the foreign copy", .enabled(if: HeadlessSession.isAvailable(.xvfb)))
+    func initialX11Owner() async throws {
+        try await BackendHarness.withX11("initial-stamp") { session, _ in
+            try #require(session.copy("existing copy"))
+            try await expectInitialStamp(on: XFixesReader(displayName: session.x11Display))
+        }
+    }
+
+    /// Checks that Wayland's initial offer has the same protection as later offers.
+    @Test("an initial Wayland owner dates the foreign copy", .enabled(if: HeadlessSession.isAvailable(.sway)))
+    func initialWaylandOwner() async throws {
+        try await BackendHarness.withWayland("initial-stamp") { session, _ in
+            try #require(session.copy("existing copy"))
+            try await expectInitialStamp(
+                on: DataControlReader(.wlrDataControl, displayName: session.waylandSocketPath))
+        }
+    }
+
+    /// Reads an already-owned clipboard and checks its foreign-copy baseline.
+    ///
+    /// - Parameter reader: A reader that has not connected to the clipboard yet.
+    private func expectInitialStamp(on reader: some HeadlessReader) async throws {
+        do {
+            try await reader.start()
+            guard case .contents(let snapshot) = await reader.read(sourceBundleID: nil) else {
+                Issue.record("expected the existing owner's snapshot")
+                await reader.stop()
+                return
+            }
+            #expect(snapshot.representations[PasteboardType.string] == Data("existing copy".utf8))
+            let detectedAt = try #require(reader.lastForeignCopyAt)
+            #expect(detectedAt == snapshot.capturedAt)
+            await reader.stop()
+        } catch {
+            await reader.stop()
+            throw error
+        }
+    }
+
     /// `wl-copy` runs `cat` once to take stdin and again for every paste, so a
     /// `cat` on its path that waits from the second run on is a late owner.
     @Test("a late Wayland owner", .enabled(if: HeadlessSession.isAvailable(.sway)))

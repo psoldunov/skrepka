@@ -33,6 +33,7 @@ extension Daemon {
     }
 
     /// Writes and remembers one selection without copying its payload storage.
+    /// A refused pick leaves pending pushes alone; only an accepted pick supersedes them.
     /// - Parameters:
     ///   - targets: The target names and bytes offered by the session.
     ///   - purpose: Whether capture should record this write.
@@ -57,6 +58,7 @@ extension Daemon {
                 HistoryRules.admitsLocalCopy(createdAt: beganAt, clearedAt: $0, now: now)
             })
         else { return false }
+        if pick != nil { latestPickedAt = beganAt }
         lastSelectionWrite = (targets, purpose)
         await clipboard.session.setSelection(targets, as: purpose)
         return true

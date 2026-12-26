@@ -32,7 +32,6 @@ extension Daemon {
         latestPick += 1
         let pick = latestPick
         let beganAt = Date()
-        latestPickedAt = beganAt
         let entry: SQLiteHistoryStore.ClipListing
         let row: PastePlan.Row
         switch await storedRow(selector) {

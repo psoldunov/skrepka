@@ -233,7 +233,8 @@ struct CopyOrderTests {
 
 extension Daemon {
     /// Writes to `session` instead of a real clipboard.
-    fileprivate func use(_ session: any ClipboardSession) {
+    /// - Parameter session: The clipboard sink used by ordering tests.
+    func use(_ session: any ClipboardSession) {
         clipboard = ClipboardBackend.Running(
             session: session, report: SessionProbe().run(environment: [:]))
     }
@@ -242,7 +243,10 @@ extension Daemon {
 extension SQLiteHistoryStore {
     /// Answers nobody until `release` is signalled, and finishes `holding` once
     /// that is so.
-    fileprivate func block(
+    /// - Parameters:
+    ///   - holding: Finishes once the store is held.
+    ///   - release: Unblocks the store when signalled.
+    func block(
         announcing holding: AsyncStream<Void>.Continuation, until release: DispatchSemaphore
     ) {
         holding.finish()
@@ -251,7 +255,7 @@ extension SQLiteHistoryStore {
 }
 
 /// Runs a task that blocks on a thread outside the pool every other task shares.
-private final class OwnThread: TaskExecutor {
+final class OwnThread: TaskExecutor {
     private let queue = DispatchQueue(label: "copy-order")
 
     func enqueue(_ job: consuming ExecutorJob) {
@@ -260,9 +264,10 @@ private final class OwnThread: TaskExecutor {
     }
 }
 
-/// A clipboard that only remembers the texts written to it.
-private actor RecordingSession: ClipboardSession {
+/// A clipboard that records the payloads and texts written to it.
+actor RecordingSession: ClipboardSession {
     private(set) var written: [String] = []
+    private(set) var payloads: [String: Data] = [:]
     private nonisolated let observedAt = Mutex<Date?>(nil)
     nonisolated var lastForeignCopyAt: Date? { observedAt.withLock { $0 } }
 
@@ -278,7 +283,12 @@ private actor RecordingSession: ClipboardSession {
     func changeNotifications() -> AsyncStream<Void>? { nil }
     func read(sourceBundleID _: String?) -> PasteboardRead { .unreadable }
 
-    func setSelection(_ payload: [String: Data]?, as _: SelectionWrite) {
+    /// Records a selection for either write purpose.
+    /// - Parameters:
+    ///   - payload: Offered representations, or nil to clear them.
+    ///   - write: The requested purpose, which this sink does not capture.
+    func setSelection(_ payload: [String: Data]?, as write: SelectionWrite) {
+        payloads = payload ?? [:]
         written.append(ForeignFileWriteTests.text(payload?["text/plain;charset=utf-8"]))
     }
 }
