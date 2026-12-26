@@ -144,6 +144,8 @@ words.
 - **A device you unpair while it is connecting stays unpaired.** It could come
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
+- **`install.sh` refuses an empty `--tarball=`, `--from-dir=` or `--version=`.**
+  It used to download and install the latest release instead of what you named.
 - **A copy or a pin the Mac could not save no longer stays in the list.** It used
   to show up although storing it had failed, on a full disk for example.
 - **The Mac diagnostics report says capture is blocked when clipboard access is

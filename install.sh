@@ -209,10 +209,7 @@ parse_arguments() {
 				shift
 				;;
 			--version | --tarball | --from-dir)
-				if [[ -z "${2:-}" ]]; then
-					fail "$1 needs a value."
-				fi
-				set_option "$1" "$2"
+				set_option "$1" "${2:-}"
 				shift 2
 				;;
 			--version=* | --tarball=* | --from-dir=*)
@@ -238,7 +235,13 @@ parse_arguments() {
 	fi
 }
 
+# set_option NAME VALUE — records --version, --tarball or --from-dir. Fails on
+# an empty value, which would otherwise read as the option not being given and
+# install the latest release instead.
 set_option() {
+	if [[ -z "$2" ]]; then
+		fail "$1 needs a value."
+	fi
 	case "$1" in
 		--version)
 			# Tags are v-prefixed; accept 0.2.0 as well as v0.2.0.

@@ -42,10 +42,15 @@ body:
       label: How did you install it?
       options:
         - Homebrew cask (psoldunov/tap/skrepka)
-        - Release .zip from GitHub
+        - Release .zip or .dmg from GitHub
         - Linux installer (curl … install.sh | bash)
+        - Release .deb or .rpm from GitHub
+        - Fedora COPR (psoldunov/skrepka)
+        - Pacstall (skrepka-deb)
+        - Nix flake, NixOS module or Home Manager module
         - Built from source on a Mac (scripts/run.sh or scripts/bundle.sh)
         - Built from source on Linux (scripts/setup-linux.sh)
+        - Something else (say how below)
     validations:
       required: true
 

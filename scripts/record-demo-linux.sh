@@ -114,27 +114,10 @@ PICTURES=(
 	"${ASSET_DIR}/history/imac-purple.png"
 )
 
-# Everything the picker shows, oldest first, so the last line is its top row.
-# Shared with scripts/record-demo-macos.sh — the story is one history synced
-# between a Mac and a Deck, so the two halves seed the same nine entries in the
-# same order, character for character, and this is not the place to improve one
-# of them. The Mac seeds the first eight and copies the ninth on camera, out of
-# Finder; this half seeds all nine, because the file has to be in the history
+# All nine entries of HISTORY are seeded: the file has to be in the history
 # before the picker opens.
-#
-# Nine is what the picker shows before it runs out of height, which is what
-# keeps the operator's own clipboard out of the shot.
-HISTORY=(
-	$'text\tgit rebase --onto master feature~3 feature'
-	$'text\tdocs/linux-sync/phase-7-linux-gui.md'
-	$'image\tradial-sky-blue.png'
-	$'text\tswift test --parallel'
-	$'text\tShip the Linux tarball before Friday'
-	$'text\t#3A86FF'
-	$'image\timac-purple.png'
-	$'text\thttps://github.com/psoldunov/skrepka'
-	$'file\tSonoma.heic'
-)
+# shellcheck source=scripts/lib/demo-history.sh
+source scripts/lib/demo-history.sh
 
 mkdir -p "${RUN_DIR}"/{input/assets,logs,shots,steps} "${REPO}/build/demo"
 

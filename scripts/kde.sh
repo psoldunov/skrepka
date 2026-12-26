@@ -39,13 +39,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
-if ! docker info > /dev/null 2>&1; then
-	echo "docker is not reachable." >&2
-	echo "On Linux: start the daemon (systemctl start docker) and be in the docker group." >&2
-	echo "On macOS: OrbStack exposes its socket at ~/.orbstack/run/docker.sock; under a" >&2
-	echo "sandbox that path has to be granted before this script can run." >&2
-	exit 1
-fi
+# shellcheck source=scripts/lib/shell.sh
+source scripts/lib/shell.sh
+require_docker
 
 IMAGE="${SKREPKA_KDE_IMAGE:-skrepka-kde:3.8}"
 CONTAINER="${SKREPKA_KDE_CONTAINER:-skrepka-kde}"

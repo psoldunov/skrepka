@@ -61,17 +61,11 @@ TOOLS_TARBALL="${STAGE_ROOT}/${STAGE_NAME}-tools.tar.gz"
 export SKREPKA_LINUX_ARCH=amd64
 unset SKREPKA_LINUX_IMAGE
 
-bold() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
-green() { printf '\033[32m%s\033[0m\n' "$1"; }
+# shellcheck source=scripts/lib/shell.sh
+source scripts/lib/shell.sh
 yellow() { printf '\033[33m%s\033[0m\n' "$1" >&2; }
 
-if ! docker info > /dev/null 2>&1; then
-	echo "docker is not reachable." >&2
-	echo "On Linux: start the daemon (systemctl start docker) and be in the docker group." >&2
-	echo "On macOS: OrbStack exposes its socket at ~/.orbstack/run/docker.sock; under a" >&2
-	echo "sandbox that path has to be granted before this script can run." >&2
-	exit 1
-fi
+require_docker
 
 # --------------------------------------------------------------------------
 # Package.resolved is tracked and belongs to the macOS resolution
@@ -391,18 +385,6 @@ DOCS
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "${TARBALL}" -C "${STAGE_ROOT}" "${STAGE_NAME}"
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "${TOOLS_TARBALL}" -C "${TOOLS_ROOT}" "${STAGE_NAME}"
 
-# The checksum install.sh downloads beside the tarball, in `sha256sum` format
-# with the bare asset name, so it can also be checked by hand with
-# `sha256sum -c` from the directory both were downloaded into.
-write_checksum() {
-	local name
-	name="$(basename "$1")"
-	if command -v sha256sum > /dev/null 2>&1; then
-		(cd "${STAGE_ROOT}" && sha256sum "${name}") > "$1.sha256"
-	else
-		(cd "${STAGE_ROOT}" && shasum -a 256 "${name}") > "$1.sha256"
-	fi
-}
 write_checksum "${TARBALL}"
 write_checksum "${TOOLS_TARBALL}"
 

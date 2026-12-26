@@ -32,13 +32,9 @@ SWIFT_VERSION="${SKREPKA_SWIFT_VERSION:-6.4}"
 # Before anything else asks docker a question: under `set -e` a failing
 # `docker info` inside the command substitution below ends the script with no
 # message at all.
-if ! docker info > /dev/null 2>&1; then
-	echo "docker is not reachable." >&2
-	echo "On Linux: start the daemon (systemctl start docker) and be in the docker group." >&2
-	echo "On macOS: OrbStack exposes its socket at ~/.orbstack/run/docker.sock; under a" >&2
-	echo "sandbox that path has to be granted before this script can run." >&2
-	exit 1
-fi
+# shellcheck source=scripts/lib/shell.sh
+source scripts/lib/shell.sh
+require_docker
 
 # `.Architecture` is the daemon's kernel arch in uname spelling — aarch64 or
 # x86_64, not docker's arm64/amd64 — so it is mapped onto the two names

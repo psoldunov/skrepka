@@ -21,7 +21,11 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+	export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+else
+	unset DEVELOPER_DIR
+fi
 
 BIN="${BIN:-.build/debug/skrepka-sync-probe}"
 SCENARIO="${1:-all}"
@@ -65,6 +69,8 @@ start_peers() {
 	A_PAIR=$(grep -o 'pairing  port [0-9]*' "${WORK}/a.out" | head -1 | awk '{print $3}')
 	A_SYNC=$(grep -o 'sync     port [0-9]*' "${WORK}/a.out" | head -1 | awk '{print $3}')
 	A_DEVICE=$(grep -o '^device   [0-9a-f]*' "${WORK}/a.out" | head -1 | awk '{print $2}')
+	B_SYNC=$(grep -o 'sync     port [0-9]*' "${WORK}/b.out" | head -1 | awk '{print $3}')
+	B_DEVICE=$(grep -o '^device   [0-9a-f]*' "${WORK}/b.out" | head -1 | awk '{print $2}')
 }
 
 # stop_peers [keep]
@@ -84,6 +90,16 @@ stop_peers() {
 	else
 		rm -r "${WORK}"
 	fi
+}
+
+# point_a_at_b
+#
+# Tells alpha where beta listens, once the two are paired. `connect` gives beta
+# alpha's address, but there is no mDNS here to give alpha beta's: without this
+# alpha's own link stays down, and its pushes and `sync` reach nobody.
+point_a_at_b() {
+	say_a "address ${B_DEVICE} 127.0.0.1 ${B_SYNC}"
+	sleep 2
 }
 
 say_a() { printf '%s\n' "$*" >&3; }
@@ -149,6 +165,7 @@ scenario_cross() {
 	sleep 4
 	expect "step 1 — the code the initiator saw is the same one" b.out "code was ${CODE}"
 	expect "step 1 — the initiator pinned the peer" b.out "paired with"
+	point_a_at_b
 	# The platform arrives in `hello`, which a pairing connection may not carry,
 	# so this is only true once the first handshake has replaced what pairing
 	# recorded — which is the whole point of the check.
@@ -203,10 +220,10 @@ scenario_cross() {
 	sleep 4
 	say_b list
 	sleep 2
-	if [[ $(grep -c 'hello from alpha' "${WORK}/b.out") -le 3 ]]; then
-		pass "step 7 — a deletion is not resurrected by a later sync"
-	else
+	if latest_list b.out | grep '^  a3a3[0-9a-f]\{8\}  ' > /dev/null; then
 		fail "step 7 — the deleted item came back"
+	else
+		pass "step 7 — a deletion is not resurrected by a later sync"
 	fi
 
 	# Relaunched against the same two stores, so this is about what survived
@@ -254,6 +271,7 @@ scenario_apple() {
 	sleep 3
 	say_a accept
 	sleep 4
+	point_a_at_b
 	say_b "add hello from beta"
 	sleep 3
 	say_a sync

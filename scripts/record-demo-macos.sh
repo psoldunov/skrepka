@@ -64,20 +64,11 @@ declare -a IMAGE_ROWS=(
 	"iMac Purple.heic:imac-purple.png"
 )
 
-# The history, oldest first. `text:` rows go through pbcopy; `image:` rows name
-# a PNG in build/demo/history. Shared with scripts/record-demo-linux.sh — the
-# two halves are one synced history, so a change here wants the same change
-# there, in the same order.
-declare -a SEEDS=(
-	"text:git rebase --onto master feature~3 feature"
-	"text:docs/linux-sync/phase-7-linux-gui.md"
-	"image:radial-sky-blue.png"
-	"text:swift test --parallel"
-	"text:Ship the Linux tarball before Friday"
-	"text:#3A86FF"
-	"image:imac-purple.png"
-	"text:https://github.com/psoldunov/skrepka"
-)
+# Everything in HISTORY but its last entry, the file, which is copied on camera
+# out of Finder. `image` rows name a PNG in build/demo/history.
+# shellcheck source=scripts/lib/demo-history.sh
+source scripts/lib/demo-history.sh
+SEEDS=("${HISTORY[@]:0:${#HISTORY[@]}-1}")
 
 die() {
 	echo "$1" >&2
@@ -166,15 +157,15 @@ if [[ "${1:-}" != "--no-seed" ]]; then
 	echo "seeding ${#SEEDS[@]} clips…"
 	for seed in "${SEEDS[@]}"; do
 		case "${seed}" in
-			text:*)
-				printf '%s' "${seed#text:}" | pbcopy
+			$'text\t'*)
+				printf '%s' "${seed#*$'\t'}" | pbcopy
 				;;
-			image:*)
-				png="$(cd "${OUT_DIR}/history" && pwd)/${seed#image:}"
+			$'image\t'*)
+				png="$(cd "${OUT_DIR}/history" && pwd)/${seed#*$'\t'}"
 				[[ -f "${png}" ]] || die "no ${png} to seed an image row from"
 				osascript -e "set the clipboard to (read (POSIX file \"${png}\") as «class PNGf»)" > /dev/null
 				;;
-			*) die "seed neither text: nor image: — ${seed}" ;;
+			*) die "seed is neither text nor image — ${seed}" ;;
 		esac
 		sleep 1.4
 	done

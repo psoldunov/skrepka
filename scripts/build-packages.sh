@@ -33,21 +33,15 @@ EXTENSION_UUID="skrepka@dev.soldunov"
 # The five files install.sh copies into the extension directory.
 EXTENSION_FILES=(metadata.json extension.js dbus.js limits.js README.md)
 
-bold() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
-green() { printf '\033[32m%s\033[0m\n' "$1"; }
-fail() {
-	echo "error: $1" >&2
-	exit 1
-}
+# shellcheck source=scripts/lib/shell.sh
+source scripts/lib/shell.sh
 
 for binary in skrepkad skrepka skrepka-gui; do
 	[[ -x "${STAGE}/bin/${binary}" ]] || fail "${STAGE}/bin/${binary} is missing; run scripts/build-deck.sh first."
 done
 [[ -f "${STAGE}/lib/libgtk4-layer-shell.so.0" ]] || fail "${STAGE}/lib/libgtk4-layer-shell.so.0 is missing."
 
-if ! docker info > /dev/null 2>&1; then
-	fail "docker is not reachable (Linux: is the daemon running and are you in the docker group? macOS: OrbStack exposes it at ~/.orbstack/run/docker.sock)."
-fi
+require_docker
 
 # --------------------------------------------------------------------------
 # Version: what the staged daemon says it is
@@ -146,17 +140,6 @@ pack() {
 pack deb "${ASSET}.deb"
 pack rpm "${ASSET}.rpm"
 
-# The same checksum format build-deck.sh writes beside the tarballs: the bare
-# asset name, so `sha256sum -c` works from the directory both were downloaded to.
-write_checksum() {
-	local name
-	name="$(basename "$1")"
-	if command -v sha256sum > /dev/null 2>&1; then
-		(cd "${STAGE_ROOT}" && sha256sum "${name}") > "$1.sha256"
-	else
-		(cd "${STAGE_ROOT}" && shasum -a 256 "${name}") > "$1.sha256"
-	fi
-}
 write_checksum "${ASSET}.deb"
 write_checksum "${ASSET}.rpm"
 
