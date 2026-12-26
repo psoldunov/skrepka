@@ -31,11 +31,25 @@ public enum LinuxSubmission {
     /// invented identifier. A submission of nothing but unmappable types
     /// produces an empty snapshot, which `CaptureRules` rejects as empty — the
     /// right answer, and the same one an unreadable clipboard gets.
+    ///
+    /// The concealed hint is added to the *offered targets*, not only flagged:
+    /// `CaptureRules` reads the declared types built from them, and a flag with
+    /// no hint target was rejected as unreadable rather than concealed. The
+    /// source app is filled in here because a client, unlike a backend reading
+    /// the clipboard, is told which window had focus, which makes the exclusion
+    /// list work on GNOME.
+    ///
+    /// - Parameters:
+    ///   - representations: Bytes keyed by canonical media type.
+    ///   - sourceApplication: The app that had focus, where the client knows.
+    ///   - isConcealed: Whether the client marked the content as secret.
+    ///   - capturedAt: When the client saw the copy.
+    /// - Returns: The snapshot the capture rules judge.
     public static func snapshot(
         representations: [String: Data],
         sourceApplication: String?,
         isConcealed: Bool,
-        capturedAt: Date = Date()
+        capturedAt: Date
     ) -> PasteboardSnapshot {
         var targets: [String: Data] = [:]
         for (canonical, bytes) in representations {
@@ -44,14 +58,6 @@ public enum LinuxSubmission {
             else { continue }
             if targets[target] == nil { targets[target] = bytes }
         }
-        // The concealed hint has to be among the *offered targets*, not only
-        // in the flag. `LinuxRepresentationMap.declaredTypes(forOfferedTargets:
-        // concealedHintResolvedSecret:)` builds the declared-type list from the
-        // targets, and `CaptureRules` reads that list to decide whether a clip
-        // carried a privacy marker — so a submission that set the flag and
-        // offered no hint target was rejected as *unreadable* rather than as
-        // concealed. The same outcome for this clip, and the wrong reason
-        // everywhere it is reported.
         var offered = Array(targets.keys)
         if isConcealed { offered.append(PrivacyMarkers.kdePasswordManagerHint) }
         var snapshot = LinuxSnapshotBuilder.snapshot(
@@ -61,11 +67,6 @@ public enum LinuxSubmission {
             capturedAt: capturedAt
         )
         guard let sourceApplication, !sourceApplication.isEmpty else { return snapshot }
-        // The builder writes nil here — design §8 says Linux has no analogue of
-        // a source bundle identifier, and a backend reading the clipboard
-        // genuinely cannot know. A *client* can: a Shell extension is told
-        // which window had focus. So the one caller that has the answer
-        // supplies it, and the exclusion list works on GNOME as a result.
         snapshot = PasteboardSnapshot(
             representations: snapshot.representations,
             declaredTypes: snapshot.declaredTypes,

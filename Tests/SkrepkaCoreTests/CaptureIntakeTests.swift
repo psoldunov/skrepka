@@ -132,7 +132,9 @@ struct CaptureIntakeTests {
         let watcher = ClipboardWatcher(source: source)
         let stream = await watcher.start()
         let snapshot = PasteboardSnapshot(
-            representations: [PasteboardType.string: Data("picked".utf8)], declaredTypes: [])
+            representations: [PasteboardType.string: Data("picked".utf8)],
+            declaredTypes: [],
+            capturedAt: Date())
         await source.put(.ownWrite(snapshot))
         await watcher.checkForChange()
         var decisions = stream.makeAsyncIterator()

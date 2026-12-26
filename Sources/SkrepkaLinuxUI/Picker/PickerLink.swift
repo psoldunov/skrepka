@@ -70,13 +70,18 @@ public actor PickerLink {
 
     /// Begins consuming, prefetches the history, and starts watching for
     /// changes. Idempotent.
+    ///
+    /// The prefetch activates a stopped daemon without waiting for the subscription,
+    /// and reports a daemon that cannot be reached.
+    ///
+    /// - Parameter retry: Delay before reconnecting a watch that ended or failed.
     public func start(retryingAfter retry: Duration = .seconds(2)) {
         guard consumer == nil else { return }
         let commands = commands
         consumer = Task { [weak self] in await self?.consume(commands) }
         watching = Task { [weak self] in await self?.watchHistory(retryAfter: retry) }
         watchingTransfers = Task { [weak self] in await self?.watchTransfers(retryAfter: retry) }
-        enqueue(.prefetch())
+        requestHistoryRefresh()
         enqueue(.settings)
     }
 
@@ -85,9 +90,8 @@ public actor PickerLink {
     /// The picker opened: re-read the settings, and the history too if the
     /// last read of it failed.
     ///
-    /// The history is otherwise re-read only on `HistoryChanged`, so a prefetch
-    /// that failed — the daemon still coming up when the app starts at login —
-    /// left the picker painting an empty list until something was copied.
+    /// History is otherwise re-read only on `HistoryChanged` or a new subscription.
+    /// A failed login prefetch otherwise leaves an empty list until the next copy.
     public nonisolated func opened() {
         firstPage()
         enqueue(.settings)
@@ -263,17 +267,16 @@ public actor PickerLink {
 
     // MARK: - Watching
 
-    /// Serializes history signals and reloads changes missed before resubscription.
+    /// Serializes history signals and reloads after every subscription: a
+    /// change made before it, the first included, was never signalled.
     /// Keeps the controller's cache warm by re-prefetching on history changes.
     /// Refreshes go through the command queue so the daemon is asked one thing
     /// at a time.
     /// - Parameter retry: Delay before reconnecting after the stream ends or fails.
     private func watchHistory(retryAfter retry: Duration) async {
-        var subscribed = false
         while !Task.isCancelled {
             if let daemon = try? await connect(), let changes = try? await daemon.historyChanges() {
-                if subscribed || historyIsStale { requestHistoryRefresh() }
-                subscribed = true
+                requestHistoryRefresh()
                 for await _ in changes { requestHistoryRefresh() }
             }
             try? await Task.sleep(for: retry)

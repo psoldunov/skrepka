@@ -31,7 +31,8 @@ struct RelayedFileCaptureTests {
         return PasteboardSnapshot(
             representations: representations,
             declaredTypes: Array(representations.keys),
-            fileURLs: files
+            fileURLs: files,
+            capturedAt: Date()
         )
     }
 
@@ -53,7 +54,8 @@ struct RelayedFileCaptureTests {
     func keepsAPictureWithoutAFile() throws {
         let snapshot = PasteboardSnapshot(
             representations: [PasteboardType.png: Self.picture],
-            declaredTypes: [PasteboardType.png]
+            declaredTypes: [PasteboardType.png],
+            capturedAt: Date()
         )
         #expect(try #require(CaptureRules().decide(snapshot).item).kind == .image)
     }
@@ -84,7 +86,8 @@ struct RelayedFileCaptureTests {
         let snapshot = PasteboardSnapshot(
             representations: representations,
             declaredTypes: Array(representations.keys),
-            fileURLs: [Self.staged]
+            fileURLs: [Self.staged],
+            capturedAt: Date()
         )
         #expect(try #require(CaptureRules().decide(snapshot).item).kind == .richText)
     }

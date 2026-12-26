@@ -105,10 +105,19 @@ public actor DaemonService {
     /// One pump per signal rather than one for all, because the signals mean
     /// different things to a subscriber and a client may want only one — a
     /// GNOME menu redraws on history and does not care about pairing.
+    ///
+    /// The history pump announces once as it starts, after subscribing so no
+    /// change falls between the two: a client that stayed subscribed across a
+    /// daemon restart would otherwise keep the old daemon's history until the
+    /// next copy.
+    ///
+    /// - Parameter connection: The bus connection the signals go out on.
     private func startSignalPumps(on connection: DBusClient.Connection) {
         historyTask = Task { [weak self] in
             guard let self else { return }
-            for await _ in await self.daemon.historyChanges() {
+            let changes = await self.daemon.historyChanges()
+            await self.emit(SkrepkaInterface.Signal.historyChanged, (), on: connection)
+            for await _ in changes {
                 await self.emit(SkrepkaInterface.Signal.historyChanged, (), on: connection)
             }
         }

@@ -144,7 +144,7 @@ struct DaemonLinkTests {
         let calls = await daemon.calls
         let expected = [
             "start openPairing", "end openPairing", "start peers", "end peers",
-            "start closePairing", "end closePairing",
+            "start peers", "end peers", "start closePairing", "end closePairing",
         ]
         #expect(calls == expected)
     }

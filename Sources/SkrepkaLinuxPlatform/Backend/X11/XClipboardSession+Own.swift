@@ -69,7 +69,8 @@ extension XClipboardSession {
                 LinuxSnapshotBuilder.snapshot(
                     offeredTargets: Array(ownedPayload.keys),
                     payloads: ownedPayload,
-                    concealedHintSecret: false
+                    concealedHintSecret: false,
+                    capturedAt: Date()
                 )
             )
         )

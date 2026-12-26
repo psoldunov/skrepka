@@ -13,6 +13,9 @@ actor FakeSyncDaemon: SyncDaemon {
     /// `start X` and `end X`, in the order they happened.
     private(set) var calls: [String] = []
     var document: PeersDocument
+    /// The device IDs refused, in order.
+    private(set) var refused: [String] = []
+    private var peersFail = false
     private var held: Set<String> = []
     private var waiters: [String: [CheckedContinuation<Void, Never>]] = [:]
     private let requests: AsyncStream<PairingProposalDocument>
@@ -32,6 +35,11 @@ actor FakeSyncDaemon: SyncDaemon {
         for waiter in waiters.removeValue(forKey: member) ?? [] {
             waiter.resume()
         }
+    }
+
+    /// Makes every later read of the peer list throw.
+    func failPeers() {
+        peersFail = true
     }
 
     func setDocument(_ document: PeersDocument) {
@@ -57,6 +65,7 @@ actor FakeSyncDaemon: SyncDaemon {
     func peers() async throws -> PeersDocument {
         await enter("peers")
         leave("peers")
+        if peersFail { throw CancellationError() }
         return document
     }
 
@@ -85,6 +94,7 @@ actor FakeSyncDaemon: SyncDaemon {
     func confirmPairing(deviceID: String, accept: Bool) async throws -> ActionDocument {
         await enter("confirmPairing")
         leave("confirmPairing")
+        if !accept { refused.append(deviceID) }
         return .succeeded(accept ? "paired" : ActionDocument.refusedDetail, subject: deviceID)
     }
 

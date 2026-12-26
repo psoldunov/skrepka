@@ -48,7 +48,7 @@ struct DaemonBusTests {
     }
 
     /// Configures a bus with its own socket and no service activation.
-    private func makeBus(in directory: URL) throws -> Process {
+    func makeBus(in directory: URL) throws -> Process {
         let config = directory.appending(path: "bus.conf")
         try """
         <busconfig>
@@ -70,13 +70,13 @@ struct DaemonBusTests {
     }
 
     /// Reaps the test subprocess even when the runner passes down a blocked SIGTERM.
-    private func stopBus(_ bus: Process) {
+    func stopBus(_ bus: Process) {
         if bus.isRunning { _ = kill(bus.processIdentifier, SIGKILL) }
         bus.waitUntilExit()
     }
 
     /// Closes both explicit bus connections before their subprocess exits.
-    private func stop(_ client: BusSession, _ service: DaemonService, _ server: BusSession) async {
+    func stop(_ client: BusSession, _ service: DaemonService, _ server: BusSession) async {
         await client.stop()
         await service.stop()
         await server.stop()

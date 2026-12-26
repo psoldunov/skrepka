@@ -105,20 +105,26 @@ struct PickerLinkRetryTests {
         #expect(await daemon.historyCalls == 2)
     }
 
-    /// Verifies that a replacement subscription reloads history without a clipboard change.
-    @Test("resubscribing after daemon return refreshes history without another copy")
-    func daemonReturnRefreshesHistory() async throws {
+    /// Verifies that each subscription, the first included, reloads history
+    /// without a clipboard change: a change before it was never signalled.
+    @Test("every successful subscription refreshes history without a copy")
+    func everySubscriptionRefreshesHistory() async throws {
+        let (firstAllowed, allowFirst) = AsyncStream<Void>.makeStream()
+        let (firstEnded, endFirst) = AsyncStream<Void>.makeStream()
         let (ready, subscribed) = AsyncStream<Void>.makeStream()
         let (lifetime, finish) = AsyncStream<Void>.makeStream()
-        let subscriptions = HistorySubscriptions(ready: subscribed, lifetime: lifetime)
+        let subscriptions = HistorySubscriptions(
+            allowed: firstAllowed, ended: firstEnded, ready: subscribed, lifetime: lifetime)
         let daemon = FlakyHistoryDaemon(failing: 0, changes: { await subscriptions.next() })
         let (events, report) = Self.listEvents()
         var next = events.makeAsyncIterator()
         let link = PickerLink(connect: { daemon }, report: report)
         await link.start(retryingAfter: .milliseconds(1))
         _ = try #require(await next.next())
+        allowFirst.finish()
+        _ = try #require(await next.next())
+        endFirst.finish()
         for await _ in ready { break }
-        link.refresh()
         await link.shutdown()
         finish.finish()
         #expect(await daemon.historyCalls == 3)
@@ -159,19 +165,22 @@ actor FlakyHistoryDaemon: PickerDaemon {
     private let failingSearches: Bool
     private(set) var historyCalls = 0
     private let beforeHistory: @Sendable (Int) async -> Void
-    private let changes: @Sendable () async -> AsyncStream<Void>
+    private let changes: @Sendable () async throws -> AsyncStream<Void>
 
     /// Configures failures, a read barrier and the history signal source.
     /// - Parameters:
     ///   - failures: Number of history reads that fail.
     ///   - failingSearches: Whether searches fail.
     ///   - beforeHistory: Barrier called with the history read number.
-    ///   - changes: Supplies the signal subscription.
+    ///   - changes: Supplies the signal subscription; by default it fails, so
+    ///     only the reads a test asks for happen.
     init(
         failing failures: Int,
         failingSearches: Bool = false,
         beforeHistory: @escaping @Sendable (Int) async -> Void = { _ in },
-        changes: @escaping @Sendable () async -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
+        changes: @escaping @Sendable () async throws -> AsyncStream<Void> = {
+            throw IPCError.noReply(member: "AddMatch")
+        }
     ) {
         failuresLeft = failures
         self.failingSearches = failingSearches
@@ -218,7 +227,7 @@ actor FlakyHistoryDaemon: PickerDaemon {
     /// Supplies the configured history signal stream.
     /// - Returns: The stream for this subscription.
     func historyChanges() async throws -> AsyncStream<Void> {
-        await changes()
+        try await changes()
     }
 }
 
@@ -248,36 +257,5 @@ private actor HistoryBurst {
         }
         remaining -= 1
         return ()
-    }
-}
-
-/// Ends the first subscription and keeps the returned daemon's subscription alive.
-private actor HistorySubscriptions {
-    private var count = 0
-    private let ready: AsyncStream<Void>.Continuation
-    private let lifetime: AsyncStream<Void>
-
-    /// Configures the subscription readiness signal and connection lifetime.
-    /// - Parameters:
-    ///   - ready: Reports that the second subscription is being consumed.
-    ///   - lifetime: Keeps that subscription alive until shutdown.
-    init(ready: AsyncStream<Void>.Continuation, lifetime: AsyncStream<Void>) {
-        self.ready = ready
-        self.lifetime = lifetime
-    }
-
-    /// Supplies a disconnected stream, followed by a live replacement.
-    /// - Returns: The next daemon's history subscription.
-    func next() -> AsyncStream<Void> {
-        count += 1
-        guard count > 1 else { return AsyncStream { $0.finish() } }
-        let ready = ready
-        let lifetime = lifetime
-        return AsyncStream(unfolding: {
-            ready.yield(())
-            ready.finish()
-            for await _ in lifetime { break }
-            return nil
-        })
     }
 }

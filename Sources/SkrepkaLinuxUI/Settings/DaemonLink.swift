@@ -169,18 +169,25 @@ public actor DaemonLink {
         return false
     }
 
-    /// Undoes what this link still owes the daemon. Best effort, and a failure
-    /// is uninteresting: the daemon closes the pairing window when it expires,
-    /// and refuses a code nobody answers when that runs out.
+    /// Undoes what this link still owes the daemon. The peer list is read again
+    /// first, because a proposal may have been answered or replaced since the
+    /// last poll, and a refusal by device ID would then hit another client's
+    /// pairing. A failed read leaves the debts as the link last heard them.
+    ///
+    /// Best effort, and a failure is uninteresting: the daemon closes the
+    /// pairing window when it expires, and refuses a code nobody answers when
+    /// that runs out.
     private func windUp() async {
         polling?.cancel()
         watching?.cancel()
         sink.finish()
-        let unanswered = debts.unanswered(at: Date())
-        guard debts.ownsPairingWindow || !unanswered.isEmpty,
+        guard debts.ownsPairingWindow || !debts.unanswered(at: Date()).isEmpty,
             let daemon = try? await connect()
         else { return }
-        for deviceID in unanswered {
+        if let document = try? await daemon.peers() {
+            debts = debts.settling(.refreshed(document))
+        }
+        for deviceID in debts.unanswered(at: Date()) {
             _ = try? await daemon.confirmPairing(deviceID: deviceID, accept: false)
         }
         if debts.ownsPairingWindow {

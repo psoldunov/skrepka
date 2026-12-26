@@ -125,10 +125,19 @@ export default class SkrepkaExtension extends Extension {
         this._selection = null;
     }
 
+    /**
+     * Notes the time of a clipboard change and schedules its capture. The time
+     * is taken here, before the debounce and the transfers, so a history clear
+     * made while they run still covers the copy.
+     *
+     * @param {Meta.Selection} _selection - The emitter, unused.
+     * @param {Meta.SelectionType} selectionType - Which selection changed.
+     */
     _onOwnerChanged(_selection, selectionType) {
         if (selectionType !== CLIPBOARD)
             return;
 
+        const capturedAt = GLib.get_real_time() / 1_000_000;
         const generation = ++this._generation;
         const sourceApplication = focusedApplication();
         if (this._timeout)
@@ -141,7 +150,7 @@ export default class SkrepkaExtension extends Extension {
             DEBOUNCE_MILLISECONDS,
             () => {
                 this._timeout = 0;
-                this._capture(generation, sourceApplication);
+                this._capture(generation, sourceApplication, capturedAt);
                 return GLib.SOURCE_REMOVE;
             }
         );
@@ -154,8 +163,9 @@ export default class SkrepkaExtension extends Extension {
      *
      * @param {number} generation - The owner change this capture answers.
      * @param {?string} sourceApplication - The app that was in front.
+     * @param {number} capturedAt - When the owner changed.
      */
-    async _capture(generation, sourceApplication) {
+    async _capture(generation, sourceApplication, capturedAt) {
         const selection = this._selection;
         if (!selection || generation !== this._generation)
             return;
@@ -176,7 +186,7 @@ export default class SkrepkaExtension extends Extension {
             if (generation !== this._generation)
                 return;
             if (isConcealed) {
-                submit({}, sourceApplication, true);
+                submit({}, sourceApplication, true, capturedAt);
                 return;
             }
 
@@ -188,11 +198,11 @@ export default class SkrepkaExtension extends Extension {
             );
             if (generation !== this._generation)
                 return;
-            submit(representations, sourceApplication, false);
+            submit(representations, sourceApplication, false, capturedAt);
         } catch (error) {
             if (generation === this._generation) {
                 console.warn(`Skrepka could not read the clipboard: ${error.message}`);
-                submit({}, sourceApplication, false);
+                submit({}, sourceApplication, false, capturedAt);
             }
         } finally {
             if (this._transfer === cancellable)

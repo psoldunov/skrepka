@@ -47,6 +47,10 @@ public struct SubmitRequest: SkrepkaDocument, Hashable {
     /// evidence than the daemon is here.
     public let isConcealed: Bool
 
+    /// When the client saw the copy, in seconds since 1970, or nil from a
+    /// client that does not say. Judged by ``captureDate(arrivingAt:)``.
+    public let capturedAt: Double?
+
     /// The largest submission the daemon accepts, in bytes, before base64.
     ///
     /// The same ceiling capture applies to what it reads itself
@@ -64,16 +68,51 @@ public struct SubmitRequest: SkrepkaDocument, Hashable {
     /// that must never refuse a submission the exact check would accept.
     public static let encodedSizeLimit = (sizeLimit + 2) / 3 * 4 + 4
 
+    /// A submission as a client writes it.
+    ///
+    /// - Parameters:
+    ///   - representations: Base64 bytes keyed by canonical media type.
+    ///   - sourceApplication: The app that had focus, where known.
+    ///   - isConcealed: Whether the content is secret.
+    ///   - capturedAt: When the copy was seen, in seconds since 1970.
+    ///   - version: The document version.
     public init(
         representations: [String: String],
         sourceApplication: String? = nil,
         isConcealed: Bool = false,
+        capturedAt: Double? = nil,
         version: UInt32 = SkrepkaInterface.version
     ) {
         self.version = version
         self.representations = representations
         self.sourceApplication = sourceApplication
         self.isConcealed = isConcealed
+        self.capturedAt = capturedAt
+    }
+
+    /// Reads a submission, treating a `capturedAt` of the wrong type as absent:
+    /// the date is a refinement, and losing the copy over it would be worse than
+    /// dating it on arrival.
+    ///
+    /// - Parameter decoder: The document being read.
+    /// - Throws: `DecodingError` when any other member is missing or mistyped.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(UInt32.self, forKey: .version)
+        representations = try container.decode([String: String].self, forKey: .representations)
+        sourceApplication = try container.decodeIfPresent(String.self, forKey: .sourceApplication)
+        isConcealed = try container.decode(Bool.self, forKey: .isConcealed)
+        capturedAt = try? container.decodeIfPresent(Double.self, forKey: .capturedAt)
+    }
+
+    /// The date to record this copy under.
+    ///
+    /// - Parameter arrival: When the request reached the daemon.
+    /// - Returns: The client's time when it is finite and positive, never later
+    ///   than `arrival`; otherwise `arrival`.
+    public func captureDate(arrivingAt arrival: Date) -> Date {
+        guard let capturedAt, capturedAt.isFinite, capturedAt > 0 else { return arrival }
+        return min(Date(timeIntervalSince1970: capturedAt), arrival)
     }
 
     /// Whether the encoded payload could possibly fit ``sizeLimit`` once

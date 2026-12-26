@@ -29,7 +29,8 @@ struct CaptureDecisionTests {
         let captured = CaptureRules().decide(
             PasteboardSnapshot(
                 representations: [PasteboardType.string: Data("hello".utf8)],
-                declaredTypes: [PasteboardType.string]
+                declaredTypes: [PasteboardType.string],
+                capturedAt: Date()
             )
         )
         try #require(captured.item != nil)

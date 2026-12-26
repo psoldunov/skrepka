@@ -6,6 +6,14 @@ import Testing
 
 @Suite("Capture rules", .temporaryFolders)
 struct CaptureRulesTests {
+    /// Builds a snapshot taken now.
+    ///
+    /// - Parameters:
+    ///   - representations: The copied data, keyed by type.
+    ///   - extraTypes: Types declared without data.
+    ///   - files: The files the copy names.
+    ///   - source: The app it came from.
+    /// - Returns: The snapshot.
     private func snapshot(
         _ representations: [String: Data],
         declaring extraTypes: [String] = [],
@@ -16,7 +24,8 @@ struct CaptureRulesTests {
             representations: representations,
             declaredTypes: Array(representations.keys) + extraTypes,
             fileURLs: files,
-            sourceBundleID: source
+            sourceBundleID: source,
+            capturedAt: Date()
         )
     }
 
