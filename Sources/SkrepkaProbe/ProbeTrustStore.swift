@@ -25,11 +25,6 @@ public actor ProbeTrustStore: TrustStore {
     /// nothing else.
     static let identityMode: mode_t = 0o600
 
-    private struct StoredIdentity: Codable, Sendable {
-        let certificateDER: Data
-        let privateKeyPEM: String
-    }
-
     private let url: URL
     private let peers: ProbeStore
     private var identity: DeviceCertificate?
@@ -47,22 +42,18 @@ public actor ProbeTrustStore: TrustStore {
     /// certificate's bytes, so a new certificate is a new device and every peer
     /// that pinned the old one has to be paired again — a transient read error
     /// must not become a silent re-pair.
+    ///
+    /// - Returns: The same identity on every call.
+    /// - Throws: The error that kept the file from being read or written.
     public func localIdentity() throws -> DeviceCertificate {
         if let identity { return identity }
         if let stored = try read() {
-            let certificate = try DeviceCertificate(
-                certificateDER: stored.certificateDER,
-                privateKeyPEM: stored.privateKeyPEM
-            )
+            let certificate = try stored.certificate()
             identity = certificate
             return certificate
         }
         let generated = try DeviceCertificate.generate()
-        try write(
-            StoredIdentity(
-                certificateDER: generated.certificateDER,
-                privateKeyPEM: generated.privateKeyPEM
-            ))
+        try write(StoredIdentity(generated))
         identity = generated
         return generated
     }

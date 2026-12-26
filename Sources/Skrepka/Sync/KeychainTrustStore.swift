@@ -125,23 +125,3 @@ nonisolated final class KeychainTrustStore: TrustStore {
         }
     }
 }
-
-/// The identity as it sits in one Keychain item.
-///
-/// One item rather than two so the certificate and the key that signs for it
-/// can never be half-written: a certificate whose key is missing is an identity
-/// that cannot complete a handshake and cannot be told from one that was never
-/// created.
-nonisolated private struct StoredIdentity: Codable {
-    let certificateDER: Data
-    let privateKeyPEM: String
-
-    init(_ certificate: DeviceCertificate) {
-        certificateDER = certificate.certificateDER
-        privateKeyPEM = certificate.privateKeyPEM
-    }
-
-    func certificate() throws -> DeviceCertificate {
-        try DeviceCertificate(certificateDER: certificateDER, privateKeyPEM: privateKeyPEM)
-    }
-}

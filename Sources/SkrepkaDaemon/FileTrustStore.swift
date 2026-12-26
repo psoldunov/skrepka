@@ -40,11 +40,6 @@ public actor FileTrustStore: TrustStore {
     /// other account on the machine.
     static let directoryMode: NSNumber = 0o700
 
-    struct StoredIdentity: Codable, Sendable {
-        let certificateDER: Data
-        let privateKeyPEM: String
-    }
-
     /// What the store refuses to do rather than do unsafely.
     public enum IdentityError: Error, Sendable, CustomStringConvertible {
         /// The key file could not be created with owner-only permissions.
@@ -90,22 +85,19 @@ public actor FileTrustStore: TrustStore {
     // MARK: - Identity
 
     /// The stored identity, generating and persisting one the first time.
+    ///
+    /// - Returns: The same identity on every call.
+    /// - Throws: ``IdentityError`` when the file cannot be read or written, or
+    ///   ``DeviceCertificateError`` when what it holds is not an identity.
     public func localIdentity() throws -> DeviceCertificate {
         if let identity { return identity }
         if let stored = try read() {
-            let certificate = try DeviceCertificate(
-                certificateDER: stored.certificateDER,
-                privateKeyPEM: stored.privateKeyPEM
-            )
+            let certificate = try stored.certificate()
             identity = certificate
             return certificate
         }
         let generated = try DeviceCertificate.generate()
-        try persist(
-            StoredIdentity(
-                certificateDER: generated.certificateDER,
-                privateKeyPEM: generated.privateKeyPEM
-            ))
+        try persist(StoredIdentity(generated))
         identity = generated
         return generated
     }
