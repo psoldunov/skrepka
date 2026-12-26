@@ -32,7 +32,7 @@ final class SettingsSidebar {
         self.widget = column
         self.list = list
         self.mark = mark
-        SidebarSignal.onRowSelected(list) { [weak self] index in
+        GtkSignal.onRowSelected(list) { [weak self] index in
             guard let self, SettingsSection.allCases.indices.contains(index) else { return }
             self.onSelect?(SettingsSection.allCases[index])
         }
@@ -79,7 +79,7 @@ final class SettingsSidebar {
 
     private static func row(_ section: SettingsSection) -> GtkWidgetPointer? {
         guard let line = GtkBuild.box(vertical: false, spacing: 12),
-            let icon = SettingsWidgets.icon(section.iconNames),
+            let icon = Build.icon(section.iconNames),
             let label = GtkBuild.label(section.title)
         else { return nil }
         gtk_widget_set_valign(line, GTK_ALIGN_CENTER)

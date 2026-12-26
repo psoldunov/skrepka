@@ -47,7 +47,7 @@ final class DeviceRow {
 
         var livePush: SettingsSwitchRow?
         if key.isPaired {
-            let toggle = try SettingsSwitchRow(title: "Live clipboard", isOn: state.livePush?.isOn ?? false)
+            let toggle = try SettingsSwitchRow(title: "Live clipboard")
             toggle.onToggle = onLivePush
             // Indented under the device it belongs to, as on a Mac.
             gtk_widget_add_css_class(toggle.row.widget, SettingsStyle.indentedRow)

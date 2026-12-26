@@ -64,12 +64,21 @@ words.
   open also closed it, and after that a click outside the picker no longer
   closed the picker.
 - **Pictures past the twentieth row of the Linux picker load as you scroll.**
+- **A file of just under a megabyte reads "1 MB" in the Linux picker**, not
+  "1000 KB".
+- **A copy of several files shows the right icon in the Linux picker** when the
+  first file's name has a comma in it.
 - **On GNOME, clicking the empty desktop closes the picker.** It used to stay
   open.
 - **On GNOME, the shortcut and the tray give the picker the keyboard even when
   GNOME is set not to focus new windows.**
 - **Closing Settings on Linux no longer refuses a pairing made with
   `skrepka pair`** with a device whose earlier pairing request had ended.
+- **Launch at login works on Linux from a folder whose name has a `$`, a `%`, a
+  quote, a backtick or a backslash in it.**
+- **Screen readers hear when the Linux shortcut stops connecting.** They kept
+  announcing "Connecting…" after Settings had changed to "Not set" or
+  "Unavailable".
 - **`skrepka` no longer prints D-Bus library warnings into your terminal.**
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.
@@ -98,6 +107,8 @@ words.
   no longer relabel a folder as an image.
 - **Closing the pairing window ends the pairings still waiting in it**, and a
   pairing on the Mac now times out.
+- **Settings on Linux no longer reports a pairing you accepted as failed**
+  because the other device tried to pair at the same moment.
 - **Skrepka says when only the other device may have recorded a pairing**, so
   you can pair again or remove it.
 - **On Linux, a device on two networks no longer disappears when one of them
@@ -112,6 +123,9 @@ words.
   stay out of sight until you turned sync off and on.
 - **Copying the same large text or picture again puts it back on the paired
   device's clipboard.** Only that device's history noticed the second copy.
+- **Automatic paste on Linux keeps its permission in one place** when
+  `XDG_STATE_HOME` is empty or not an absolute path. It was saved in whatever
+  folder Skrepka had been started from.
 - **On X11, text pasted from Skrepka reaches terminals, Emacs and `xclip`**,
   which ask for it under an older name. Wayland apps that ask for plain
   `text/plain` get it too.

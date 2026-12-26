@@ -13,12 +13,16 @@ final class SettingsSwitchRow {
     private let control: GtkWidgetPointer
     private var isRendering = false
 
-    init(title: String, subtitle: String? = nil, isOn: Bool = false, icon: [String] = []) throws {
+    /// Builds the row with its switch off, until the first render sets it.
+    ///
+    /// - Parameters:
+    ///   - title: What the switch turns on, and its name for a screen reader.
+    ///   - subtitle: The line under the title.
+    ///   - icon: The leading icon's fallback chain, empty for none.
+    /// - Throws: ``SettingsError/widgetCreationFailed`` when GTK refuses a widget.
+    init(title: String, subtitle: String? = nil, icon: [String] = []) throws {
         guard let control = gtk_switch_new() else { throw SettingsError.widgetCreationFailed }
         let row = try SettingsRow(title: title, subtitle: subtitle, icon: icon)
-        // Set before the handler is connected, so the first position is not a
-        // flip either.
-        gtk_switch_set_active(skrepka_as_switch(control), isOn ? 1 : 0)
         gtk_widget_set_valign(control, GTK_ALIGN_CENTER)
         skrepka_set_accessible_label(control, title)
         row.addTrailing(control)
