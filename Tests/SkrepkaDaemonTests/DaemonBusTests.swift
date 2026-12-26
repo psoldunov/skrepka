@@ -1,6 +1,5 @@
 import DBUS
 import Foundation
-import Glibc
 import SkrepkaTestSupport
 import Testing
 
@@ -13,11 +12,11 @@ struct DaemonBusTests {
     @Test("proxy operations and foreign calls round trip through the exported object")
     func roundTrip() async throws {
         let directory = TemporaryFolders.path("bus")
-        let (bus, address) = try startBus(in: directory)
-        defer { stopBus(bus) }
+        let bus = try PrivateBus.start(in: directory)
+        defer { bus.stop() }
 
-        let server = BusSession(bus: .session, address: address)
-        let client = BusSession(bus: .session, address: address)
+        let server = BusSession(bus: .session, address: bus.address)
+        let client = BusSession(bus: .session, address: bus.address)
         let calls = CallGate<DBusMessage>()
         var options = DaemonOptions()
         options.syncEnabled = false
@@ -34,63 +33,6 @@ struct DaemonBusTests {
             throw error
         }
         await stop(client, service, server)
-    }
-
-    /// Creates the folder and starts a private bus in it.
-    ///
-    /// A bus that prints no usable address is stopped here, because the caller's
-    /// `defer` is not yet in place.
-    ///
-    /// - Parameter directory: The folder to create, readable by this user alone.
-    /// - Returns: The running bus, for ``stopBus(_:)``, and its address.
-    /// - Throws: When the folder or the process cannot be set up, or the bus
-    ///   prints no unix address.
-    func startBus(in directory: URL) throws -> (bus: Process, address: String) {
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: false,
-            attributes: [.posixPermissions: 0o700]
-        )
-        let bus = try makeBus(in: directory)
-        try bus.run()
-        do {
-            let pipe = try #require(bus.standardOutput as? Pipe)
-            let address = try #require(String(data: pipe.fileHandleForReading.availableData, encoding: .utf8))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            try #require(address.hasPrefix("unix:"))
-            return (bus, address)
-        } catch {
-            stopBus(bus)
-            throw error
-        }
-    }
-
-    /// Configures a bus with its own socket and no service activation.
-    func makeBus(in directory: URL) throws -> Process {
-        let config = directory.appending(path: "bus.conf")
-        try """
-        <busconfig>
-          <listen>unix:path=\(directory.path)/bus</listen>
-          <auth>EXTERNAL</auth>
-          <policy context="default">
-            <allow own="*"/>
-            <allow send_destination="*" eavesdrop="false"/>
-            <allow receive_sender="*"/>
-          </policy>
-        </busconfig>
-        """.write(to: config, atomically: true, encoding: .utf8)
-        let bus = Process()
-        let output = Pipe()
-        bus.executableURL = URL(filePath: "/usr/bin/env")
-        bus.arguments = ["dbus-daemon", "--config-file=\(config.path)", "--nofork", "--print-address"]
-        bus.standardOutput = output
-        return bus
-    }
-
-    /// Reaps the test subprocess even when the runner passes down a blocked SIGTERM.
-    func stopBus(_ bus: Process) {
-        if bus.isRunning { _ = kill(bus.processIdentifier, SIGKILL) }
-        bus.waitUntilExit()
     }
 
     /// Closes both explicit bus connections before their subprocess exits.
