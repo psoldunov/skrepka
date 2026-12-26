@@ -20,8 +20,9 @@ public enum SyncTLSError: Error, Sendable, Hashable, CustomStringConvertible {
     /// is optional is not mutual authentication.
     case verificationDisabled
 
-    /// A configuration that would accept TLS below 1.3.
-    case minimumVersionTooLow(TLSVersionDescription)
+    /// A configuration that would accept TLS below 1.3, with the name of its
+    /// minimum version.
+    case minimumVersionTooLow(String)
 
     /// The peer presented no certificate.
     case emptyCertificateChain
@@ -52,7 +53,7 @@ public enum SyncTLSError: Error, Sendable, Hashable, CustomStringConvertible {
             "refusing a TLS configuration with certificate verification disabled: "
                 + "the pinning callback would never run"
         case .minimumVersionTooLow(let version):
-            "refusing a TLS configuration whose minimum version is \(version.rawValue), not TLS 1.3"
+            "refusing a TLS configuration whose minimum version is \(version), not TLS 1.3"
         case .emptyCertificateChain:
             "the peer presented no certificate"
         case .peerCertificateUnreadable:
@@ -65,13 +66,4 @@ public enum SyncTLSError: Error, Sendable, Hashable, CustomStringConvertible {
             "the peer did not complete the TLS handshake in time"
         }
     }
-}
-
-/// A `NIOSSL.TLSVersion` rendered as a value this target can compare and hash.
-///
-/// `TLSVersion` is `Hashable` but not `CustomStringConvertible`, and carrying
-/// the raw name keeps ``SyncTLSError`` free of a `NIOSSL` import in every file
-/// that catches one.
-public struct TLSVersionDescription: Sendable, Hashable {
-    let rawValue: String
 }
