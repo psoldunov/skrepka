@@ -12,9 +12,8 @@
     /// Empty because every requirement is already public API of the store, in
     /// `SQLiteHistoryStore+Pairing.swift`: an actor-isolated synchronous method
     /// witnesses an `async` requirement, so the hop happens at the call site and
-    /// nothing here needs a forwarding shim. The macOS counterpart is
-    /// `Sources/Skrepka/Sync/HistoryStore+PairedDeviceStoring.swift`, which is
-    /// the same one-liner for the same reason.
+    /// nothing here needs a forwarding shim. The macOS counterpart is in
+    /// `Store/HistoryStore+Pairing.swift`.
     extension SQLiteHistoryStore: PairedDeviceStoring {}
 
 #endif

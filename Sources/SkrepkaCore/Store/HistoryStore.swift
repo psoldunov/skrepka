@@ -17,9 +17,9 @@
     ///
     /// `Sendable` is spelled out here rather than left implied by the main-actor
     /// isolation: `HistoryStoring` and `PairedDeviceStoring` both refine
-    /// `Sendable`, their conformances live in other files — one in another
-    /// module — and Swift 6.4 refuses a `Sendable` conformance that is implied
-    /// from anywhere but the class's own file.
+    /// `Sendable`, their conformances live in other files, and Swift 6.4 refuses
+    /// a `Sendable` conformance that is implied from anywhere but the class's
+    /// own file.
     @MainActor
     @Observable
     // Not redundant under Swift 6.4, whatever the rule believes; see above.
