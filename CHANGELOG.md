@@ -121,6 +121,8 @@ words.
 - **A device you unpair while it is connecting stays unpaired.** It could come
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
+- **`install.sh` refuses an empty `--tarball=`, `--from-dir=` or `--version=`.**
+  It used to download and install the latest release instead of what you named.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
