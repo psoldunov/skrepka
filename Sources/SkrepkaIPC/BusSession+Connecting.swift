@@ -18,9 +18,10 @@ extension BusSession {
         case cannotConnect(reason: String)
         /// The task ended without reporting either way.
         ///
-        /// Reached when ``BusSession/stop()`` or ``BusSession/invalidate()``
-        /// tears down the readiness stream while a connect is still in flight —
-        /// not by cancelling the task that is awaiting `connection()`. Awaiting
+        /// Reached when ``BusSession/stop()`` tears down the readiness stream
+        /// while a connect is still in flight. ``BusSession/invalidate()`` does
+        /// the same, but `connection()` answers that by opening the
+        /// replacement. Not reached by cancelling the task that is awaiting `connection()`. Awaiting
         /// a `Task`'s value neither throws on the awaiting task's own
         /// cancellation nor cancels the awaited task, so a caller that cancels
         /// stays suspended until the handshake finishes either way. Reword this

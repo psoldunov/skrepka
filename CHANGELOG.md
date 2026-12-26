@@ -75,6 +75,8 @@ words.
 - **On Linux, a history that cannot be read no longer looks empty** in Settings
   and `skrepka config`. The figures show as unknown, and you can still change the
   settings.
+- **The Linux app no longer fails an action because its connection to the daemon
+  was being replaced at that moment.**
 - **The selection in the Mac picker stays on its entry** when the list changes
   underneath it.
 - **A Mac that nobody copies on still removes old entries.** The age limit was
