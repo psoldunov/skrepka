@@ -10,8 +10,7 @@ enum LinuxClipboardLimits {
     /// Largest payload accepted for one representation.
     ///
     /// The protocol's own ceiling rather than a second number: an item too
-    /// large to sync is too large to capture, and `SyncLimitsTests` already
-    /// pins that to `CaptureRules.defaultMaximumItemBytes`.
+    /// large to sync is too large to capture.
     static let maximumRepresentationBytes = SyncLimits.maximumPayloadBytes
 
     /// How long one transfer may take before it is abandoned.

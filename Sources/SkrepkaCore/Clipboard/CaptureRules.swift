@@ -17,15 +17,9 @@ import SkrepkaSync
 /// ``ThumbnailRenderer``, alongside the other work that has to open the copied
 /// thing.
 public struct CaptureRules: Sendable {
-    /// The default per-item ceiling, named rather than spelled inline so the
-    /// sync target can be checked against it.
-    ///
-    /// `SkrepkaSync` restates this number as `SyncLimits.maximumPayloadBytes` —
-    /// it cannot import `SkrepkaCore`, which does not build on Linux — and
-    /// `SyncLimitsTests` fails if the two ever drift. An item too large to
-    /// capture is too large to receive, and two limits that can disagree is one
-    /// limit and one bug.
-    public static let defaultMaximumItemBytes = 32 * 1024 * 1024
+    /// The default per-item ceiling: the wire's own, because an item too large to
+    /// capture is too large to receive.
+    public static let defaultMaximumItemBytes = SyncLimits.maximumPayloadBytes
 
     /// Per-item ceiling. Above this the entry is dropped rather than stored;
     /// a 200 MB screenshot is not history, it is a memory leak.

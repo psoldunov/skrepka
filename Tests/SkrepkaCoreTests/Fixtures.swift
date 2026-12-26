@@ -58,6 +58,44 @@ enum Fixtures {
         return url
     }
 
+    /// The URLs the given strings spell, for a file list.
+    ///
+    /// - Parameter strings: Absolute URL strings.
+    /// - Returns: One URL per string that parses, in order.
+    static func files(_ strings: String...) -> [URL] {
+        strings.compactMap(URL.init(string:))
+    }
+
+    /// A stored text entry, for the suites that only need a row.
+    ///
+    /// - Parameters:
+    ///   - text: The entry's text.
+    ///   - createdAt: When it was copied.
+    ///   - pinned: Whether it is pinned.
+    ///   - concealed: Whether its text is masked.
+    ///   - id: The entry's identity.
+    /// - Returns: A text entry with no source app, size or thumbnail.
+    static func textRow(
+        _ text: String,
+        createdAt: Date = Date(),
+        pinned: Bool = false,
+        concealed: Bool = false,
+        id: UUID = UUID()
+    ) -> ClipSummary {
+        ClipSummary(
+            id: id,
+            kind: .text,
+            text: text,
+            sourceBundleID: nil,
+            createdAt: createdAt,
+            isPinned: pinned,
+            isConcealed: concealed,
+            imageSize: nil,
+            byteCount: nil,
+            hasThumbnail: false
+        )
+    }
+
     /// A file copy as the capture rules hand it to a store: `.file`, whatever
     /// is at the end of the URL.
     ///

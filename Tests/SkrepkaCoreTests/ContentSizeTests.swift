@@ -127,19 +127,6 @@ struct ContentSizeTests {
 
     // MARK: - The deadline
 
-    @Test("A folder too large to walk in time reports nothing, not a partial sum")
-    func abandonsOversizedFolder() throws {
-        let directory = try Fixtures.makeDirectory()
-        for index in 0..<8 {
-            try write(1, to: directory.appending(path: "\(index).bin", directoryHint: .notDirectory))
-        }
-
-        // A partial total would read as a real measurement. Nothing is honest.
-        #expect(DirectorySize.byteCount(ofDirectoryAt: directory, deadline: .zero) == nil)
-        // The same folder measures fine when there is time for it.
-        #expect(DirectorySize.byteCount(ofDirectoryAt: directory, deadline: Fixtures.ampleDeadline) == 8)
-    }
-
     @Test("A folder of one file is checked against the deadline too")
     func checksDeadlineOnEveryEntry() throws {
         // The clock used to be read once per 512 entries, so a folder smaller

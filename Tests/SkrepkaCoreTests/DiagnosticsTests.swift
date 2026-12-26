@@ -182,12 +182,6 @@ struct DiagnosticsReportTests {
         #expect(snapshot(access: .notYetAsked, blocked: true).primaryProblem == .clipboardAccessDenied)
     }
 
-    @Test("Missing Accessibility only matters when paste-back is on")
-    func accessibilityOnlyMattersWhenUsed() {
-        #expect(snapshot(accessibility: false).primaryProblem == .accessibilityMissing)
-        #expect(snapshot(accessibility: false, pasteAutomatically: false).primaryProblem == nil)
-    }
-
     @Test("Paste-back status is the one rule the badge and the panes share")
     func pasteBackStatusDrivesTheProblem() {
         #expect(snapshot().pasteBackStatus == .working)

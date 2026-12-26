@@ -81,12 +81,6 @@ actor FakeClipboardSource: ClipboardSource {
         )
     }
 
-    /// Declares a type Skrepka reads and hands back no bytes for it — what a
-    /// denied pasteboard looks like from inside the app.
-    func putUnreadable() {
-        put(.unreadable)
-    }
-
     /// Fires one change notification, for a source built with `pushes: true`.
     func notifyChange() {
         notifier?.yield()

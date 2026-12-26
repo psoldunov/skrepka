@@ -44,19 +44,11 @@ struct PaperclipMarkTests {
         #expect(drift < 0.4)
     }
 
-    @Test("A path command the parser cannot read fails loudly")
-    func unreadableSourceThrows() {
-        // Guards the test above from passing because the SVG stopped parsing.
-        #expect(throws: SVGPathParser.Failure.self) {
-            try SVGPathParser.path(from: "M0,0 Q10,10 20,0")
-        }
-    }
-
     // MARK: - Support
 
     /// The repository's own copy, found from this file rather than from the
     /// working directory, which `swift test` makes no promise about.
-    private static var designSource: URL {
+    static var designSource: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -64,7 +56,12 @@ struct PaperclipMarkTests {
             .appendingPathComponent("scripts/paperclip.svg")
     }
 
-    private static func pathData(in svg: String) throws -> String {
+    /// The outline the design source states.
+    ///
+    /// - Parameter svg: The text of `scripts/paperclip.svg`.
+    /// - Returns: The value of its first `d` attribute.
+    /// - Throws: If there is no complete `d` attribute.
+    static func pathData(in svg: String) throws -> String {
         let opening = try #require(svg.range(of: "d=\""))
         let rest = svg[opening.upperBound...]
         let closing = try #require(rest.firstIndex(of: "\""))

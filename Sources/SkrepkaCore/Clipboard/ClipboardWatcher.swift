@@ -51,9 +51,8 @@ public actor ClipboardWatcher {
     /// Creates a watcher for the supplied clipboard, privacy rules, and app observations.
     ///
     /// - Parameters:
-    ///   - source: Where clippings come from. No default: the previous one
-    ///     built an `NSPasteboard` reader in the argument list, which reached
-    ///     for the live system clipboard from inside a test.
+    ///   - source: Where clippings come from. No default: an `NSPasteboard` reader
+    ///     here would reach the live clipboard from a test.
     ///   - rules: The current capture rules.
     ///   - pollInterval: How often to look. Applies only when `source` has to
     ///     be polled — a source that delivers notifications is never on a

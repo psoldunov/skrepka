@@ -5,19 +5,15 @@ import Testing
 
 @Suite("Search")
 struct MatcherTests {
+    /// A text row.
+    ///
+    /// - Parameters:
+    ///   - text: The entry's text.
+    ///   - pinned: Whether it is pinned.
+    ///   - concealed: Whether its text is masked.
+    /// - Returns: The row.
     private func summary(_ text: String, pinned: Bool = false, concealed: Bool = false) -> ClipSummary {
-        ClipSummary(
-            id: UUID(),
-            kind: .text,
-            text: text,
-            sourceBundleID: nil,
-            createdAt: Date(),
-            isPinned: pinned,
-            isConcealed: concealed,
-            imageSize: nil,
-            byteCount: nil,
-            hasThumbnail: false
-        )
+        Fixtures.textRow(text, pinned: pinned, concealed: concealed)
     }
 
     @Test("An empty query preserves store order")

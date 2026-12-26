@@ -7,10 +7,7 @@
 // question the compiler can actually answer and is the same guard that would let
 // this file compile unchanged on any future Apple platform.
 //
-// What is *not* fenced is the artwork. The coordinate table moved to
-// `PaperclipMark`, which is a platform-free `MarkPath`, and this file is now the
-// Core Graphics renderer for it. That is the whole of OQ-12's answer: the mark
-// ports, the drawing does not.
+// The artwork is not fenced: it lives in `PaperclipMark`.
 #if canImport(CoreGraphics)
 
     import CoreGraphics

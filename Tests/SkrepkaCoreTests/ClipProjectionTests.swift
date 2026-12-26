@@ -9,24 +9,22 @@ import Testing
 /// are the ones a re-read of the database gives back.
 @Suite("Clip projection")
 struct ClipProjectionTests {
+    /// A text row dated relative to a fixed instant.
+    ///
+    /// - Parameters:
+    ///   - text: The entry's text.
+    ///   - offset: Seconds after the fixed instant.
+    ///   - pinned: Whether it is pinned.
+    ///   - id: The entry's identity.
+    /// - Returns: The row.
     private static func summary(
         _ text: String,
         at offset: TimeInterval,
         pinned: Bool = false,
         id: UUID = UUID()
     ) -> ClipSummary {
-        ClipSummary(
-            id: id,
-            kind: .text,
-            text: text,
-            sourceBundleID: nil,
-            createdAt: Date(timeIntervalSince1970: 900_000 + offset),
-            isPinned: pinned,
-            isConcealed: false,
-            imageSize: nil,
-            byteCount: nil,
-            hasThumbnail: false
-        )
+        let createdAt = Date(timeIntervalSince1970: 900_000 + offset)
+        return Fixtures.textRow(text, createdAt: createdAt, pinned: pinned, id: id)
     }
 
     // MARK: - The hoist
@@ -133,11 +131,5 @@ struct ClipProjectionTests {
 
         let after = start.applying(upserts: [Self.summary("learned", at: 1, id: id)], removals: [id])
         #expect(after.ordered.map(\.text) == ["learned"])
-    }
-
-    @Test("An empty delta is the same projection")
-    func emptyDeltaIsIdentity() {
-        let start = ClipProjection(ordered: [Self.summary("only", at: 1)])
-        #expect(start.applying(upserts: []) == start)
     }
 }

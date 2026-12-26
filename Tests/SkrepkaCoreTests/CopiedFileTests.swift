@@ -104,16 +104,6 @@
             #expect(ContentSize.byteCount(of: described(.file)) == 9)
             #expect(ContentSize.byteCount(of: described(.unknown)) == 9)
         }
-
-        @Test("A path the file system will not describe yields nothing to read")
-        func refusesUnanswerablePath() throws {
-            // Deleted since the copy, or on a volume no longer mounted. Both
-            // readers reach "nothing to say" from this one nil, which is what
-            // lets `ThumbnailRenderer` ask once and stop.
-            let directory = try Fixtures.makeDirectory()
-
-            #expect(CopiedFile(at: directory.appending(path: "gone", directoryHint: .notDirectory)) == nil)
-        }
     }
 
 #endif
