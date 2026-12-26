@@ -51,7 +51,7 @@ enum PickerRowView {
             gtk_widget_set_valign(pin, GTK_ALIGN_CENTER)
             Build.append(body, pin)
         }
-        if index < 9, let badge = badge(index + 1) {
+        if index < 9, let badge = Build.label("Alt \(index + 1)", "skrepka-badge") {
             gtk_widget_set_valign(badge, GTK_ALIGN_CENTER)
             Build.append(body, badge)
         }
@@ -278,13 +278,5 @@ enum PickerRowView {
         gtk_widget_set_halign(box, GTK_ALIGN_CENTER)
         gtk_widget_set_valign(box, GTK_ALIGN_CENTER)
         Build.append(box, icon)
-    }
-
-    /// The Alt+N shortcut badge.
-    ///
-    /// - Parameter number: The row's number, from 1.
-    /// - Returns: The label, or nil when GTK refuses it.
-    private static func badge(_ number: Int) -> UnsafeMutablePointer<GtkWidget>? {
-        Build.label("Alt \(number)", "skrepka-badge")
     }
 }
