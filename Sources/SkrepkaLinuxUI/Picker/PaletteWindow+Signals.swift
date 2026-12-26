@@ -5,8 +5,7 @@ import CGtk4
 //
 // Split from the window itself because it is the only part that is not ordinary
 // Swift — `nonisolated`, reconstructing the window from an opaque pointer, and
-// making no claim the compiler could check. The search field owns its own
-// `changed` signal now, so the window listens for keys alone.
+// making no claim the compiler could check.
 extension PaletteWindow {
 
     private static func palette(from data: gpointer?) -> PaletteWindow? {

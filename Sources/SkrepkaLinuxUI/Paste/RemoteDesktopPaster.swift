@@ -41,17 +41,19 @@ final class RemoteDesktopPaster {
         self.closer = closer
     }
 
+    /// Sends the paste through the portal session, starting one if there is none.
+    ///
+    /// - Parameter completion: told whether the keystroke went out.
     func paste(completion: @escaping Completion) {
         guard !refusedThisRun else {
             completion(.failure(PasteFailure.consentRefused))
             return
         }
+        cancelPendingPaste()
         if let session {
-            cancelPendingPaste()
             inject(session: session, closeAfter: false, completion: completion)
             return
         }
-        cancelPendingPaste()
         pending = completion
         guard !isStarting else { return }
         isStarting = true

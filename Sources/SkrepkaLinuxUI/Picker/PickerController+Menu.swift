@@ -2,9 +2,6 @@ import SkrepkaIPC
 
 // What the row menu asks of the controller, apart from it for length alone.
 extension PickerController {
-    /// Opens the context menu on the selected row — the app shell can bind it to a Menu key.
-    public func openMenuForSelection() { window.panel.list.openMenuForSelection() }
-
     /// Opens the context menu after a short delay, once the surface has mapped —
     /// the demo uses it to screenshot the menu, which a right-click cannot be
     /// synthesised to trigger under the headless harness.

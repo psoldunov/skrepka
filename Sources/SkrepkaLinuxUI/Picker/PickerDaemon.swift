@@ -71,7 +71,4 @@ extension PickerDaemon {
     }
 }
 
-/// The real daemon. Every member already exists on ``DaemonProxy`` with a
-/// matching signature, so the conformance adds no code — it only states that a
-/// proxy is what the picker talks to in production.
 extension DaemonProxy: PickerDaemon {}

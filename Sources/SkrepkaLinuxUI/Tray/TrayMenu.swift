@@ -11,20 +11,24 @@ public struct TrayMenu: Sendable, Equatable {
     public struct Item: Sendable, Equatable {
         public let id: ItemID
         public let label: String
-        public let enabled: Bool
         public let visible: Bool
         public let separator: Bool
 
+        /// Describes one menu row.
+        ///
+        /// - Parameters:
+        ///   - id: The row's dbusmenu identifier.
+        ///   - label: The text shown.
+        ///   - visible: Whether the row is shown.
+        ///   - separator: Whether the row is a divider.
         public init(
             id: ItemID,
             label: String,
-            enabled: Bool = true,
             visible: Bool = true,
             separator: Bool = false
         ) {
             self.id = id
             self.label = label
-            self.enabled = enabled
             self.visible = visible
             self.separator = separator
         }
@@ -35,8 +39,6 @@ public struct TrayMenu: Sendable, Equatable {
     public init(items: [Item]) {
         self.items = items
     }
-
-    var layout: DBusValue { layout(names: []) }
 
     var allIDs: [ItemID] {
         [ItemID(rawValue: 0)] + items.map(\.id)
@@ -68,12 +70,16 @@ public struct TrayMenu: Sendable, Equatable {
         items.isEmpty ? [:] : ["children-display": .string("submenu")]
     }
 
+    /// The dbusmenu properties of one row.
+    ///
+    /// - Parameter item: the row.
+    /// - Returns: Its properties by name.
     private func properties(for item: Item) -> [String: DBusValue] {
         item.separator
             ? ["type": .string("separator"), "visible": .boolean(item.visible)]
             : [
                 "label": .string(item.label),
-                "enabled": .boolean(item.enabled),
+                "enabled": .boolean(true),
                 "visible": .boolean(item.visible),
             ]
     }

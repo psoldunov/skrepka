@@ -19,8 +19,7 @@ import Foundation
 /// A `Register` that fails anyway is recorded in ``registration`` and stepped
 /// over rather than treated as the end: the portal then names the app from
 /// its systemd unit, which is this app's own ID whenever the desktop started
-/// it from its launcher or autostart entry. The 0.2.1 client stopped at that
-/// point, and the shortcut was never bound.
+/// it from its launcher or autostart entry.
 public final class GlobalShortcuts {
     public var onActivated: ((_ shortcutID: String, _ activationToken: String?) -> Void)?
     public var onStateChanged: ((GlobalShortcutsState) -> Void)?
