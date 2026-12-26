@@ -15,10 +15,7 @@ struct RelayRefusalTests {
     func aPushedRelayIsDiscarded() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
 
         let received = ReceivedPushes()
         let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
@@ -54,10 +51,7 @@ struct RelayRefusalTests {
     func aPushedRichTextCopyIsKept() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
 
         let received = ReceivedPushes()
         let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
@@ -90,10 +84,7 @@ struct RelayRefusalTests {
         let relay = Self.relayMeta(deviceID: harness.serverIdentity.deviceID, at: harness.now)
         await harness.serverStore.capture(relay, payloads: Self.relayPayloads)
 
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(
@@ -101,21 +92,7 @@ struct RelayRefusalTests {
         _ = try await initiator.handshake()
 
         let clientStore = FakeHistoryStore()
-        let runtime = SyncRuntime(
-            certificate: harness.clientIdentity,
-            pairing: PairingSession(
-                localIdentity: PeerIdentity(
-                    deviceID: harness.clientIdentity.deviceID,
-                    deviceName: "client",
-                    platform: .macos,
-                    protocolVersion: .current
-                ),
-                localCertificate: harness.clientIdentity
-            ),
-            trust: harness.clientTrust,
-            store: clientStore,
-            group: harness.group
-        )
+        let runtime = FileSyncExchangeTests.runtime(harness: harness, store: clientStore)
         _ = try await SyncExchange(runtime: runtime, initiator: initiator).run()
 
         let index = await clientStore.syncIndex(since: nil).map(\.contentHash)

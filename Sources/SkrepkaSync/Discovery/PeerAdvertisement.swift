@@ -31,8 +31,7 @@ public struct PeerAdvertisement: Sendable, Hashable {
     /// Accepted rather than rejected. This is the same forward-compatibility
     /// rule `FrameError.unknownMessageType` follows: a peer speaking a newer
     /// protocol is a peer, and refusing to see it at discovery time turns a
-    /// negotiable difference into an invisible machine. Read
-    /// ``speaksAKnownProtocolVersion`` before deciding what to send it.
+    /// negotiable difference into an invisible machine.
     public let protocolVersion: ProtocolVersion
 
     /// The port to dial to pair with this peer, or `nil` where it advertised
@@ -50,9 +49,6 @@ public struct PeerAdvertisement: Sendable, Hashable {
 
     /// Whether this peer says it will accept a pairing dial right now.
     public var isAcceptingPairing: Bool { pairingPort != nil }
-
-    /// Whether this build has heard of the peer's protocol version.
-    var speaksAKnownProtocolVersion: Bool { protocolVersion <= .current }
 
     /// The short form of the identifier, for a user-facing pairing screen.
     public var fingerprint: String { deviceID.fingerprint }

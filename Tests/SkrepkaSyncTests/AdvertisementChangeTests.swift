@@ -14,27 +14,11 @@ import Testing
 /// device list waiting for it to appear.
 @Suite("Advertisement change")
 struct AdvertisementChangeTests {
-    private static func descriptor(
-        name: String = "desktop",
-        port: UInt16 = 7311,
-        deviceID: SyncDeviceID = SyncFixtures.deviceA,
-        platform: PeerPlatform = .macos,
-        pairingPort: UInt16? = nil
-    ) -> ServiceDescriptor {
-        ServiceDescriptor(
-            displayName: name,
-            port: port,
-            deviceID: deviceID,
-            platform: platform,
-            pairingPort: pairingPort
-        )
-    }
-
     @Test("An identical descriptor changes nothing at all")
     func identicalDescriptorIsUnchanged() {
-        let published = Self.descriptor()
+        let published = ServiceDescriptorTests.descriptor()
         #expect(
-            AdvertisementChange.between(published: published, wanted: Self.descriptor())
+            AdvertisementChange.between(published: published, wanted: ServiceDescriptorTests.descriptor())
                 == .unchanged
         )
     }
@@ -42,8 +26,8 @@ struct AdvertisementChangeTests {
     /// The pairing window, in both directions.
     @Test("Opening and closing the pairing window is a record change")
     func pairingWindowIsARecordChange() {
-        let closed = Self.descriptor(pairingPort: nil)
-        let open = Self.descriptor(pairingPort: 7312)
+        let closed = ServiceDescriptorTests.descriptor(pairingPort: nil)
+        let open = ServiceDescriptorTests.descriptor(pairingPort: 7312)
         #expect(AdvertisementChange.between(published: closed, wanted: open) == .record)
         #expect(AdvertisementChange.between(published: open, wanted: closed) == .record)
     }
@@ -53,17 +37,17 @@ struct AdvertisementChangeTests {
     /// withdrawn.
     @Test("Any other record-only difference is a record change")
     func otherRecordDifferencesAreRecordChanges() {
-        let published = Self.descriptor()
+        let published = ServiceDescriptorTests.descriptor()
         #expect(
             AdvertisementChange.between(
                 published: published,
-                wanted: Self.descriptor(deviceID: SyncFixtures.deviceB)
+                wanted: ServiceDescriptorTests.descriptor(device: SyncFixtures.deviceB)
             ) == .record
         )
         #expect(
             AdvertisementChange.between(
                 published: published,
-                wanted: Self.descriptor(platform: .linux)
+                wanted: ServiceDescriptorTests.descriptor(platform: .linux)
             ) == .record
         )
     }
@@ -74,15 +58,16 @@ struct AdvertisementChangeTests {
     /// registration made again.
     @Test("A new port or a new name needs the registration made again")
     func srvDifferencesNeedARepublish() {
-        let published = Self.descriptor()
+        let published = ServiceDescriptorTests.descriptor()
         #expect(
-            AdvertisementChange.between(published: published, wanted: Self.descriptor(port: 7400))
+            AdvertisementChange.between(
+                published: published, wanted: ServiceDescriptorTests.descriptor(port: 7400))
                 == .republish
         )
         #expect(
             AdvertisementChange.between(
                 published: published,
-                wanted: Self.descriptor(name: "laptop")
+                wanted: ServiceDescriptorTests.descriptor(name: "laptop")
             ) == .republish
         )
     }
@@ -94,8 +79,8 @@ struct AdvertisementChangeTests {
     func republishWinsOverRecord() {
         #expect(
             AdvertisementChange.between(
-                published: Self.descriptor(port: 7311, pairingPort: nil),
-                wanted: Self.descriptor(port: 7400, pairingPort: 7312)
+                published: ServiceDescriptorTests.descriptor(port: 7311, pairingPort: nil),
+                wanted: ServiceDescriptorTests.descriptor(port: 7400, pairingPort: 7312)
             ) == .republish
         )
     }

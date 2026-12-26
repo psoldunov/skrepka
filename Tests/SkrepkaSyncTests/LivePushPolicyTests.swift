@@ -37,21 +37,6 @@ struct LivePushPolicyTests {
         }
     }
 
-    /// The boolean the rest of the code already used and the reason a settings
-    /// row shows have to be one rule, or a switch drawn off will one day carry
-    /// an explanation for being on.
-    @Test("The platform default and the reason cannot disagree")
-    func theBooleanAndTheReasonAgree() {
-        for local in PeerPlatform.allCases {
-            for remote in PeerPlatform.allCases {
-                #expect(
-                    PeerPlatform.livePushDefaultsOn(local: local, remote: remote)
-                        == LivePushDefault.between(local: local, remote: remote).isOn
-                )
-            }
-        }
-    }
-
     // MARK: - The override
 
     @Test("The user's choice beats the platform default in both directions")

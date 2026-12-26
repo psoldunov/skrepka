@@ -15,10 +15,7 @@ struct IndexPagingTests {
     func aLargeIndexArrivesWhole() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let store = FakeHistoryStore(
             items: (0..<Self.largeHistory).map(Self.richMeta),
             tombstones: (0..<100).map {
@@ -48,10 +45,7 @@ struct IndexPagingTests {
     func endlessPagesAreRefused() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let initiator = try harness.initiator(
             for: pair.client, expecting: harness.serverIdentity.deviceID)
 

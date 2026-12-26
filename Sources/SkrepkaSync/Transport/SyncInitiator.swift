@@ -8,21 +8,15 @@ import Foundation
 /// turn-taking — the initiator asks, the responder answers, nobody interrupts —
 /// which is why neither needs a correlation identifier on messages.
 ///
-/// **Live push does not break that, and the reason is which way it travels.**
-/// Phase 2 expected `livePush` to need a correlation identifier, on the
-/// assumption that either end might send one at any time. It does not, because
-/// a device only ever pushes over the connection it *dialled*, where it holds
-/// this role: see ``push(_:payloads:)``. So every unsolicited message on a
-/// connection travels initiator → responder, the responder answers messages one
-/// at a time in arrival order, and `livePush` expects no answer at all — there
-/// is nothing for a reply to be confused with. A `livePush` written between a
-/// request and its reply reaches the peer's responder loop as an ordinary
-/// message and produces no frame in return.
+/// **Live push does not break that, because of which way it travels.** A device
+/// only ever pushes over the connection it *dialled*, where it holds this role:
+/// see ``push(_:payloads:)``. Every unsolicited message therefore travels
+/// initiator → responder, `livePush` expects no answer, and one written between a
+/// request and its reply produces no frame for the reply to be confused with.
 ///
-/// The alternative — one connection per pair, demultiplexed by message type —
-/// cannot disambiguate `hello`, `indexOffer` and `ping`, all of which are legal
-/// in both directions. That is what would have needed a correlation identifier,
-/// a wire change and a protocol v2 on the phase that first ships this to users.
+/// One demultiplexed connection per pair was rejected: `hello`, `indexOffer` and
+/// `ping` are legal in both directions, so it would need a correlation identifier,
+/// which is a wire change.
 ///
 /// ``pair(at:)`` is the only method a ``PinPolicy/pairing`` connection reaches
 /// the end of. The rest throw

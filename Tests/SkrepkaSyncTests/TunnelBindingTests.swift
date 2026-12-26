@@ -20,7 +20,11 @@ struct TunnelBindingTests {
     private static let local = try? DeviceCertificate.generate()
     private static let remote = try? DeviceCertificate.generate()
 
-    private func session(_ certificate: DeviceCertificate) -> PairingSession {
+    /// A pairing session for a device holding `certificate`.
+    ///
+    /// - Parameter certificate: The local device's certificate.
+    /// - Returns: The session.
+    static func session(_ certificate: DeviceCertificate) -> PairingSession {
         PairingSession(
             localIdentity: PeerIdentity(
                 deviceID: certificate.deviceID,
@@ -49,7 +53,7 @@ struct TunnelBindingTests {
 
         // A third identity for the local side, so `selfPairing` cannot be what
         // fires here — the refusal has to come from the tunnel binding.
-        let pairingSession = session(try DeviceCertificate.generate())
+        let pairingSession = Self.session(try DeviceCertificate.generate())
         #expect(
             throws: PairingError.certificateDoesNotMatchTunnel(
                 claimed: claimed.deviceID,
@@ -78,7 +82,7 @@ struct TunnelBindingTests {
                 pairedAt: now
             )
         )
-        let proposal = try session(local).proposal(
+        let proposal = try Self.session(local).proposal(
             for: request,
             presentedCertificateDER: remote.certificateDER,
             now: now
@@ -127,7 +131,7 @@ struct TunnelBindingTests {
             _ = try await responder.replies(to: request)
         }
         // Nothing was proposed, so nothing could have been shown or saved.
-        #expect(await responder.lastProposal() == nil)
+        #expect(await responder.proposal == nil)
         await pair.close()
     }
 }

@@ -11,10 +11,6 @@ public enum PairingError: Error, Sendable, Hashable, CustomStringConvertible {
     /// one claimed before the handshake. Design §9's anti-downgrade rule.
     case identityChangedInsideTunnel(before: SyncDeviceID, after: SyncDeviceID)
 
-    /// The protocol version re-sent inside the tunnel differs from the one
-    /// claimed before the handshake.
-    case protocolVersionChangedInsideTunnel(before: ProtocolVersion, after: ProtocolVersion)
-
     /// The peer advertises a lower version than the highest it has ever
     /// advertised. A genuine downgrade is a peer that was reinstalled; an
     /// attacker forcing v1 on two devices that both speak v2 looks identical,
@@ -63,8 +59,6 @@ public enum PairingError: Error, Sendable, Hashable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .identityChangedInsideTunnel(let before, let after):
-            "peer claimed \(before) before the handshake and \(after) inside it"
-        case .protocolVersionChangedInsideTunnel(let before, let after):
             "peer claimed \(before) before the handshake and \(after) inside it"
         case .protocolDowngrade(let offered, let remembered):
             "peer offered \(offered), lower than the \(remembered) it has spoken before"

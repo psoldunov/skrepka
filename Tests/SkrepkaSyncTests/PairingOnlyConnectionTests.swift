@@ -45,7 +45,6 @@ struct PairingOnlyConnectionTests {
         await #expect(throws: SyncPolicyError.peerSentOutsidePairing(.indexRequest)) {
             _ = try await pair.serverSide.receive()
         }
-        #expect(await pair.serverSide.diagnosticsSnapshot().refusedOutsidePairing == [.indexRequest])
         await pair.close()
     }
 
@@ -65,7 +64,6 @@ struct PairingOnlyConnectionTests {
         await #expect(throws: SyncPolicyError.peerSentOutsidePairing(.payloadRequest)) {
             _ = try await pair.serverSide.receive()
         }
-        #expect(await pair.serverSide.diagnosticsSnapshot().refusedOutsidePairing == [.payloadRequest])
         await pair.close()
     }
 
@@ -110,7 +108,6 @@ struct PairingOnlyConnectionTests {
         }
         // Nothing reached the wire, so the peer saw no reason to hang up and the
         // pairing a user may be halfway through survives this side's bug.
-        #expect(await pair.serverSide.diagnosticsSnapshot().refusedOutsidePairing.isEmpty)
         await pair.close()
     }
 
@@ -152,17 +149,13 @@ struct PairingOnlyConnectionTests {
     func pinnedConnectionsCarryEverything() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
 
         // Without this the suite above would still pass against a transport that
         // refused an index request on every connection, which would be a working
         // rule and a broken product.
         try await pair.client.send(.indexRequest(since: nil))
         #expect(try await pair.serverSide.receive() == .indexRequest(since: nil))
-        #expect(await pair.serverSide.diagnosticsSnapshot().refusedOutsidePairing.isEmpty)
         await pair.close()
     }
 }

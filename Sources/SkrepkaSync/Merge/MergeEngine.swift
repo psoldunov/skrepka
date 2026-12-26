@@ -60,13 +60,11 @@ public enum MergeEngine {
     /// back content the user deleted. ``plan(_:)`` splits the result in two: the
     /// live records are the ones the plan honours, and the expired ones the
     /// local store still holds are what ``expiredDrops(_:merged:)`` clears.
+    ///
+    /// - Parameter input: Both peers' state.
+    /// - Returns: One record per content hash, merged across the two sides.
     private static func mergedTombstones(_ input: MergeInput) -> [String: Tombstone] {
-        var merged: [String: Tombstone] = [:]
-        for tombstone in input.localTombstones + input.remoteTombstones {
-            merged[tombstone.contentHash] =
-                merged[tombstone.contentHash]?.merged(with: tombstone) ?? tombstone
-        }
-        return merged
+        index(input.localTombstones + input.remoteTombstones, by: \.contentHash) { $0.merged(with: $1) }
     }
 
     /// Tombstones the local store does not hold, or holds an older version of.
@@ -148,22 +146,22 @@ public enum MergeEngine {
     ///
     /// Answers `false` when neither side describes the content, which cannot
     /// happen for a hash drawn from the union of the two key sets.
+    ///
+    /// - Parameters:
+    ///   - tombstone: The merged deletion record for the content, if any.
+    ///   - held: What this store holds.
+    ///   - offered: What the peer describes.
+    /// - Returns: Whether the deletion covers the content.
     private static func suppresses(
         _ tombstone: Tombstone?,
         held: SyncClipMeta?,
         offered: SyncClipMeta?
     ) -> Bool {
-        guard let tombstone, let newest = later(held?.createdAt, offered?.createdAt) else {
+        guard let tombstone, let newest = [held?.createdAt, offered?.createdAt].compactMap({ $0 }).max()
+        else {
             return false
         }
         return tombstone.deletedAt >= newest
-    }
-
-    /// The later of two instants, either of which may be absent.
-    private static func later(_ first: Date?, _ second: Date?) -> Date? {
-        guard let first else { return second }
-        guard let second else { return first }
-        return max(first, second)
     }
 
     /// The two fields two peers may legitimately disagree about, merged.

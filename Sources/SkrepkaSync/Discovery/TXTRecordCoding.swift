@@ -25,7 +25,7 @@ extension TXTRecord {
     ///
     /// The same bytes as ``dnsSDWireFormat`` with the length prefixes removed
     /// and the entries left as separate arrays — avahi adds the prefixes
-    /// itself. Phase 6 calls this.
+    /// itself.
     public var avahiEntries: [[UInt8]] {
         entries.map(\.rawBytes)
     }

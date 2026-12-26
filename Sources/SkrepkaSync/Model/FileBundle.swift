@@ -57,11 +57,6 @@ public struct FileBundle: Sendable, Hashable {
         self.files = files
     }
 
-    /// Total bytes of file content, not counting the encoding around it.
-    public var contentByteCount: Int {
-        files.reduce(0) { $0 + $1.bytes.count }
-    }
-
     /// The first file, when it is the only one and its bytes are a picture a
     /// clipboard can carry as one — see ``ImageSignature``.
     ///

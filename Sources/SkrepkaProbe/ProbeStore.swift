@@ -54,16 +54,6 @@ public actor ProbeStore: HistoryStoring {
     /// the writes are in `ProbeStore+Rules.swift`.
     var contents: Contents
 
-    /// The peer table, for the `PairedDeviceStoring` half in
-    /// `ProbeStore+Pairing.swift`.
-    var storedPeers: [String: StoredPeer] {
-        get { contents.peers }
-        set { contents.peers = newValue }
-    }
-
-    /// Writes the file, for the same extension.
-    func persist() throws { try save() }
-
     /// Opens or creates the file.
     ///
     /// A store whose file will not parse is refused rather than silently
@@ -259,7 +249,12 @@ public actor ProbeStore: HistoryStoring {
 
     // MARK: - Internals
 
-    private func save() throws {
+    /// Writes the current contents to the store's file.
+    ///
+    /// Internal for the `PairedDeviceStoring` half in `ProbeStore+Pairing.swift`.
+    ///
+    /// - Throws: When the contents cannot be encoded or written.
+    func save() throws {
         try Self.write(contents, to: url)
     }
 

@@ -23,12 +23,15 @@ enum PublishRetryPolicy: Sendable {
     /// What should happen after a publish failed, given how many times it has
     /// already been retried.
     ///
-    /// - Parameter attempts: retries already made for this failure, so 0 the
-    ///   first time. Reset after a stable publication.
+    /// - Parameters:
+    ///   - error: What the publish threw.
+    ///   - attempts: Retries already made for this failure, so 0 the first time
+    ///     and never negative. Reset after a stable publication.
+    /// - Returns: Whether to wait for access or retry, and after how long.
     static func recovery(from error: any Error, afterAttempts attempts: Int) -> PublishRecovery {
         if let error = error as? DiscoveryError, error == .localNetworkDenied {
             return .waitForAccess
         }
-        return .retry(after: delays[min(max(0, attempts), delays.count - 1)])
+        return .retry(after: delays[min(attempts, delays.count - 1)])
     }
 }

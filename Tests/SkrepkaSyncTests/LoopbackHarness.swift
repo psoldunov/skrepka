@@ -21,10 +21,6 @@ struct LoopbackHarness {
     let clientIdentity: DeviceCertificate
     let serverTrust: InMemoryTrustStore
     let clientTrust: InMemoryTrustStore
-    // Only the server side holds a store. The client's would be the empty one a
-    // real initiator merges into, and no test has needed it yet — a
-    // `FakeHistoryStore()` nothing reads is a claim about the harness that is not
-    // true, so it is added when a test wants it.
     let serverStore: FakeHistoryStore
     let now: Date
 
@@ -89,20 +85,11 @@ struct LoopbackHarness {
     /// on its own threads. A `defer` cannot `await`, and `Task { }` would not
     /// help: the shutdown has to not block, not merely be moved.
     ///
-    /// The cost is that a group which fails to shut down is no longer reported.
-    /// That check never worked anyway — it was `try?` before — and a leaked
-    /// group in a process about to exit is a far smaller problem than a suite
-    /// that hangs half the time. ``shutdownAndWait()`` is the version that
-    /// checks, for a test that wants to assert on teardown.
+    /// The cost is that a group which fails to shut down is not reported, which
+    /// matters less in a process about to exit than a suite that hangs.
     func shutdown() {
         group.shutdownGracefully { _ in }
     }
-
-    // A `shutdownAndWait()` that awaits `group.shutdownGracefully()` and reports
-    // a dirty teardown belongs here, and is deliberately absent: every call site
-    // is a `defer`, which cannot `await`, so it had no caller and the dead-code
-    // scan was right to say so. Add it with its first real user — a test that
-    // asserts on teardown — rather than ahead of one.
 
     func startServer(identity: DeviceCertificate, policy: PinPolicy) async throws -> SyncServer {
         try await SyncServer.start(identity: identity, policy: policy, host: Self.host, group: group)
@@ -131,6 +118,18 @@ struct LoopbackHarness {
             throw SyncTLSError.handshakeIncomplete
         }
         return ConnectedPair(server: server, serverSide: serverSide, client: client)
+    }
+
+    /// A connected pair pinned as paired devices are: each end accepts only the
+    /// other's certificate.
+    ///
+    /// - Returns: The server, its accepted side and the client.
+    /// - Throws: When the server cannot start or the connection fails.
+    func pinnedPair() async throws -> ConnectedPair {
+        try await connectedPair(
+            serverPolicy: .pinned([clientIdentity.deviceID]),
+            clientPolicy: .pinned([serverIdentity.deviceID])
+        )
     }
 
     /// - Parameter onLivePush: told about content a peer pushed live. Defaults

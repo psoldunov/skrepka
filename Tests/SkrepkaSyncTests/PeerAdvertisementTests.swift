@@ -29,7 +29,6 @@ struct PeerAdvertisementTests {
         #expect(advertisement.displayName == "desktop")
         #expect(advertisement.platform == .linux)
         #expect(advertisement.protocolVersion == .current)
-        #expect(advertisement.speaksAKnownProtocolVersion)
     }
 
     /// The forward-compatibility rule `FrameError.unknownMessageType` follows,
@@ -40,7 +39,6 @@ struct PeerAdvertisementTests {
     func surfacesAnUnknownProtocolVersion() throws {
         let advertisement = try PeerAdvertisement(txtRecord: Self.record(["proto": "99"]))
         #expect(advertisement.protocolVersion == ProtocolVersion(rawValue: 99))
-        #expect(advertisement.speaksAKnownProtocolVersion == false)
         #expect(advertisement.deviceID == SyncFixtures.deviceB)
     }
 
@@ -108,8 +106,7 @@ struct PeerAdvertisementTests {
 
         #expect(absent.platform == .unknown)
         #expect(unrecognised.platform == .unknown)
-        #expect(
-            PeerPlatform.livePushDefaultsOn(local: .macos, remote: absent.platform) == false)
+        #expect(LivePushSetting(local: .macos, remote: absent.platform).isOn == false)
     }
 
     /// `name` is a label. A peer without one is still connectable, and the

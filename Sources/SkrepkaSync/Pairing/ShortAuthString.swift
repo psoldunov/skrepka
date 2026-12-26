@@ -60,25 +60,10 @@ enum ShortAuthString {
     /// attacker who could hold the honest side open indefinitely, or who ground
     /// offline for a week, would not get there. Do not read the two constants as
     /// jointly load-bearing and shorten one because the other looks generous.
-    ///
-    /// What is *not* true, and was written here before, is that the window keeps
-    /// an attacker to a single attempt. It bounds how long a search may run; it
-    /// does not make the search a guess.
     static let hexDigitCount = 16
 
     /// Characters per rendered group.
     static let groupSize = 4
-
-    /// How long the grouped string is, separators included.
-    ///
-    /// Here rather than counted at each call site, because two things depend on
-    /// it that are nowhere near each other: `PairingSheet` sizes its one line to
-    /// hold exactly this many characters, and the suites that check a proposal
-    /// carries a code assert against it rather than spelling a number that a
-    /// change to ``hexDigitCount`` would leave stale in four files.
-    static var renderedLength: Int {
-        hexDigitCount + (hexDigitCount - 1) / groupSize
-    }
 
     /// Derives the string both ends display.
     ///

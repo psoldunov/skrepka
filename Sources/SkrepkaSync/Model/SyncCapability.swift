@@ -78,10 +78,6 @@ struct CapabilityFilter: Sendable, Hashable {
         )
     }
 
-    func items(_ items: [SyncClipMeta]) -> [SyncClipMeta] {
-        items.map(meta)
-    }
-
     /// Payload bytes with the same representations removed as ``meta(_:)``
     /// removes from the descriptor list.
     func payloads(_ payloads: [RepresentationKey: Data]) -> [RepresentationKey: Data] {
