@@ -61,12 +61,16 @@
         /// The cost above, so this is for the two moments that have no delta to
         /// apply: launch, and recovery after a `rollback()` has put the context
         /// somewhere the projection cannot describe.
+        ///
+        /// A store that cannot be read keeps the list as it was: the last one
+        /// published, or the empty one a new store starts with. An empty list
+        /// would hide every row until the next full reload, since a mutation
+        /// only applies its own change to what is there.
         func reload() {
             do {
                 publish(ClipProjection(ordered: try fetchOrdered()))
             } catch {
                 SkrepkaLog.store.error("Failed to load history: \(error.localizedDescription)")
-                publish(.empty)
             }
         }
 
