@@ -65,6 +65,7 @@ struct FrameDecoder: ByteToMessageDecoder {
             if policy == .pairing { _ = try FrameCodec.message(from: frame) }
             context.fireChannelRead(wrapInboundOut(frame))
         } catch FrameError.unknownMessageType {
+            return .continue
         }
         return .continue
     }
