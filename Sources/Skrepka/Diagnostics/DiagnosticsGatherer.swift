@@ -42,6 +42,9 @@ struct DiagnosticsGatherer {
     /// because this one runs on every clipboard change. The full gather also
     /// asks `SMAppService` — a synchronous call into `smd` — and reads the
     /// bundle's version keys, none of which the badge looks at.
+    ///
+    /// Paste-back is read without `didRequest`: the badge has no idea whether a
+    /// prompt has been shown, and only asks whether the permission is settled.
     func problem(
         health: CaptureHealth,
         preferences: Preferences,
@@ -49,26 +52,12 @@ struct DiagnosticsGatherer {
     ) -> DiagnosticsProblem? {
         DiagnosticsProblem.primary(
             storage: storage,
-            clipboardStatus: clipboardStatus(health: health),
-            pasteBack: pasteBackStatus(preferences: preferences)
+            clipboardStatus: ClipboardStatus(access: accessPolicy, health: health),
+            pasteBack: PasteBackStatus(
+                isAccessibilityTrusted: AccessibilityPermission.isTrusted,
+                pasteAutomatically: preferences.pasteAutomatically
+            )
         )
-    }
-
-    /// Whether paste-back is set up, or wanted at all.
-    ///
-    /// No `didRequest`: the badge has no idea whether a prompt has been shown,
-    /// and does not need one — it only asks whether the permission is settled.
-    func pasteBackStatus(preferences: Preferences) -> PasteBackStatus {
-        PasteBackStatus(
-            isAccessibilityTrusted: AccessibilityPermission.isTrusted,
-            pasteAutomatically: preferences.pasteAutomatically
-        )
-    }
-
-    /// The live clipboard reading: the system's policy, weighed against what
-    /// the capture loop has actually managed to read.
-    func clipboardStatus(health: CaptureHealth) -> ClipboardStatus {
-        ClipboardStatus(access: accessPolicy, health: health)
     }
 
     /// The system's current policy for programmatic pasteboard reads.

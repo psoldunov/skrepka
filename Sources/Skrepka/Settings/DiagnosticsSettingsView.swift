@@ -21,11 +21,8 @@ struct DiagnosticsSettingsView: View {
 
     private var health: CaptureHealth { coordinator.captureHealth }
 
-    /// Its own container rather than three loose cards plus a zero-height
-    /// sentinel to hang `onAppear` on: the sentinel was still a child of the
-    /// enclosing stack, so it added a full card gap below the Report card on
-    /// the tallest pane in a fixed-size window. Spacing matches the parent's,
-    /// so the cards sit exactly where they did.
+    /// Its own container, so `refreshOnActivation` has one view to hang on.
+    /// Spacing matches the enclosing stack's.
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
             if let snapshot {
@@ -47,7 +44,7 @@ struct DiagnosticsSettingsView: View {
             SettingsRowSeparator()
             SettingsRow(
                 title: "Launch at login",
-                subtitle: loginSubtitle(snapshot),
+                subtitle: snapshot.loginItem.rawValue,
                 symbol: "power"
             ) {
                 StatusIndicator(state: snapshot.loginItem == .enabled ? .good : .neutral)
@@ -187,10 +184,6 @@ struct DiagnosticsSettingsView: View {
     private var lastCapture: String {
         guard let date = health.lastCapturedAt else { return "never" }
         return date.formatted(date: .omitted, time: .standard)
-    }
-
-    private func loginSubtitle(_ snapshot: DiagnosticsSnapshot) -> String {
-        snapshot.loginItem.rawValue
     }
 
     private func isOnDisk(_ snapshot: DiagnosticsSnapshot) -> Bool {
