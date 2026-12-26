@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 #
-# The messages and checks scripts/lib/copr.sh and scripts/lib/pacstall.sh
-# share. Sourced, never run: it only defines functions.
+# The messages and checks the packaging, container and release scripts share.
+# Sourced from the repository root, never run: it only defines functions.
 
 # fail MESSAGE — prints it to stderr as an error and exits 1.
 fail() {

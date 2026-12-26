@@ -3,10 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if ! docker info >/dev/null 2>&1; then
-    echo "docker is not reachable (Linux: is the daemon running and are you in the docker group? macOS: OrbStack socket ~/.orbstack/run/docker.sock)." >&2
-    exit 1
-fi
+# shellcheck source=scripts/lib/shell.sh
+source scripts/lib/shell.sh
+require_docker
 
 IMAGE=${SKREPKA_GNOME_IMAGE:-skrepka-gnome:26.04}
 start=$SECONDS

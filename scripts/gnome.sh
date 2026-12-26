@@ -15,10 +15,9 @@ LOG_TAIL=40
 # shellcheck source=scripts/lib/desktop-session.sh
 source scripts/lib/desktop-session.sh
 
-if ! docker info >/dev/null 2>&1; then
-    echo "docker is not reachable (Linux: is the daemon running and are you in the docker group? macOS: OrbStack socket ~/.orbstack/run/docker.sock)." >&2
-    exit 1
-fi
+# shellcheck source=scripts/lib/shell.sh
+source scripts/lib/shell.sh
+require_docker
 if ! docker image inspect "${IMAGE}" >/dev/null 2>&1; then
     echo "${IMAGE} is not built; run scripts/gnome-image.sh" >&2
     exit 1
