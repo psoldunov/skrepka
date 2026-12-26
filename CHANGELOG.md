@@ -168,6 +168,8 @@ words.
 - **Turning sharing off while a Linux device is still becoming visible hides
   it.** Where Avahi may not publish, the device could announce itself anyway and
   stay listed.
+- **A large copy on X11 no longer loses its beginning.** The start of a long
+  text or a big picture could be missing from the history.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
