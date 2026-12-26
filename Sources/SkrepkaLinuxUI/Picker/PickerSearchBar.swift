@@ -19,7 +19,7 @@ final class PickerSearchBar {
     var onQueryChanged: ((String) -> Void)?
 
     init?() {
-        guard let root = Build.box(GTK_ORIENTATION_HORIZONTAL, spacing: 10, "skrepka-search"),
+        guard let root = GtkBuild.box(vertical: false, spacing: 10, classes: ["skrepka-search"]),
             let magnifier = Build.icon(["system-search-symbolic", "edit-find-symbolic"]),
             let entryWidget = gtk_entry_new(),
             let entry = skrepka_as_editable(entryWidget),
@@ -40,10 +40,10 @@ final class PickerSearchBar {
         gtk_widget_set_valign(countLabel, GTK_ALIGN_CENTER)
         gtk_widget_set_valign(clearButton, GTK_ALIGN_CENTER)
 
-        Build.append(root, magnifier)
-        Build.append(root, entryWidget)
-        Build.append(root, countLabel)
-        Build.append(root, clearButton)
+        GtkBuild.append(magnifier, to: root)
+        GtkBuild.append(entryWidget, to: root)
+        GtkBuild.append(countLabel, to: root)
+        GtkBuild.append(clearButton, to: root)
 
         self.root = root
         self.entryWidget = entryWidget
