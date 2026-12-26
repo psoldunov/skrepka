@@ -128,6 +128,9 @@ words.
 - **Synced files arrive even when one has an unusable name.** A name whose first
   character alone was too long for the file system kept every file of that copy
   from being written.
+- **Copied text with a NUL character in it is kept whole on Linux.** The picker
+  and search saw only the part before it. Entries already stored that way keep
+  their short preview, and they paste in full as before.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
