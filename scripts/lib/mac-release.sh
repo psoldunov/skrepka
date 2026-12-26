@@ -108,7 +108,7 @@ credentials_hint() {
 	# failing.
 	local team_id
 	team_id="$(security find-identity -v -p codesigning 2> /dev/null |
-		sed -n 's/.*"Developer ID Application: .*(\([A-Z0-9]*\))".*/\1/p' | head -1)"
+		sed -n 's/.*"Developer ID Application: .*(\([A-Z0-9]*\))".*/\1/p' | sed -n '1p')"
 	echo "  either put an App Store Connect API key in .env (see .env.example)," >&2
 	echo "  or export the same three variables:" >&2
 	echo "    APPLE_API_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8" >&2

@@ -186,9 +186,9 @@ scenario_cross() {
 	sleep 2
 	# The row has to still be there as well as unpinned: an unpin that dropped
 	# the entry would otherwise pass as an unpin that worked.
-	if ! latest_list a.out | grep -q '^  b4b7[0-9a-f]\{8\}  '; then
+	if ! latest_list a.out | grep '^  b4b7[0-9a-f]\{8\}  ' > /dev/null; then
 		fail "step 6 — an unpin propagates (alpha no longer lists b4b7)"
-	elif latest_list a.out | grep -q '^  [0-9a-f]\{12\}  pinned'; then
+	elif latest_list a.out | grep '^  [0-9a-f]\{12\}  pinned' > /dev/null; then
 		fail "step 6 — an unpin propagates (alpha still shows a pin)"
 	else
 		pass "step 6 — an unpin propagates"

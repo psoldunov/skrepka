@@ -172,7 +172,7 @@ items=
 wait_for "${LIMIT}" registered
 printf 'watcher: %s\n' "${items}"
 skrepka-gnome-screenshot "${RUN}/shots/3-tray.png" >/dev/null
-if [[ ${items} == *"-${pid}-"* ]] && gnome-extensions list --enabled | grep -q ubuntu-appindicators; then
+if [[ ${items} == *"-${pid}-"* ]] && gnome-extensions list --enabled | grep ubuntu-appindicators >/dev/null; then
     echo "RESULT 3 tray PASS: ${items}; Ubuntu AppIndicator extension enabled"
 else
     echo "RESULT 3 tray FAIL: no Skrepka item in the AppIndicator watcher (${items:-no watcher})"
