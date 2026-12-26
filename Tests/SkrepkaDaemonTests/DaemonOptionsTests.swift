@@ -125,6 +125,14 @@ struct DeviceNameTests {
         #expect(DeviceName.shortened("desktop.example.internal") == "desktop")
         #expect(DeviceName.shortened("kavallaris") == "kavallaris")
     }
+
+    @Test("the kernel's host name wins over the HOSTNAME variable")
+    func prefersTheKernelsName() throws {
+        let kernel = try String(contentsOfFile: "/proc/sys/kernel/hostname", encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        try #require(!kernel.isEmpty)
+        #expect(DeviceName.current(environment: ["HOSTNAME": "not-this"]) == DeviceName.shortened(kernel))
+    }
 }
 
 @Suite("Daemon version")

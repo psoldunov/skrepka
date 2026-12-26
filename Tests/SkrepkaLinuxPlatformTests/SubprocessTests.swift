@@ -24,4 +24,18 @@ struct SubprocessTests {
         readerExited = status != nil
         #expect(status == 0)
     }
+
+    /// Once `waitpid` has returned a child, its pid may belong to another
+    /// process, and waiting for it again never succeeds.
+    @Test("a child whose exit was already read keeps its status and is not terminated again")
+    func terminatingAReapedChildDoesNothing() throws {
+        let child = try Subprocess.spawn("/bin/sh", arguments: ["-c", "exit 3"], environment: [:]).process
+        try #require(child.wait() == 3)
+
+        let started = ContinuousClock.now
+        child.terminate()
+
+        #expect(ContinuousClock.now - started < .seconds(1))
+        #expect(child.status() == 3)
+    }
 }

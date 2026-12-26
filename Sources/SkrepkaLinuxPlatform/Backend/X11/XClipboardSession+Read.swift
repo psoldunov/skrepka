@@ -131,14 +131,14 @@ extension XClipboardSession {
 
     /// Reads the reply for one target, or starts draining it incrementally.
     ///
-    /// Deleting an `INCR` property is what starts the transfer (ICCCM
-    /// §2.7.2). `PropertyChangeMask` is selected at connect rather than here,
-    /// because the owner may begin appending the moment the delete lands and
-    /// selecting late races it.
+    /// Deleting an `INCR` property starts the transfer (ICCCM §2.7.2), and
+    /// ``takeTransfer()`` has just done so. From that moment the owner may write
+    /// its first chunk there, so a second delete here could erase it, and
+    /// `PropertyChangeMask` is selected at connect because selecting late races it.
     ///
     /// - Parameter target: The target the reply answers.
     private func readOneTarget(_ target: Atom) {
-        guard let display, let atoms else { return }
+        guard let atoms else { return }
         guard let value = takeTransfer() else {
             fetchNextTarget()
             return
@@ -146,7 +146,6 @@ extension XClipboardSession {
 
         guard value.type != atoms.incr else {
             phase = .incremental(target)
-            XDeleteProperty(display, window, atoms.transferProperty)
             return
         }
 

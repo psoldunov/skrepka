@@ -49,23 +49,6 @@ extension AvahiDiscovery {
         serverWatchTask = nil
     }
 
-    /// Notes that avahi handed out a working browser.
-    ///
-    /// Refills the browse budget and **only** the browse budget: an advertisement
-    /// is rebuilt after the browse and has not been attempted yet at this point,
-    /// so letting this refill both is what stopped ``RecoveryBudget/limit`` ever
-    /// engaging.
-    func recordBrowseWorking() {
-        browseRecovery.recordWorking()
-    }
-
-    /// Notes that avahi established the advertisement, which is the last thing
-    /// that happens in a publish and so the one place it has genuinely worked
-    /// end to end.
-    func recordAdvertisementWorking() {
-        publishRecovery.recordWorking()
-    }
-
     /// Whether a `Server.StateChanged` really came from `avahi-daemon`.
     ///
     /// The `AddMatch` rule above filters **broadcasts**, and the D-Bus
@@ -135,7 +118,7 @@ extension AvahiDiscovery {
     /// The reply is checked, because `AddMatch` reports a malformed or
     /// over-quota rule as an error *reply* rather than by failing to send — and
     /// a discarded reply here would leave the watch below running and deaf.
-    /// ``call(destination:path:interface:method:timeout:_:)`` throws on an error
+    /// ``call(destination:path:interface:method:_:)`` throws on an error
     /// reply, which is what makes checking it one line rather than five.
     func addServerMatch() async throws {
         _ = try await call(
