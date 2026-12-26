@@ -28,6 +28,7 @@ public actor PickerLink {
         /// entries from before the change. With `onlyIfStale`, the history
         /// alone, and only when the last read of it failed.
         case prefetch(onlyIfStale: Bool = false)
+        case historyChanged
         case search(String)
         /// How many entries of the history to read from here on, read at once
         /// when it is more than before or the last read failed.
@@ -40,8 +41,10 @@ public actor PickerLink {
         case shutdown
     }
 
-    private let connect: Connect
-    private let report: Report
+    /// Opens a daemon connection for queued calls and transfer watching.
+    let connect: Connect
+    /// Delivers daemon replies and transfer snapshots to the picker.
+    let report: Report
     private let commands: AsyncStream<Command>
     private nonisolated let sink: AsyncStream<Command>.Continuation
     private var consumer: Task<Void, Never>?
@@ -57,6 +60,7 @@ public actor PickerLink {
     /// holds. See ``opened()``.
     private var historyIsStale = false
     private var pasteAutomatically = true
+    private var historyRefreshPending = false
 
     public init(connect: @escaping Connect, report: @escaping Report) {
         self.connect = connect
@@ -131,8 +135,8 @@ public actor PickerLink {
     /// Runs one command, `command`. Answers whether it was the shutdown.
     private func handle(_ command: Command) async -> Bool {
         switch command {
-        case .prefetch(let onlyIfStale):
-            await prefetch(onlyIfStale: onlyIfStale)
+        case .prefetch, .historyChanged:
+            await prefetchRequested(by: command)
         case .search(let query):
             lastQuery = query
             historyLimit = Self.rowLimit
@@ -165,6 +169,17 @@ public actor PickerLink {
     }
 
     // MARK: - Reading
+
+    /// Runs a queued refresh, releasing the pending signal before its read begins.
+    /// - Parameter command: The explicit prefetch or coalesced history signal.
+    private func prefetchRequested(by command: Command) async {
+        if case .prefetch(let onlyIfStale) = command {
+            await prefetch(onlyIfStale: onlyIfStale)
+        } else {
+            historyRefreshPending = false
+            await prefetch(onlyIfStale: false)
+        }
+    }
 
     /// See ``Command/prefetch(onlyIfStale:)``.
     private func prefetch(onlyIfStale: Bool) async {
@@ -248,45 +263,28 @@ public actor PickerLink {
 
     // MARK: - Watching
 
-    /// Re-prefetches whenever the history changes, so the cache the controller
-    /// paints from stays warm. The change is routed back through the queue
-    /// rather than fetched here, so the daemon is only ever asked one thing at a
-    /// time.
+    /// Serializes history signals and reloads changes missed before resubscription.
+    /// Keeps the controller's cache warm by re-prefetching on history changes.
+    /// Refreshes go through the command queue so the daemon is asked one thing
+    /// at a time.
+    /// - Parameter retry: Delay before reconnecting after the stream ends or fails.
     private func watchHistory(retryAfter retry: Duration) async {
+        var subscribed = false
         while !Task.isCancelled {
             if let daemon = try? await connect(), let changes = try? await daemon.historyChanges() {
-                for await _ in changes { enqueue(.prefetch()) }
+                if subscribed || historyIsStale { requestHistoryRefresh() }
+                subscribed = true
+                for await _ in changes { requestHistoryRefresh() }
             }
             try? await Task.sleep(for: retry)
         }
     }
 
-    /// Reports what is arriving now, then every change, reconnecting as
-    /// ``watchHistory(retryAfter:)`` does.
-    ///
-    /// Straight to `report` rather than through the queue: a snapshot is the
-    /// whole state and asks the daemon nothing, so there is no call to keep in
-    /// order, and a bar that waited behind a search reply would lag the bytes.
-    /// Subscribed before the first read, so a change between the two is not
-    /// lost. A daemon older than version 5 has neither member; each failure
-    /// here is that, or the daemon going away, and both end in the same retry.
-    private func watchTransfers(retryAfter retry: Duration) async {
-        while !Task.isCancelled {
-            if let daemon = try? await connect(), let changes = try? await daemon.transferChanges() {
-                if let now = try? await daemon.transfers() { report(.transfers(Self.fractions(now))) }
-                for await snapshot in changes { report(.transfers(Self.fractions(snapshot))) }
-                // The connection ended: nothing is known to be arriving any
-                // more, so no bar is left standing on a stale fraction.
-                report(.transfers([:]))
-            }
-            // Only cancellation interrupts the wait, and the loop's own
-            // condition is what acts on that.
-            try? await Task.sleep(for: retry)
-        }
-    }
-
-    static func fractions(_ document: TransfersDocument) -> [String: Double] {
-        Dictionary(document.transfers.map { ($0.contentHash, $0.fraction) }) { _, last in last }
+    /// Queues at most one waiting history refresh; signals during a read retain a final read.
+    private func requestHistoryRefresh() {
+        guard !historyRefreshPending else { return }
+        historyRefreshPending = true
+        enqueue(.historyChanged)
     }
 }
 

@@ -227,7 +227,8 @@ app.run()
 PY
 nohup python3 /tmp/picker-backdrop.py >"${RUN}/logs/picker-backdrop.log" 2>&1 &
 backdrop=$!
-wait_for "${LIMIT}" window_focused 'Background Window'
+backdrop_ready=no
+wait_for "${LIMIT}" window_focused 'Background Window' && backdrop_ready=yes
 # Opens the picker from the command line; succeeds once it has focus.
 open_picker() {
     ~/.local/bin/skrepka-gui --picker >>"${RUN}/logs/skrepka-gui.log" 2>&1
@@ -264,10 +265,10 @@ click_away 640 630 && over=yes
 skrepka-gnome-screenshot "${RUN}/shots/5-after-click-away.png" >/dev/null
 close_picker
 kill "${backdrop}" 2>/dev/null || true
-if [[ ${mapped}/${escaped}/${beside}/${over} == yes/yes/yes/yes ]]; then
+if [[ ${backdrop_ready}/${mapped}/${escaped}/${beside}/${over} == yes/yes/yes/yes/yes ]]; then
     echo "RESULT 5 picker PASS: focused; Escape, a click on the desktop and one on a window each closed it"
 else
-    echo "RESULT 5 picker FAIL: focused=${mapped}, Escape closed=${escaped}, desktop click closed=${beside}, window click closed=${over}"
+    echo "RESULT 5 picker FAIL: backdrop focused=${backdrop_ready}, focused=${mapped}, Escape closed=${escaped}, desktop click closed=${beside}, window click closed=${over}"
 fi
 EOF
 

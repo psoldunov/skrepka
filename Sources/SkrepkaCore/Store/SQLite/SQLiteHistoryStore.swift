@@ -23,6 +23,9 @@
     /// in `+Merge.swift`, and paired peers in `+Pairing.swift`.
     public actor SQLiteHistoryStore {
         let database: SQLiteDatabase
+
+        /// The last successful clear; pending local copies cannot cross it.
+        var lastClearedAt: Date?
         /// One invalidation stream, consumed by the daemon and fanned out to its clients.
         public nonisolated let historyChanges: AsyncStream<Void>
         let historyContinuation: AsyncStream<Void>.Continuation

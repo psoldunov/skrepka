@@ -15,21 +15,8 @@ actor FakeCaptureSink: CaptureSink {
     /// The copies stored without a look at their files.
     private(set) var unread: [String] = []
     private var limit = 0
-    private var limitReadsBeforeHold: Int?
-    let readGate = CheckGate()
+    var fileLimit: Int { limit }
 
-    var fileLimit: Int {
-        get async {
-            if let remaining = limitReadsBeforeHold {
-                limitReadsBeforeHold = remaining > 0 ? remaining - 1 : nil
-                if remaining == 0 { await readGate.enter() }
-            }
-            return limit
-        }
-    }
-
-    /// Suspends the next file read after its capture-time limit lookup.
-    func holdNextRead() { limitReadsBeforeHold = 1 }
     let gate = CheckGate()
     private var held: String?
     private var isFailing = false

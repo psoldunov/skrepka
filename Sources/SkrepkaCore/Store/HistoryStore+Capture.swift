@@ -32,14 +32,30 @@
             capture(item, details: ClipDetails(kind: nil, preview: nil, stackIcons: nil, byteCount: nil))
         }
 
+        /// Persists prepared local content unless it predates the last clear.
+        /// - Parameters:
+        ///   - item: The original copy, with its capture timestamp.
+        ///   - details: The rendered file and preview details.
+        /// - Returns: Whether the copy was stored.
+        ///
+        /// Only the preview step decodes a picture, so its measured pixel size
+        /// takes precedence over the size reported by the copy.
+        ///
+        /// The list is maintained by delta. A mutation that throws before
+        /// publishing leaves `items` describing a store that has moved on, so
+        /// a failed save rebuilds the list through `reload()`.
         private func capture(_ item: ClipItem, details: ClipDetails) -> Bool {
+            guard
+                HistoryRules.admitsLocalCopy(
+                    createdAt: item.createdAt, clearedAt: lastClearedAt, now: Date()
+                )
+            else { return false }
             do {
                 let existing = try recordMatching(contentHash: item.contentHash)
                 let held = existing.map(ClipRecordMapping.clip(from:))
                 let clip = HistoryRules.copied(
                     ClipState(
                         item,
-                        // Only the preview step decodes a picture, so it knows the size best.
                         imageSize: details.preview?.pixelSize ?? item.imageSize,
                         originDeviceID: localDeviceID
                     ),
@@ -62,9 +78,6 @@
                 sweepRetention()
                 return true
             } catch {
-                // The list is maintained by delta, so a mutation that threw before
-                // it could publish one leaves `items` describing a store that has
-                // moved on. Rebuilding is the recovery path — see ``reload()``.
                 reload()
                 SkrepkaLog.store.error("Failed to store clipboard entry: \(error.localizedDescription)")
                 return false

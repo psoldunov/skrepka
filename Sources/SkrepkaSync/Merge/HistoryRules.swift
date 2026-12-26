@@ -26,6 +26,17 @@ public enum HistoryWrite: Sendable, Hashable {
 public enum HistoryRules {
     // MARK: - Copies
 
+    /// Whether a local copy was made after the last successful clear.
+    /// - Parameters:
+    ///   - createdAt: The time the clipboard was copied, before file preparation.
+    ///   - clearedAt: The last clear in this store process, if any.
+    ///   - now: The current wall clock, allowing copies after a clock rollback.
+    /// - Returns: False only for a copy predating a clear that is not in the future.
+    public static func admitsLocalCopy(createdAt: Date, clearedAt: Date?, now: Date) -> Bool {
+        guard let clearedAt, clearedAt <= now else { return true }
+        return createdAt >= clearedAt
+    }
+
     /// The row after a copy made on this device.
     ///
     /// - Parameters:
