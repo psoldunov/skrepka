@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import KeyboardShortcuts
+import SkrepkaCore
 import SwiftUI
 
 /// A field that records the next key combination the user presses.
@@ -197,6 +198,12 @@ final class ShortcutRecorderField: NSView {
         KeyboardShortcuts.isEnabled = true
     }
 
+    /// Records, clears, cancels or refuses for one event seen while recording.
+    ///
+    /// A key that would stop working in every other app is refused with a beep,
+    /// and recording goes on.
+    ///
+    /// - Parameter event: a key press or a change of modifiers.
     /// - Returns: true when the event was consumed.
     private func handle(_ event: NSEvent) -> Bool {
         // Modifiers alone are not a shortcut; swallow them so the field does
@@ -211,7 +218,10 @@ final class ShortcutRecorderField: NSView {
             apply(nil)
             return true
         }
-        guard let shortcut = KeyboardShortcuts.Shortcut(event: event) else { return true }
+        guard Self.isRecordable(event), let shortcut = KeyboardShortcuts.Shortcut(event: event) else {
+            NSSound.beep()
+            return true
+        }
         guard !shortcut.isTakenBySystem else {
             rejection = "\(ShortcutFormatter.string(for: shortcut)) is used by macOS"
             refresh()
@@ -233,6 +243,19 @@ final class ShortcutRecorderField: NSView {
     private static func isCancel(_ event: NSEvent) -> Bool {
         guard event.keyCode == UInt16(kVK_Escape) else { return false }
         return event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift])
+    }
+
+    /// Whether ``ShortcutRecordingRule`` lets a key press become the shortcut.
+    ///
+    /// - Parameter event: the key press.
+    /// - Returns: false for a key that has to keep working in other apps.
+    private static func isRecordable(_ event: NSEvent) -> Bool {
+        ShortcutRecordingRule.accepts(
+            isFunctionKey: ShortcutSymbols.functionKeys[Int(event.keyCode)] != nil,
+            isCommandHeld: event.modifierFlags.contains(.command),
+            isOptionHeld: event.modifierFlags.contains(.option),
+            isControlHeld: event.modifierFlags.contains(.control)
+        )
     }
 
     /// Either delete key clears the shortcut, the way a system recorder does.
