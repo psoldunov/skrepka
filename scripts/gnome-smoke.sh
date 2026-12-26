@@ -273,7 +273,7 @@ if open_row_menu; then
     skrepka-gnome-input key Escape
     wait_for "${LIMIT}" gone menu_open && wait_for "${LIMIT}" picker_focused && kept=yes
     open_row_menu && choose_delete &&
-        wait_for "${LIMIT}" gone history_holds 'gnome arrives under the menu' && deleted=yes
+        wait_for "${LIMIT}" history_lacks 'gnome arrives under the menu' && deleted=yes
     wait_for "${LIMIT}" gone menu_open
 fi
 skrepka-gnome-input key Escape

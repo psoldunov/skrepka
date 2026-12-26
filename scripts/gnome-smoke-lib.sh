@@ -97,7 +97,18 @@ utf8() { printf 'new TextEncoder().encode("%s")' "$1"; }
 x11_copy() { printf '%s' "$1" | xclip -selection clipboard; }
 
 # Succeeds once the history lists something matching $1.
-history_holds() { ~/.local/bin/skrepka list --json | grep -q "$1"; }
+history_holds() {
+    local listing
+    listing=$(~/.local/bin/skrepka list --json) || return 1
+    grep -q "$1" <<<"${listing}"
+}
+
+# Succeeds once a successful history listing contains nothing matching $1.
+history_lacks() {
+    local listing
+    listing=$(~/.local/bin/skrepka list --json) || return 1
+    ! grep -q "$1" <<<"${listing}"
+}
 
 # Copies with "$2"... until the history holds $1: a watcher that has only just
 # started may miss a copy, and only another copy tells it again.
