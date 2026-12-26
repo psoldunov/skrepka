@@ -9,6 +9,11 @@ public struct FileLimitState: Sendable, Hashable {
 
     /// As the daemon says — or as the user last put it while that change is on
     /// its way.
+    ///
+    /// Not tied to the sharing switch: the limit also decides what a copy keeps
+    /// of its files here, so it stays settable with sharing off.
+    ///
+    /// - Parameter model: What the Settings window knows about the daemon.
     public init(_ model: PreferencesModel) {
         guard let document = model.document else {
             choice = .unknown
@@ -17,13 +22,6 @@ public struct FileLimitState: Sendable, Hashable {
         }
         let wanted = model.inFlight.last { $0.maximumFileSyncBytes != nil }?.maximumFileSyncBytes
         choice = HistoryPaneState.Choice(.fileBytes, current: wanted ?? document.fileSync.maximumBytes)
-        // Not tied to the sharing switch: the limit also decides what a copy
-        // keeps of its files here, so it stays settable with sharing off. Tied
-        // to the daemon's version: one older than 5 reads a document without
-        // the limit as the default, and would ignore a change to it.
-        isEnabled = model.isEditable && document.version >= Self.minimumDaemonVersion
+        isEnabled = model.isEditable
     }
-
-    /// The first interface version whose daemon knows the limit.
-    static let minimumDaemonVersion: UInt32 = 5
 }

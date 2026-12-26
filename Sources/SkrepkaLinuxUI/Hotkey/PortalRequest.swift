@@ -1,3 +1,7 @@
+import Foundation
+
+/// One portal call and the answer that arrives later, as a `Response` signal on
+/// an object whose path the caller works out from the token it sent.
 final class PortalRequest {
     typealias Completion = (Result<PortalResponse, DBusError>) -> Void
 
@@ -7,17 +11,26 @@ final class PortalRequest {
     private let completion: Completion
     private let remove: (String) -> Void
 
+    /// Listens for the answer, then makes the call.
+    ///
+    /// - Parameters:
+    ///   - connection: The connection the portal knows the app by.
+    ///   - interface: The portal interface.
+    ///   - method: The method to call.
+    ///   - values: Its arguments, the last dictionary with a `handle_token`
+    ///     from ``makeToken(_:)``.
+    ///   - completion: Called once, with the answer or why there is none.
+    ///   - remove: Called after `completion` with ``token``, for the caller to
+    ///     drop the request it keeps under it.
     init(
         connection: DBusConnection,
-        token: String,
-        requestPath: String,
         interface: String,
         method: String,
-        parameters: DBusValue,
+        values: [DBusValue],
         completion: @escaping Completion,
         remove: @escaping (String) -> Void
     ) {
-        self.token = token
+        token = Self.handleToken(in: values) ?? Self.makeToken("request")
         self.completion = completion
         self.remove = remove
         subscription = DBusSignalSubscription(
@@ -25,7 +38,7 @@ final class PortalRequest {
             sender: "org.freedesktop.portal.Desktop",
             interface: "org.freedesktop.portal.Request",
             member: "Response",
-            path: requestPath
+            path: PortalRequestPath.make(uniqueName: connection.uniqueName, token: token)
         ) { [weak self] _, value in
             self?.receive(value)
         }
@@ -34,11 +47,27 @@ final class PortalRequest {
             path: "/org/freedesktop/portal/desktop",
             interface: interface,
             method: method,
-            parameters: parameters
+            parameters: .tuple(values)
         ) { [weak self] result in
             guard case .failure(let error) = result else { return }
             self?.finish(.failure(error))
         }
+    }
+
+    /// A token no other request or session of this app has.
+    ///
+    /// - Parameter prefix: What it is for, `request` or `session`.
+    /// - Returns: The prefix and a UUID, in the characters an object path takes.
+    static func makeToken(_ prefix: String) -> String {
+        "\(prefix)_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
+    }
+
+    /// The token a call carries.
+    ///
+    /// - Parameter values: The call's arguments.
+    /// - Returns: The `handle_token` of the last dictionary, if it has one.
+    static func handleToken(in values: [DBusValue]) -> String? {
+        values.reversed().compactMap(\.dictionaryValue).first?["handle_token"]?.stringValue
     }
 
     private func receive(_ value: DBusValue) {

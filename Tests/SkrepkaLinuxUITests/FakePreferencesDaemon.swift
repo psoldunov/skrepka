@@ -94,7 +94,6 @@ enum PreferencesFixtures {
     ///   - isLockedOff: Whether sync is locked off.
     ///   - pasteAutomatically: Whether a chosen entry is pasted.
     ///   - historyProblem: Why the history's figures could not be read, if they were not.
-    ///   - version: The interface version.
     /// - Returns: The document.
     static func settings(
         maximumItems: Int = 500,
@@ -102,8 +101,7 @@ enum PreferencesFixtures {
         syncEnabled: Bool = true,
         isLockedOff: Bool = false,
         pasteAutomatically: Bool = true,
-        historyProblem: String? = nil,
-        version: UInt32 = SkrepkaInterface.version
+        historyProblem: String? = nil
     ) -> SettingsDocument {
         SettingsDocument(
             retention: SettingsDocument.Retention(maximumItems: maximumItems, maximumAgeDays: maximumAgeDays),
@@ -111,8 +109,7 @@ enum PreferencesFixtures {
             history: SettingsDocument.HistoryCounts(
                 entries: 42, pinned: 3, images: 5, problem: historyProblem),
             protectedMarkers: ["x-kde-passwordManagerHint = secret"],
-            paste: SettingsDocument.Paste(isAutomatic: pasteAutomatically),
-            version: version
+            paste: SettingsDocument.Paste(isAutomatic: pasteAutomatically)
         )
     }
 

@@ -36,31 +36,42 @@ enum ShortcutStep: Equatable {
     /// After the `ListShortcuts` that confirms a bind. Never binds again, so a
     /// desktop that accepts a bind and then lists nothing cannot send the
     /// session round in a loop.
+    ///
+    /// - Parameter result: The portal's answer.
+    /// - Returns: Bound, or not and why.
     static func afterListing(_ result: Result<PortalResponse, DBusError>) -> ShortcutStep {
         guard case .success(let response) = result, response.code == 0 else {
             return .unbound(GlobalShortcuts.describe(result))
         }
-        if let trigger = trigger(in: response) { return .bound(trigger) }
+        let listed = PortalShortcut.parseList(response.results["shortcuts"])
+        if let trigger = trigger(in: listed) { return .bound(trigger) }
         return .unbound(noKey)
     }
 
-    /// After `BindShortcuts`.
+    /// After `BindShortcuts`: bound, not bound and why, or ask with a list.
     ///
     /// xdg-desktop-portal-kde 6.4 answers a successful bind with empty
     /// results — the binding is made, and only a `ListShortcuts` afterwards
     /// says so — so an answer that names no shortcuts at all is a reason to
     /// list, not a refusal. 0.2.1 read it as one.
+    ///
+    /// - Parameter result: The portal's answer.
+    /// - Returns: The next step.
     static func afterBinding(_ result: Result<PortalResponse, DBusError>) -> ShortcutStep {
         guard case .success(let response) = result, response.code == 0 else {
             return .unbound(GlobalShortcuts.describe(result))
         }
-        if let trigger = trigger(in: response) { return .bound(trigger) }
         let named = PortalShortcut.parseList(response.results["shortcuts"])
+        if let trigger = trigger(in: named) { return .bound(trigger) }
         return named.isEmpty ? .list : .unbound(noKey)
     }
 
-    private static func trigger(in response: PortalResponse) -> String? {
-        let shortcuts = PortalShortcut.parseList(response.results["shortcuts"])
+    /// The picker's trigger in the portal's shortcuts.
+    ///
+    /// - Parameter shortcuts: What the portal listed.
+    /// - Returns: The portal's description of the trigger, the preferred one
+    ///   when it gives none, or nil when `show-picker` is not listed.
+    static func trigger(in shortcuts: [PortalShortcut]) -> String? {
         guard let shortcut = shortcuts.first(where: { $0.identifier == GlobalShortcuts.pickerShortcutID })
         else { return nil }
         return shortcut.triggerDescription ?? GlobalShortcutTrigger.showPicker

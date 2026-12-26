@@ -16,16 +16,17 @@ struct TransfersAndLimitTests {
         #expect(SettingLimit.fileBytes.maximum == FileSyncLimit.ceiling)
     }
 
-    @Test("a settings document from a version-4 daemon reads the new members as their defaults")
-    func olderDocumentDecodes() throws {
+    @Test("a settings document as the 0.3.0 daemon sends it reads whole")
+    func releasedDocumentDecodes() throws {
         let json = """
-            {"history":{"entries":1,"images":0,"pinned":0},"protectedMarkers":[],\
+            {"fileSync":{"maximumBytes":1048576},"history":{"entries":1,"images":0,"pinned":0},\
+            "paste":{"isAutomatic":false},"protectedMarkers":[],\
             "retention":{"maximumAgeDays":30,"maximumItems":500},\
-            "sync":{"isEnabled":true,"isLockedOff":false},"version":4}
+            "sync":{"isEnabled":true,"isLockedOff":false},"version":6}
             """
         let document = try SkrepkaDocumentCoding.decode(SettingsDocument.self, from: json)
-        #expect(document.fileSync == .default)
-        #expect(document.paste == .default)
+        #expect(document.fileSync.maximumBytes == 1_048_576)
+        #expect(!document.paste.isAutomatic)
     }
 
     @Test("a changed limit is saved, reported, and handed to sync at once")

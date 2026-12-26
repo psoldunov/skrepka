@@ -70,6 +70,9 @@ words.
   first file's name has a comma in it.
 - **On GNOME, clicking the empty desktop closes the picker.** It used to stay
   open.
+- **The Linux picker and Settings are dark under a theme such as `Breeze-Dark`**
+  when the desktop states no light or dark preference. A capital D in the
+  theme's name used to make them light.
 - **On GNOME, the shortcut and the tray give the picker the keyboard even when
   GNOME is set not to focus new windows.**
 - **Closing Settings on Linux no longer refuses a pairing made with

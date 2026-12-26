@@ -7,26 +7,6 @@
 #pragma once
 
 #include <gtk/gtk.h>
-#include <string.h>
-
-// MARK: - Appearance
-//
-// Reading a GtkSettings property is a `g_object_get`, which is variadic and so
-// unreachable from Swift. Until the appearance portal reports a preference, the
-// picker asks GTK's own settings whether the desktop wants a dark theme.
-
-static inline gboolean skrepka_prefers_dark(void) {
-	GtkSettings *settings = gtk_settings_get_default();
-	if (settings == NULL) { return FALSE; }
-	gboolean dark = FALSE;
-	g_object_get(settings, "gtk-application-prefer-dark-theme", &dark, NULL);
-	if (dark) { return TRUE; }
-	char *theme = NULL;
-	g_object_get(settings, "gtk-theme-name", &theme, NULL);
-	gboolean named_dark = theme != NULL && strstr(theme, "dark") != NULL;
-	g_free(theme);
-	return named_dark;
-}
 
 // MARK: - Casts
 //
