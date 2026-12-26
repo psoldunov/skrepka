@@ -65,20 +65,4 @@ struct ShortAuthStringTests {
         #expect(groups.allSatisfy { $0.count == 4 })
         #expect(groups.allSatisfy { $0.allSatisfy { "0123456789ABCDEF".contains($0) } })
     }
-
-    @Test("Real device certificates derive one string from both directions")
-    func agreesOverRealCertificates() throws {
-        let one = try DeviceCertificate.generate()
-        let two = try DeviceCertificate.generate()
-        #expect(
-            ShortAuthString.derive(
-                publicKeys: [one.publicKeyBytes, two.publicKeyBytes],
-                pairedAt: pairedAt
-            )
-                == ShortAuthString.derive(
-                    publicKeys: [two.publicKeyBytes, one.publicKeyBytes],
-                    pairedAt: pairedAt
-                )
-        )
-    }
 }

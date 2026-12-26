@@ -67,9 +67,10 @@ enum SyncMessageEncoding {
 
     /// Inline payloads as an array of `{key, bytes}`, sorted by key.
     ///
-    /// A CBOR map keyed by the representation itself would encode the same
-    /// information, but sorting an array of small maps is easier to read from
-    /// JavaScript than a map whose keys are themselves maps.
+    /// An array, because a map keyed by the representation would need maps as keys.
+    ///
+    /// - Parameter inline: The payloads carried with a live push.
+    /// - Returns: One `{key, bytes}` map per payload.
     private static func inlineRepresentations(_ inline: [RepresentationKey: Data]) -> [CBORValue] {
         inline.sorted { $0.key < $1.key }.map { entry in
             .map(fields: [

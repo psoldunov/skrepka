@@ -5,10 +5,7 @@ import Foundation
 /// A closure rather than a protocol requirement on ``HistoryStoring`` because
 /// storing and *presenting* are different jobs on different sides of the
 /// portability line. `SkrepkaSync` builds on Linux and must not know what a
-/// pasteboard is; the app target hands one of these in and does the pause →
-/// write → resume dance behind it. The Linux daemon will hand in its own, and a
-/// headless peer — `skrepka-sync-probe` — hands in nothing at all, which is the
-/// point of it.
+/// pasteboard is.
 ///
 /// Called **after** the item has been stored, so a sink that fails, hangs or is
 /// absent cannot cost the user the history row. It receives the metadata the

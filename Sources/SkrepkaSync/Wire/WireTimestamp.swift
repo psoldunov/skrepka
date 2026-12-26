@@ -5,8 +5,7 @@ import Foundation
 /// Not `Date`'s own `Codable` form, which is a `Double` of seconds since 2001
 /// and means nothing outside Swift, and not a CBOR tag-1 value, whose handling
 /// varies by decoder. An integer millisecond count is unambiguous in every
-/// language that has to read this, including the JavaScript of the GNOME Shell
-/// extension.
+/// language that has to read this.
 public struct WireTimestamp: Sendable, Hashable, Codable, Comparable {
     public let milliseconds: Int64
 

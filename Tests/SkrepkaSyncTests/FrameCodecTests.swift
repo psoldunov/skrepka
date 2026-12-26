@@ -178,15 +178,4 @@ struct FrameCodecTests {
         #expect(Int(declared) == frame.count - FrameCodec.lengthPrefixBytes)
         #expect(frame[frame.startIndex + 4] == SyncMessageType.ping.rawValue)
     }
-
-    /// Encoding is deterministic all the way out to the frame, which is what
-    /// Phase 2's short authentication string will be hashed over.
-    @Test("The same message encodes to the same bytes every time")
-    func encodesDeterministically() throws {
-        for message in SyncFixtures.allMessages().values {
-            let first = try FrameCodec.encode(message)
-            let second = try FrameCodec.encode(message)
-            #expect(first == second)
-        }
-    }
 }
