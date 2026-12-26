@@ -29,16 +29,10 @@ case .list, .dump:
     // process owns the file.
     do {
         let store = try ProbeStore(url: options.storeURL)
-        let items =
+        ProbeOutput.say(
             options.command == .dump
-            ? await store.everything()
-            : await store.syncIndex(since: nil)
-        for meta in items {
-            ProbeOutput.say(
-                "\(meta.contentHash.prefix(12))  \(meta.isPinned.value ? "pinned" : "      ")  "
-                    + meta.preview.split(whereSeparator: \.isNewline).joined(separator: " ")
-            )
-        }
+                ? ProbeCommands.render(await store.everything(), title: "everything")
+                : ProbeCommands.render(await store.syncIndex(since: nil), title: "syncable"))
     } catch {
         ProbeOutput.fail(String(describing: error))
         exit(1)

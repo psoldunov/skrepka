@@ -66,8 +66,8 @@ public struct ProbeCommands: Sendable {
     func handle(_ verb: String, arguments: [String], rest: String) async throws -> String {
         switch verb {
         case "add": try await add(text(after: "add", in: rest))
-        case "list": render(await peer.store.syncIndex(since: nil), title: "syncable")
-        case "dump": render(await peer.store.everything(), title: "everything")
+        case "list": Self.render(await peer.store.syncIndex(since: nil), title: "syncable")
+        case "dump": Self.render(await peer.store.everything(), title: "everything")
         case "pin": try await setPin(true, arguments)
         case "unpin": try await setPin(false, arguments)
         case "delete": try await delete(arguments)
@@ -138,7 +138,13 @@ public struct ProbeCommands: Sendable {
         return "\(isNew ? "added" : "updated")  \(meta.contentHash)"
     }
 
-    private func render(_ items: [SyncClipMeta], title: String) -> String {
+    /// The rows of a list or a dump, under a line that counts them.
+    ///
+    /// - Parameters:
+    ///   - items: The rows to print.
+    ///   - title: What the list is of.
+    /// - Returns: One line per row, with its hash prefix, flags and preview.
+    public static func render(_ items: [SyncClipMeta], title: String) -> String {
         guard !items.isEmpty else { return "\(title): nothing held" }
         let rows = items.map { meta in
             let flags = [
