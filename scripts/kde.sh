@@ -49,54 +49,18 @@ fi
 
 IMAGE="${SKREPKA_KDE_IMAGE:-skrepka-kde:3.8}"
 CONTAINER="${SKREPKA_KDE_CONTAINER:-skrepka-kde}"
-READY_TIMEOUT=180
+SESSION_NAME=KDE
+SESSION_COMMAND=skrepka-kde-session
+READY_FILE=/tmp/kde/ready
+OUT_DIR="${REPO}/build/kde"
+LOG_TAIL=20
+# shellcheck source=scripts/lib/desktop-session.sh
+source scripts/lib/desktop-session.sh
 
 if ! docker image inspect "${IMAGE}" > /dev/null 2>&1; then
 	echo "${IMAGE} is not built yet. Build it with: scripts/kde-image.sh" >&2
 	exit 1
 fi
-
-running() {
-	[[ "$(docker inspect -f '{{.State.Running}}' "${CONTAINER}" 2> /dev/null)" == "true" ]]
-}
-
-down() {
-	docker rm -f "${CONTAINER}" > /dev/null 2>&1 || true
-}
-
-# --cap-add SYS_NICE: kwin_wayland carries the file capability cap_sys_nice=ep,
-# and Docker's default bounding set does not include it, so without this the
-# kernel refuses to exec it at all — "Operation not permitted" on
-# /usr/sbin/kwin_wayland, before KWin runs a line.
-# --shm-size: Qt and GTK clients exchange wl_shm buffers through /dev/shm, and
-# Docker's 64 MB default runs out with a few 1280x800 surfaces.
-up() {
-	if running; then
-		return 0
-	fi
-	down
-	mkdir -p "${REPO}/build/kde"
-	docker run -d --name "${CONTAINER}" --platform linux/amd64 \
-		--cap-add SYS_NICE --shm-size 512m \
-		-v "${REPO}/build/kde:/out" \
-		"${IMAGE}" skrepka-kde-session > /dev/null
-	local waited=0
-	until docker exec "${CONTAINER}" test -f /tmp/kde/ready 2> /dev/null; do
-		if ! running; then
-			echo "the session exited while starting:" >&2
-			docker logs "${CONTAINER}" 2>&1 | tail -20 >&2
-			exit 1
-		fi
-		if ((waited >= READY_TIMEOUT)); then
-			echo "the session was not ready after ${READY_TIMEOUT}s." >&2
-			docker logs "${CONTAINER}" 2>&1 | tail -20 >&2
-			exit 1
-		fi
-		sleep 2
-		waited=$((waited + 2))
-	done
-	docker logs "${CONTAINER}" 2>&1 | tail -1
-}
 
 # `-it` only with a terminal on both ends, for the reason scripts/linux.sh gives.
 TTY_ARGS=(-i)

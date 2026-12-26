@@ -105,10 +105,8 @@ if ((${#FAILED[@]})); then
 	exit 1
 fi
 
-# "clean" has to distinguish five gates passing from three passing and two never
-# running, or a lint regression lands under a green tick — which is exactly what
-# happened: swiftlint has been absent on this machine for the whole branch and
-# every run still said "doctor clean". The count is not decoration.
+# The skip count is shown so that a gate which did not run cannot read as one
+# that passed.
 if ((${#SKIPPED[@]})); then
 	green "✓ doctor clean (${#SKIPPED[@]} skipped)"
 	# SKREPKA_STRICT is for CI, where a missing tool is a broken image rather
