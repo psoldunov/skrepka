@@ -135,7 +135,7 @@ extension AvahiDiscovery {
     /// The reply is checked, because `AddMatch` reports a malformed or
     /// over-quota rule as an error *reply* rather than by failing to send — and
     /// a discarded reply here would leave the watch below running and deaf.
-    /// ``call(destination:path:interface:method:timeout:_:)`` throws on an error
+    /// ``call(destination:path:interface:method:_:)`` throws on an error
     /// reply, which is what makes checking it one line rather than five.
     func addServerMatch() async throws {
         _ = try await call(
