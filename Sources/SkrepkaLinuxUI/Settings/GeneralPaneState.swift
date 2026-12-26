@@ -27,6 +27,14 @@ public struct GeneralPaneState: Sendable, Hashable {
     /// saved, why.
     public let interfaceScaleSubtitle: String
 
+    /// The pane for what the app and the daemon last reported.
+    ///
+    /// - Parameters:
+    ///   - shortcut: Where the global shortcut stands.
+    ///   - autostart: Launch at login, as last found.
+    ///   - preferences: What the Settings window knows about the daemon.
+    ///   - pasteMechanism: How this session pastes.
+    ///   - interfaceScale: The interface size, as last found.
     public init(
         shortcut: GlobalShortcutsState,
         autostart: AutostartStatus,
@@ -59,7 +67,7 @@ public struct GeneralPaneState: Sendable, Hashable {
             .compactMap(\.pasteAutomatically).first
             ?? preferences.document?.paste.isAutomatic
             ?? true
-        isPasteEditable = preferences.isEditable && (preferences.document?.version ?? 0) >= 5
+        isPasteEditable = preferences.isEditable
         pasteSubtitle = "\(pasteMechanism.settingsDetail) Terminals may need Ctrl+Shift+V instead."
         self.interfaceScale = Self.choice(interfaceScale.scale)
         interfaceScaleSubtitle =
