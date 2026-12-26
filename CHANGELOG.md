@@ -169,8 +169,8 @@ words.
 - **The Mac no longer accepts a single letter, Tab, Space or Return as the
   shortcut.** That key then stopped working in every other app. Hold ⌘, ⌥ or ⌃
   with it, or use a function key.
-- **The Linux app no longer quits when the X server goes away** while it is
-  checking how it can paste.
+- **The Linux app no longer quits when an X server it has just connected to goes
+  away** while the app is checking how it can paste.
 - **Turning sharing off while a Linux device is still becoming visible hides
   it.** Where Avahi may not publish, the device could announce itself anyway and
   stay listed.
