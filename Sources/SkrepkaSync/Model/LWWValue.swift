@@ -23,7 +23,3 @@ extension Bool: LWWValue {
     /// `false` before `true`, arbitrarily.
     public static func lwwPrecedes(_ lhs: Bool, _ rhs: Bool) -> Bool { !lhs && rhs }
 }
-
-extension String: LWWValue {
-    public static func lwwPrecedes(_ lhs: String, _ rhs: String) -> Bool { lhs < rhs }
-}

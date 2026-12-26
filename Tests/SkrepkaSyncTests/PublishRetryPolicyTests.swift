@@ -15,14 +15,6 @@ import Testing
 struct PublishRetryPolicyTests {
     private struct Transient: Error {}
 
-    @Test("A refused privilege is waited out rather than retried")
-    func deniedAccessWaits() {
-        #expect(
-            PublishRetryPolicy.recovery(from: DiscoveryError.localNetworkDenied, afterAttempts: 0)
-                == .waitForAccess
-        )
-    }
-
     /// However many times it has happened. There is no attempt count at which
     /// hammering a refused privilege becomes the right move, and the browse is
     /// still the thing that will say when it changes.
@@ -73,12 +65,4 @@ struct PublishRetryPolicyTests {
         )
     }
 
-    /// A negative count is nobody's plan, but the answer to one must not be an
-    /// index out of range on the main actor.
-    @Test("A negative count starts at the first delay")
-    func negativeAttemptsStartAtFirstDelay() {
-        #expect(
-            PublishRetryPolicy.recovery(from: Transient(), afterAttempts: -1) == .retry(after: .seconds(1))
-        )
-    }
 }

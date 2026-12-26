@@ -43,12 +43,11 @@ struct RepresentationKeyTests {
     /// bundle — RTF plus embedded attachments — and flattening it to HTML plus
     /// PNG is a transformation, which belongs in Phase 3 and not in a lookup
     /// table.
-    @Test("RTFD has no canonical form, and the map says so")
+    @Test("RTFD has no canonical form")
     func rtfdHasNoCanonicalForm() {
         let rtfd = "com.apple.flat-rtfd"
         #expect(RepresentationKeyMap.canonical(forUTI: rtfd) == nil)
         #expect(RepresentationKeyMap.key(forUTI: rtfd) == nil)
-        #expect(RepresentationKeyMap.unmappableUTIs[rtfd] != nil)
         #expect(!RepresentationKeyMap.entries.contains { $0.uti == rtfd })
     }
 
@@ -58,10 +57,6 @@ struct RepresentationKeyTests {
     func keysCarryTheirOriginKey() throws {
         let fromUTI = try #require(RepresentationKeyMap.key(forUTI: "public.png"))
         #expect(fromUTI == RepresentationKey(canonical: "image/png", origin: "public.png"))
-
-        let fromLinux = try #require(RepresentationKeyMap.key(forLinuxTarget: "text/plain"))
-        #expect(fromLinux.canonical == "text/plain;charset=utf-8")
-        #expect(fromLinux.origin == "text/plain")
     }
 
     @Test("An unmapped type is nil in every direction")

@@ -8,12 +8,19 @@ import SkrepkaSync
 /// the peer record is pinning material and the clipping is content, and only one
 /// of the two is a secret worth thinking about.
 extension ProbeStore: PairedDeviceStoring {
+    /// Every paired peer held.
+    ///
+    /// - Returns: The readable records, oldest pairing first.
     public func pairedPeers() -> [PairedPeer] {
-        storedPeers.values.compactMap(Self.peer(from:)).sorted { $0.pairedAt < $1.pairedAt }
+        contents.peers.values.compactMap(Self.peer(from:)).sorted { $0.pairedAt < $1.pairedAt }
     }
 
+    /// One paired peer.
+    ///
+    /// - Parameter deviceID: The peer to look up.
+    /// - Returns: Its record, or nil when it is not paired or the row is unreadable.
     public func pairedPeer(_ deviceID: SyncDeviceID) -> PairedPeer? {
-        storedPeers[deviceID.hex].flatMap(Self.peer(from:))
+        contents.peers[deviceID.hex].flatMap(Self.peer(from:))
     }
 
     /// Inserts or replaces the record, leaving the two per-peer facts beside it
@@ -22,9 +29,12 @@ extension ProbeStore: PairedDeviceStoring {
     /// Re-pairing must reset neither the anti-downgrade mark nor the live-push
     /// choice: forcing one re-pair would otherwise be enough to erase the first,
     /// and silently re-enable the second.
+    ///
+    /// - Parameter peer: The record to store.
+    /// - Throws: When the store cannot be written.
     public func savePairedPeer(_ peer: PairedPeer) throws {
-        let held = storedPeers[peer.deviceID.hex]
-        storedPeers[peer.deviceID.hex] = StoredPeer(
+        let held = contents.peers[peer.deviceID.hex]
+        contents.peers[peer.deviceID.hex] = StoredPeer(
             certificateDER: peer.certificateDER,
             deviceName: peer.deviceName,
             platform: peer.platform.rawValue,
@@ -32,44 +42,71 @@ extension ProbeStore: PairedDeviceStoring {
             highestProtocolSeen: held?.highestProtocolSeen,
             livePushChoice: held?.livePushChoice
         )
-        try persist()
+        try save()
     }
 
+    /// Updates the name and platform of a paired peer; an unknown one is ignored.
+    ///
+    /// - Parameter identity: What the peer now says about itself.
+    /// - Throws: When the store cannot be written.
     public func refreshPeerIdentity(_ identity: PeerIdentity) throws {
-        guard var peer = storedPeers[identity.deviceID.hex] else { return }
+        guard var peer = contents.peers[identity.deviceID.hex] else { return }
         peer.deviceName = identity.deviceName
         peer.platform = identity.platform.rawValue
-        storedPeers[identity.deviceID.hex] = peer
-        try persist()
+        contents.peers[identity.deviceID.hex] = peer
+        try save()
     }
 
+    /// Drops a peer's record.
+    ///
+    /// - Parameter deviceID: The peer to forget.
+    /// - Throws: When the store cannot be written.
     public func forgetPairedPeer(_ deviceID: SyncDeviceID) throws {
-        storedPeers[deviceID.hex] = nil
-        try persist()
+        contents.peers[deviceID.hex] = nil
+        try save()
     }
 
+    /// The anti-downgrade mark held for a peer.
+    ///
+    /// - Parameter deviceID: The peer to look up.
+    /// - Returns: The highest version seen, or nil when none is recorded.
     public func highestProtocolVersion(for deviceID: SyncDeviceID) -> ProtocolVersion? {
-        storedPeers[deviceID.hex]?.highestProtocolSeen.map(ProtocolVersion.init(rawValue:))
+        contents.peers[deviceID.hex]?.highestProtocolSeen.map(ProtocolVersion.init(rawValue:))
     }
 
     /// Raises the mark when `version` is higher, and never lowers it.
+    ///
+    /// - Parameters:
+    ///   - version: The version just seen.
+    ///   - deviceID: The peer it came from.
+    /// - Throws: When the store cannot be written.
     public func recordProtocolVersion(_ version: ProtocolVersion, for deviceID: SyncDeviceID) throws {
-        guard var peer = storedPeers[deviceID.hex] else { return }
+        guard var peer = contents.peers[deviceID.hex] else { return }
         guard (peer.highestProtocolSeen ?? Int.min) < version.rawValue else { return }
         peer.highestProtocolSeen = version.rawValue
-        storedPeers[deviceID.hex] = peer
-        try persist()
+        contents.peers[deviceID.hex] = peer
+        try save()
     }
 
+    /// The user's live-push choice for a peer.
+    ///
+    /// - Parameter deviceID: The peer to look up.
+    /// - Returns: The stored choice, or the default one when none is stored.
     public func livePushChoice(for deviceID: SyncDeviceID) -> LivePushChoice {
-        LivePushChoice(storedValue: storedPeers[deviceID.hex]?.livePushChoice)
+        LivePushChoice(storedValue: contents.peers[deviceID.hex]?.livePushChoice)
     }
 
+    /// Records the user's live-push choice; an unknown peer is ignored.
+    ///
+    /// - Parameters:
+    ///   - choice: The choice to store.
+    ///   - deviceID: The peer it applies to.
+    /// - Throws: When the store cannot be written.
     public func setLivePushChoice(_ choice: LivePushChoice, for deviceID: SyncDeviceID) throws {
-        guard var peer = storedPeers[deviceID.hex] else { return }
+        guard var peer = contents.peers[deviceID.hex] else { return }
         peer.livePushChoice = choice.storedValue
-        storedPeers[deviceID.hex] = peer
-        try persist()
+        contents.peers[deviceID.hex] = peer
+        try save()
     }
 
     /// A row whose stored identifier disagrees with its stored certificate names

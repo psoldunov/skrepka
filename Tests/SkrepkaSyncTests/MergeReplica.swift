@@ -40,7 +40,13 @@ struct MergeReplica: Equatable {
     /// ``SyncClipMeta`` is a value type with `let` properties and no `with`
     /// helper, so both mutating actions have to restate the whole initializer.
     /// Once, here, rather than once per action.
-    private static func copy(
+    ///
+    /// - Parameters:
+    ///   - held: The item to copy.
+    ///   - createdAt: A new creation date, or nil to keep it.
+    ///   - isPinned: A new pin register, or nil to keep it.
+    /// - Returns: The copy.
+    static func copy(
         _ held: SyncClipMeta,
         createdAt: Date? = nil,
         isPinned: LWWRegister<Bool>? = nil
@@ -56,7 +62,8 @@ struct MergeReplica: Equatable {
             imageHeight: held.imageHeight,
             sourceBundleID: held.sourceBundleID,
             originDeviceID: held.originDeviceID,
-            representations: held.representations
+            representations: held.representations,
+            fileCount: held.fileCount
         )
     }
 

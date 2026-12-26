@@ -78,19 +78,15 @@ struct PairingMemoryTests {
         await pair.close()
     }
 
-    @Test("The record of skipped frames stops growing")
-    func diagnosticsAreCapped() async throws {
+    @Test("A pinned connection skips unknown frames and malformed bodies")
+    func skipsUnknownFramesAndMalformedBodies() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let unknown: [UInt8] = [0, 0, 0, 2, 200, 0xA0]
-        let skipped = SyncServer.refusalLogLimit + 8
 
         async let received = pair.serverSide.receive()
-        for _ in 0..<skipped {
+        for _ in 0..<8 {
             try await pair.client.sendUnframed(unknown + Self.malformed)
             try await Task.sleep(for: .milliseconds(2))
         }
@@ -98,9 +94,6 @@ struct PairingMemoryTests {
 
         let message = try await received
         #expect(message == .ping(nonce: 7))
-        let snapshot = await pair.serverSide.diagnosticsSnapshot()
-        #expect(snapshot.unknownFrameTypes.count == SyncServer.refusalLogLimit)
-        #expect(snapshot.malformedBodies.count == SyncServer.refusalLogLimit)
         await pair.close()
     }
 

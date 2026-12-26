@@ -178,7 +178,7 @@ actor FaultyTrustStore: TrustStore {
     func savePairedPeer(_ peer: PairedPeer) async throws {
         await beforeSave?()
         if savesFail { throw Fault() }
-        await held.savePairedPeer(peer)
+        try await held.savePairedPeer(peer)
     }
 
     func refreshPeerIdentity(_ identity: PeerIdentity) async { await held.refreshPeerIdentity(identity) }

@@ -28,20 +28,10 @@ private let defaultMailboxCapacity = 16
 ///
 /// **Waiters queue.** An actor does *not* serialise its own suspensions:
 /// ``SyncConnection/receive()`` parks at `next()`, and actor reentrancy lets a
-/// second `receive()` arrive while the first is still parked. An earlier version
-/// of this type kept one waiter and overwrote it, which drops a
-/// `CheckedContinuation` on the floor — a permanent hang and a
-/// `SWIFT TASK CONTINUATION MISUSE`.
-///
-/// It is *not* the case that one connection has two readers, whatever an earlier
-/// version of this comment said. A dialled connection is read by a
-/// ``SyncInitiator`` and nothing else, an accepted one by a ``SyncResponder``
-/// and nothing else, and a pair of machines holds one of each — see
-/// ``PeerLink``. The queue is right anyway, and for a reason that outlives that:
-/// a reader whose call suspends here can be re-entered by a second call on the
-/// same actor, and two `receive()`s parked at once must be woken in the order
-/// they arrived or one takes the other's reply. Keeping one waiter would still
-/// be a dropped continuation the first time that happened.
+/// second `receive()` arrive while the first is still parked. Parked readers are
+/// therefore queued and woken in arrival order, or one takes the other's reply.
+/// Keeping a single waiter would drop a `CheckedContinuation`, which hangs that
+/// caller for good.
 ///
 /// **The queue is bounded.** `autoRead` is on, so the event loop keeps reading
 /// and decoding whether or not anyone is draining. Nothing else applies
@@ -53,12 +43,6 @@ private let defaultMailboxCapacity = 16
 /// ceiling is not speaking it, and dropping frames while carrying on would be a
 /// correctness bug rather than a defence.
 final class Mailbox<Element: Sendable>: Sendable {
-    private enum Pull {
-        case value(Element)
-        case finished
-        case wait
-    }
-
     private enum Delivery {
         case handOff(CheckedContinuation<Element?, Never>)
         case queued
@@ -82,16 +66,6 @@ final class Mailbox<Element: Sendable>: Sendable {
     init(capacity: Int = defaultMailboxCapacity) {
         self.capacity = capacity
     }
-
-    /// Whether a producer has ever overrun ``capacity``.
-    ///
-    /// A record of what happened rather than a gate on what happens next.
-    /// Overflow is not latched: draining makes room and delivery resumes, which
-    /// matters for ``SyncServer``'s accept queue — a server whose queue filled
-    /// once and then refused every peer forever would be a worse failure than
-    /// the leak the ceiling exists to stop. On a frame mailbox it makes no
-    /// difference, because the handler closes the channel.
-    var hasOverflowed: Bool { state.withLockedValue { $0.overflowed } }
 
     /// Installs what happens when a producer overruns ``capacity``, and runs it
     /// straight away if that has already happened.
@@ -118,6 +92,12 @@ final class Mailbox<Element: Sendable>: Sendable {
     /// alone would be a correctness bug — a lost frame in a protocol with no
     /// retransmission — which is why the handler's job is to end the connection
     /// rather than to carry on one frame short.
+    ///
+    /// Overflow is not latched: draining makes room and delivery resumes, so
+    /// ``SyncServer``'s accept queue recovers instead of refusing every peer
+    /// after it filled once.
+    ///
+    /// - Parameter element: What the producer read.
     func deliver(_ element: Element) {
         let delivery = state.withLockedValue { state -> Delivery in
             guard !state.finished else { return .dropped }
@@ -152,17 +132,13 @@ final class Mailbox<Element: Sendable>: Sendable {
     }
 
     /// The next element, or nil once the stream has ended and drained.
+    ///
+    /// The queue is checked and the caller parked under one lock: a waiter
+    /// parked after ``finish()`` would never be resumed.
+    ///
+    /// - Returns: The oldest queued element, or nil at the end of the stream.
     func next() async -> Element? {
-        switch take() {
-        case .value(let element): return element
-        case .finished: return nil
-        case .wait: break
-        }
-
-        return await withCheckedContinuation { continuation in
-            // Re-checked under the lock: an element may have arrived between
-            // the take above and this closure running, and a waiter parked
-            // after `finish()` would never be resumed.
+        await withCheckedContinuation { continuation in
             let immediate = state.withLockedValue { state -> Element?? in
                 if !state.queued.isEmpty { return .some(state.queued.removeFirst()) }
                 if state.finished { return .some(nil) }
@@ -170,13 +146,6 @@ final class Mailbox<Element: Sendable>: Sendable {
                 return nil
             }
             if let immediate { continuation.resume(returning: immediate) }
-        }
-    }
-
-    private func take() -> Pull {
-        state.withLockedValue { state in
-            if !state.queued.isEmpty { return .value(state.queued.removeFirst()) }
-            return state.finished ? .finished : .wait
         }
     }
 }

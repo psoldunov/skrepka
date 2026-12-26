@@ -31,10 +31,7 @@ struct LivePushTests {
         let pushed = Self.meta(
             bytes: bytes, deviceID: harness.clientIdentity.deviceID, at: harness.now.addingTimeInterval(-30))
         try #require(try await store.capture(held, payloads: [Self.key: bytes]))
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let received = ReceivedPushes()
         let responder = harness.responder(for: pair.serverSide, onLivePush: received.record, store: store)
         let initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
@@ -55,22 +52,14 @@ struct LivePushTests {
     func aPushIsStoredAndReported() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
-
-        let received = ReceivedPushes()
-        let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
-        let initiator = try harness.initiator(
-            for: pair.client, expecting: harness.serverIdentity.deviceID)
+        let channel = try await Channel(harness)
 
         let bytes = Data("pushed from the client".utf8)
         let meta = Self.meta(bytes: bytes, deviceID: harness.clientIdentity.deviceID, at: harness.now)
-        async let served: Void = try responder.serve()
-        try await initiator.push(meta, payloads: [Self.key: bytes])
+        async let served: Void = try channel.responder.serve()
+        try await channel.initiator.push(meta, payloads: [Self.key: bytes])
 
-        let arrival = try await harness.eventually { await received.first() }
+        let arrival = try await harness.eventually { await channel.received.first() }
         #expect(arrival.meta.contentHash == meta.contentHash)
         #expect(arrival.inline[Self.key] == bytes)
 
@@ -80,7 +69,7 @@ struct LivePushTests {
         #expect(index.contains { $0.contentHash == meta.contentHash })
         #expect(await harness.serverStore.payload(for: meta.contentHash, key: Self.key) == bytes)
 
-        await pair.close()
+        await channel.pair.close()
         _ = try? await served
     }
 
@@ -91,28 +80,20 @@ struct LivePushTests {
     func aLargePayloadIsNotInlined() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
-
-        let received = ReceivedPushes()
-        let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
-        let initiator = try harness.initiator(
-            for: pair.client, expecting: harness.serverIdentity.deviceID)
+        let channel = try await Channel(harness)
 
         let bytes = Data(repeating: 0x41, count: SyncLimits.livePushInlineLimit + 1)
         let meta = Self.meta(bytes: bytes, deviceID: harness.clientIdentity.deviceID, at: harness.now)
-        async let served: Void = try responder.serve()
-        try await initiator.push(meta, payloads: [Self.key: bytes])
+        async let served: Void = try channel.responder.serve()
+        try await channel.initiator.push(meta, payloads: [Self.key: bytes])
 
-        let arrival = try await harness.eventually { await received.first() }
+        let arrival = try await harness.eventually { await channel.received.first() }
         #expect(arrival.inline.isEmpty)
         // The metadata still landed, and it still says what there is to fetch.
         #expect(arrival.meta.representations.map(\.key) == [Self.key])
         #expect(await harness.serverStore.payload(for: meta.contentHash, key: Self.key) == nil)
 
-        await pair.close()
+        await channel.pair.close()
         _ = try? await served
     }
 
@@ -123,15 +104,7 @@ struct LivePushTests {
     func anImplausibleTimestampIsRefused() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
-
-        let received = ReceivedPushes()
-        let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
-        let initiator = try harness.initiator(
-            for: pair.client, expecting: harness.serverIdentity.deviceID)
+        let channel = try await Channel(harness)
 
         let bytes = Data("from a machine an hour fast".utf8)
         let meta = Self.meta(
@@ -139,22 +112,22 @@ struct LivePushTests {
             deviceID: harness.clientIdentity.deviceID,
             at: harness.now.addingTimeInterval(SyncLimits.maximumClockSkew + 60)
         )
-        async let served: Void = try responder.serve()
-        try await initiator.push(meta, payloads: [Self.key: bytes])
+        async let served: Void = try channel.responder.serve()
+        try await channel.initiator.push(meta, payloads: [Self.key: bytes])
         // Followed by something the responder does answer, so the assertion is
         // about a message that was processed and dropped rather than about one
         // that had not arrived yet.
-        try await pair.client.send(.ping(nonce: 1))
-        #expect(try await pair.client.receive() == .ping(nonce: 1))
+        try await channel.pair.client.send(.ping(nonce: 1))
+        #expect(try await channel.pair.client.receive() == .ping(nonce: 1))
 
-        #expect(await received.isEmpty())
+        #expect(await channel.received.isEmpty())
         #expect(
             await harness.serverStore.syncIndex(since: nil).allSatisfy {
                 $0.contentHash != meta.contentHash
             }
         )
 
-        await pair.close()
+        await channel.pair.close()
         _ = try? await served
     }
 
@@ -163,15 +136,7 @@ struct LivePushTests {
     func deletedContentIsNotHandedOff() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
-        let received = ReceivedPushes()
-        let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
-        let initiator = try harness.initiator(
-            for: pair.client, expecting: harness.serverIdentity.deviceID
-        )
+        let channel = try await Channel(harness)
         let bytes = Data("already deleted".utf8)
         let meta = Self.meta(bytes: bytes, deviceID: harness.clientIdentity.deviceID, at: harness.now)
         await harness.serverStore.recordTombstone(
@@ -182,17 +147,43 @@ struct LivePushTests {
             )
         )
 
-        async let served: Void = try responder.serve()
-        try await initiator.push(meta, payloads: [Self.key: bytes])
-        try await pair.client.send(.ping(nonce: 1))
-        #expect(try await pair.client.receive() == .ping(nonce: 1))
-        #expect(await received.isEmpty())
+        async let served: Void = try channel.responder.serve()
+        try await channel.initiator.push(meta, payloads: [Self.key: bytes])
+        try await channel.pair.client.send(.ping(nonce: 1))
+        #expect(try await channel.pair.client.receive() == .ping(nonce: 1))
+        #expect(await channel.received.isEmpty())
         #expect(await harness.serverStore.payload(for: meta.contentHash, key: Self.key) == nil)
 
-        await pair.close()
+        await channel.pair.close()
         _ = try? await served
     }
 
+    /// A pinned connection with a responder that records what is pushed to it,
+    /// and the initiator that pushes.
+    private struct Channel {
+        let pair: ConnectedPair
+        let received = ReceivedPushes()
+        let responder: SyncResponder
+        let initiator: SyncInitiator
+
+        /// Connects the two ends of the harness.
+        ///
+        /// - Parameter harness: The harness to connect over.
+        /// - Throws: When the server cannot start or the connection fails.
+        init(_ harness: LoopbackHarness) async throws {
+            pair = try await harness.pinnedPair()
+            responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
+            initiator = try harness.initiator(for: pair.client, expecting: harness.serverIdentity.deviceID)
+        }
+    }
+
+    /// The pushed item's description.
+    ///
+    /// - Parameters:
+    ///   - bytes: The content, for its size.
+    ///   - deviceID: The device it came from.
+    ///   - now: When it was copied.
+    /// - Returns: The metadata.
     private static func meta(bytes: Data, deviceID: SyncDeviceID, at now: Date) -> SyncClipMeta {
         SyncClipMeta(
             contentHash: String(repeating: "b", count: 64),

@@ -22,18 +22,19 @@ public struct LivePushSetting: Sendable, Hashable {
     /// same machine ever paired again.
     public let choice: LivePushChoice
 
-    public init(reason: LivePushDefault, choice: LivePushChoice) {
-        self.reason = reason
-        self.choice = choice
-    }
-
     /// The setting for a pair, given what the store holds for it.
+    ///
+    /// - Parameters:
+    ///   - local: This device's platform.
+    ///   - remote: The peer's platform.
+    ///   - choice: What the user chose for the peer.
     public init(
         local: PeerPlatform,
         remote: PeerPlatform,
         choice: LivePushChoice = .followsPlatformDefault
     ) {
-        self.init(reason: .between(local: local, remote: remote), choice: choice)
+        self.reason = .between(local: local, remote: remote)
+        self.choice = choice
     }
 
     public var isOn: Bool {

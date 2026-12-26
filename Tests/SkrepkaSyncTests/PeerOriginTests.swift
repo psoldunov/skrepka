@@ -13,7 +13,7 @@ struct PeerOriginTests {
     func aPushCannotClaimTheReceiver() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await Self.pinnedPair(harness)
+        let pair = try await harness.pinnedPair()
         let received = ReceivedPushes()
         let responder = harness.responder(for: pair.serverSide, onLivePush: received.record)
         let initiator = try harness.initiator(
@@ -35,7 +35,7 @@ struct PeerOriginTests {
     func anOfferCannotClaimTheReceiver() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await Self.pinnedPair(harness)
+        let pair = try await harness.pinnedPair()
         let store = FakeHistoryStore(items: [
             SyncFixtures.meta(SyncFixtures.wireHash("aa"), origin: harness.clientIdentity.deviceID)
         ])
@@ -51,10 +51,4 @@ struct PeerOriginTests {
         _ = try? await served
     }
 
-    private static func pinnedPair(_ harness: LoopbackHarness) async throws -> ConnectedPair {
-        try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
-    }
 }

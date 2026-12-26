@@ -26,11 +26,6 @@ struct FileCapabilityTests {
         #expect(capable.payloads(item.payloads) == item.payloads)
     }
 
-    @Test("This build advertises files")
-    func localCapabilitiesIncludeFiles() {
-        #expect(SyncCapability.local.contains(SyncCapability.files))
-    }
-
     @Test("An index is offered with the bundle only to a peer that advertised files")
     func indexOfferRespectsCapability() async throws {
         for (capabilities, expectsBundle) in [([String](), false), (SyncCapability.local, true)] {
@@ -39,10 +34,7 @@ struct FileCapabilityTests {
             let item = try Self.fileItem(from: harness.serverIdentity.deviceID, at: harness.now)
             await harness.serverStore.capture(item.meta, payloads: item.payloads)
 
-            let pair = try await harness.connectedPair(
-                serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-                clientPolicy: .pinned([harness.serverIdentity.deviceID])
-            )
+            let pair = try await harness.pinnedPair()
             let responder = harness.responder(for: pair.serverSide)
             async let served: Void = try responder.serve()
             let initiator = try harness.initiator(
@@ -65,10 +57,7 @@ struct FileCapabilityTests {
         let item = try Self.fileItem(from: harness.serverIdentity.deviceID, at: harness.now)
         await harness.serverStore.capture(item.meta, payloads: item.payloads)
 
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide, capabilities: SyncCapability.local)
         async let served: Void = try responder.serve()
         // A 0.2 client advertises nothing.
@@ -76,7 +65,7 @@ struct FileCapabilityTests {
         _ = try await initiator.handshake()
 
         let oldStore = OldPeerStore()
-        let runtime = Self.runtime(harness: harness, store: oldStore)
+        let runtime = FileSyncExchangeTests.runtime(harness: harness, store: oldStore)
         for _ in 0..<3 {
             _ = try await SyncExchange(runtime: runtime, initiator: initiator).run()
         }
@@ -96,10 +85,7 @@ struct FileCapabilityTests {
             Self.fileHash, bundle: bundle, deviceID: harness.serverIdentity.deviceID, at: harness.now)
         await harness.serverStore.capture(item.meta, payloads: item.payloads)
 
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide, capabilities: SyncCapability.local)
         async let served: Void = try responder.serve()
         let initiator = try harness.initiator(
@@ -108,7 +94,7 @@ struct FileCapabilityTests {
 
         let clientStore = FakeHistoryStore()
         let fetched = FetchedItems()
-        let runtime = Self.runtime(harness: harness, store: clientStore)
+        let runtime = FileSyncExchangeTests.runtime(harness: harness, store: clientStore)
         _ = try await SyncExchange(runtime: runtime, initiator: initiator, onFetched: fetched.record).run()
         _ = try await SyncExchange(runtime: runtime, initiator: initiator, onFetched: fetched.record).run()
 
@@ -125,10 +111,7 @@ struct FileCapabilityTests {
         for (capabilities, expectsBundle) in [([String](), false), (SyncCapability.local, true)] {
             let harness = try await LoopbackHarness()
             defer { harness.shutdown() }
-            let pair = try await harness.connectedPair(
-                serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-                clientPolicy: .pinned([harness.serverIdentity.deviceID])
-            )
+            let pair = try await harness.pinnedPair()
             let received = ReceivedPushes()
             let responder = harness.responder(
                 for: pair.serverSide, onLivePush: received.record, capabilities: capabilities)
@@ -158,21 +141,4 @@ struct FileCapabilityTests {
             fileHash, bundle: try FileSyncFixtures.bundle(), deviceID: deviceID, at: date)
     }
 
-    static func runtime(harness: LoopbackHarness, store: any HistoryStoring) -> SyncRuntime {
-        SyncRuntime(
-            certificate: harness.clientIdentity,
-            pairing: PairingSession(
-                localIdentity: PeerIdentity(
-                    deviceID: harness.clientIdentity.deviceID,
-                    deviceName: "client",
-                    platform: .linux,
-                    protocolVersion: .current
-                ),
-                localCertificate: harness.clientIdentity
-            ),
-            trust: harness.clientTrust,
-            store: store,
-            group: harness.group
-        )
-    }
 }

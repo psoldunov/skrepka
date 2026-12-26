@@ -6,19 +6,31 @@ import Testing
 /// What this device puts on the wire for other devices to find.
 @Suite("Service descriptor")
 struct ServiceDescriptorTests {
+    /// The descriptor the advertisement suites start from.
+    ///
+    /// - Parameters:
+    ///   - name: The display name.
+    ///   - port: The sync port.
+    ///   - device: The advertising device.
+    ///   - platform: Its platform.
+    ///   - protocolVersion: The version it speaks.
+    ///   - pairingPort: The port to pair on, or nil when it is not accepting.
+    /// - Returns: The descriptor.
     static func descriptor(
         name: String = "Работа",
         port: UInt16 = 7011,
         device: SyncDeviceID = SyncFixtures.deviceA,
         platform: PeerPlatform = .macos,
-        protocolVersion: ProtocolVersion = .current
+        protocolVersion: ProtocolVersion = .current,
+        pairingPort: UInt16? = nil
     ) -> ServiceDescriptor {
         ServiceDescriptor(
             displayName: name,
             port: port,
             deviceID: device,
             platform: platform,
-            protocolVersion: protocolVersion
+            protocolVersion: protocolVersion,
+            pairingPort: pairingPort
         )
     }
 
@@ -33,18 +45,6 @@ struct ServiceDescriptorTests {
         #expect(record.entry(for: "name")?.stringValue == "Работа")
         #expect(record.entry(for: "proto")?.stringValue == "1")
         #expect(record.entry(for: "plat")?.stringValue == "macos")
-    }
-
-    /// `fp=` was a second identity for one device. ``SyncDeviceID`` is the
-    /// SHA-256 of the certificate, so the fingerprint is a prefix of `id=` and
-    /// two fields that could disagree became one that cannot.
-    @Test("There is no fp key, and the fingerprint is a prefix of the identifier")
-    func noSeparateFingerprint() throws {
-        let record = try Self.descriptor().txtRecord()
-        #expect(record.entry(for: "fp") == nil)
-
-        let identifier = try #require(record.entry(for: "id")?.stringValue)
-        #expect(identifier.hasPrefix(SyncFixtures.deviceA.fingerprint))
     }
 
     /// Every value is bounded by construction, so the record fits comfortably

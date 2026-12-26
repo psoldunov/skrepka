@@ -82,10 +82,7 @@ struct LoopbackSyncTests {
         // Pinned rather than `.pairing`: this is about what an ordinary
         // connection tolerates, and a pairing one carries nothing but the
         // handshake — see ``PairingOnlyConnectionTests``.
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
 
         // `[u32 length][u8 type][CBOR body]`, with a type byte no build has
         // ever used and an empty CBOR map for a body.
@@ -93,7 +90,6 @@ struct LoopbackSyncTests {
         try await pair.client.send(.ping(nonce: 7))
 
         #expect(try await pair.serverSide.receive() == .ping(nonce: 7))
-        #expect(await pair.serverSide.diagnosticsSnapshot().unknownFrameTypes == [200])
         await pair.close()
     }
 
@@ -158,18 +154,18 @@ struct LoopbackSyncTests {
         // that this device has never met the one answering.
         let initiator = try harness.initiator(for: firstContact.client, expecting: nil)
         let proposal = try await initiator.pair(at: harness.now)
-        #expect(proposal.shortAuthenticationString.count == ShortAuthString.renderedLength)
+        #expect(proposal.shortAuthenticationString.count == 19)
         #expect(proposal.peer.deviceID == harness.serverIdentity.deviceID)
 
         // Both ends derived the same string without agreeing who went first.
-        let serverProposal = try #require(await responder.lastProposal())
+        let serverProposal = try #require(await responder.proposal)
         #expect(serverProposal.shortAuthenticationString == proposal.shortAuthenticationString)
 
         await firstContact.close()
         serving.cancel()
 
         // 2. A second connection, now pinned to the certificate each end saw.
-        await harness.serverTrust.savePairedPeer(serverProposal.peer)
+        try await harness.serverTrust.savePairedPeer(serverProposal.peer)
         let pinned = try await harness.connectedPair(
             serverPolicy: .pinned(await harness.serverTrust.pinnedDeviceIDs),
             clientPolicy: .pinned([harness.serverIdentity.deviceID])

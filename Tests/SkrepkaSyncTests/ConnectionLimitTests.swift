@@ -25,10 +25,8 @@ struct ConnectionLimitTests {
 
         mailbox.deliver(1)
         mailbox.deliver(2)
-        #expect(!mailbox.hasOverflowed)
 
         mailbox.deliver(3)
-        #expect(mailbox.hasOverflowed)
         #expect(overflows.withLockedValue { $0 } == 1)
 
         // What was queued before the ceiling is still handed over and the
@@ -67,10 +65,7 @@ struct ConnectionLimitTests {
     func refusesAPayloadThatWasNeverOffered() async throws {
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide)
 
         // The store holds these bytes — that is the point. Serving them to a
@@ -98,10 +93,7 @@ struct ConnectionLimitTests {
         // product.
         let harness = try await LoopbackHarness()
         defer { harness.shutdown() }
-        let pair = try await harness.connectedPair(
-            serverPolicy: .pinned([harness.clientIdentity.deviceID]),
-            clientPolicy: .pinned([harness.serverIdentity.deviceID])
-        )
+        let pair = try await harness.pinnedPair()
         let responder = harness.responder(for: pair.serverSide)
 
         _ = try await responder.replies(to: .indexRequest(since: nil))

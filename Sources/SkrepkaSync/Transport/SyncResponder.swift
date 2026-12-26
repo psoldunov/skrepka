@@ -28,8 +28,7 @@ typealias PairingConfirmation = @Sendable (PairingProposal) async -> Bool
 /// **Every unsolicited message a peer sends arrives here**, live push included:
 /// a device only pushes over the connection it dialled, where it holds the
 /// initiator's role, so the answering end of every connection is this one. See
-/// ``SyncInitiator`` for why that removes the need for a correlation identifier
-/// the design expected to need.
+/// ``SyncInitiator`` for why no correlation identifier is needed.
 actor SyncResponder {
     /// Ceiling on ``offeredHashes``.
     ///
@@ -98,10 +97,6 @@ actor SyncResponder {
         self.fileSync = fileSync
         self.now = now
     }
-
-    /// The pairing this connection last proposed, for a caller that has to show
-    /// it.
-    func lastProposal() -> PairingProposal? { proposal }
 
     /// Answers until the peer hangs up, or until first contact is finished.
     ///

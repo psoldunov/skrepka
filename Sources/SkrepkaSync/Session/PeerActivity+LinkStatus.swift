@@ -53,7 +53,7 @@ extension LinkFailure {
             case .reachedTheWrongPeer, .identityChangedInsideTunnel, .certificateDoesNotMatchTunnel,
                 .certificateDoesNotMatchClaim:
                 .wrongDevice
-            case .protocolDowngrade, .protocolVersionChangedInsideTunnel: .olderProtocol
+            case .protocolDowngrade: .olderProtocol
             case .stalePairingTimestamp, .selfPairing, .shortAuthenticationStringMismatch, .rejectedByPeer:
                 .other
             }
