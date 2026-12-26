@@ -1,5 +1,4 @@
 import CGtk4
-import Foundation
 import SkrepkaLinuxPlatform
 
 /// The Settings window, opened from the tray, the picker's gear button and the
@@ -114,7 +113,7 @@ final class SettingsHost {
             open = window
             window.present(activationToken: activationToken)
         } catch {
-            FileHandle.standardError.write(Data("skrepka-gui: \(error)\n".utf8))
+            AppLog.note("\(error)")
         }
     }
 

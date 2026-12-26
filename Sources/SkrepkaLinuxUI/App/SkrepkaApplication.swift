@@ -30,26 +30,27 @@ public enum SkrepkaApplication {
     /// stay equal.
     public static let applicationID = "dev.soldunov.Skrepka.App"
 
-    /// Runs the app until it quits, and returns the exit status.
+    /// Runs the app until it quits.
+    ///
+    /// `--help` and a mistake are answered before anything registers on the
+    /// bus: handed to no running instance they would start a tray only to print
+    /// a line. The program name is set before GTK starts, which is when it is
+    /// read: GTK uses it as X11's WM_CLASS, which a desktop matches to the
+    /// launcher entry the way Wayland matches `app_id`.
+    ///
+    /// - Returns: The exit status.
     public static func run() -> Int32 {
         let arguments = Array(CommandLine.arguments.dropFirst())
-        // Settled here, before anything registers on the bus, for the two
-        // answers that must not start the app: `--help` and a mistake. Handed
-        // to a running instance they would be answered correctly; handed to no
-        // instance they would start a tray only to print a line.
         switch AppCommand.parse(arguments) {
         case .success(.help):
             print(AppCommand.usage)
             return 0
         case .failure(let error):
-            FileHandle.standardError.write(Data("skrepka-gui: \(error)\n\(AppCommand.usage)\n".utf8))
+            AppLog.note("\(error)\n\(AppCommand.usage)")
             return 2
         case .success:
             break
         }
-        // WM_CLASS on X11 is GTK's program name, and a desktop matches it to
-        // the launcher entry the way Wayland matches `app_id`. Set before GTK
-        // starts, which is when it is read.
         g_set_prgname(applicationID)
         guard GtkSession.start() else {
             FileHandle.standardError.write(Data("\(AppShellError.noDisplay)\n".utf8))
