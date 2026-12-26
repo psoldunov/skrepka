@@ -32,7 +32,7 @@ final class SettingsSidebar {
         self.widget = column
         self.list = list
         self.mark = mark
-        SidebarSignal.onRowSelected(list) { [weak self] index in
+        GtkSignal.onRowSelected(list) { [weak self] index in
             guard let self, SettingsSection.allCases.indices.contains(index) else { return }
             self.onSelect?(SettingsSection.allCases[index])
         }
