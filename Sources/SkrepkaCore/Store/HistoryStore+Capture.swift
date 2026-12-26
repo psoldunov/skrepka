@@ -43,7 +43,9 @@
         ///
         /// The list is maintained by delta. A mutation that throws before
         /// publishing leaves `items` describing a store that has moved on, so
-        /// a failed save rebuilds the list through `reload()`.
+        /// a failed save rolls back and rebuilds the list through `reload()`.
+        /// Without the rollback the refused row would stay staged in
+        /// `mainContext`, which the list reads and autosave may commit.
         private func capture(_ item: ClipItem, details: ClipDetails) -> Bool {
             guard
                 HistoryRules.admitsLocalCopy(
@@ -78,6 +80,7 @@
                 sweepRetention()
                 return true
             } catch {
+                context.rollback()
                 reload()
                 SkrepkaLog.store.error("Failed to store clipboard entry: \(error.localizedDescription)")
                 return false

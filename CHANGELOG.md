@@ -121,6 +121,8 @@ words.
 - **A device you unpair while it is connecting stays unpaired.** It could come
   back as trusted the next time Skrepka started. Something it had just pushed
   no longer reaches your clipboard either.
+- **A copy the Mac could not save no longer stays in the list.** It used to show
+  up although storing it had failed, on a full disk for example.
 
 ## [0.5.1](https://github.com/psoldunov/skrepka/releases/tag/v0.5.1) — 2026-12-05
 
