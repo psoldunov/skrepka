@@ -1,3 +1,4 @@
+import CWaylandClient
 import Foundation
 
 #if canImport(Glibc)
@@ -24,15 +25,7 @@ struct WakePipe: Sendable {
     /// condition under which a backend cannot start at all.
     init?() {
         var ends: [Int32] = [-1, -1]
-        guard pipe(&ends) == 0 else { return nil }
-        for end in ends {
-            _ = fcntl(end, F_SETFD, FD_CLOEXEC)
-            // Non-blocking on both ends: a full pipe means a wakeup is already
-            // pending, so `signal()` has nothing to add and must not wait to
-            // add it, and `drain()` must be able to stop at the last byte.
-            let flags = fcntl(end, F_GETFL, 0)
-            if flags >= 0 { _ = fcntl(end, F_SETFL, flags | O_NONBLOCK) }
-        }
+        guard pipe2(&ends, O_CLOEXEC | O_NONBLOCK) == 0 else { return nil }
         readEnd = ends[0]
         writeEnd = ends[1]
     }
