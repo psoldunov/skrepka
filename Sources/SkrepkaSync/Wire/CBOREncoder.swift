@@ -3,10 +3,8 @@ import Foundation
 /// Canonical CBOR encoding of ``CBORValue``, per RFC 8949 §3 (major types and
 /// the head) and §4.2.1 (core deterministic encoding requirements).
 ///
-/// Deterministic is not a nicety here. Phase 2's short authentication string is
-/// a hash over encoded bytes, so two peers encoding the same value must produce
-/// byte-identical output or the two devices display different codes and the
-/// user cannot pair them. §4.2.1 gives exactly two rules that matter for this
+/// Deterministic, so that one logical message has exactly one encoding, whichever
+/// peer wrote it. §4.2.1 gives exactly two rules that matter for this
 /// subset:
 ///
 /// - **Preferred serialization.** Every argument — integer values and the

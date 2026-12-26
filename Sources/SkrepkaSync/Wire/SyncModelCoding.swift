@@ -9,8 +9,7 @@ import Foundation
 /// out, each field's type is checked exactly once, here.
 ///
 /// Keys are spelled in full rather than abbreviated. Metadata is a few hundred
-/// bytes against a 32 MB payload ceiling, so the saving would be noise, and the
-/// GNOME Shell extension of Phase 8 has to read this from JavaScript.
+/// bytes against a 32 MB payload ceiling, so the saving would be noise.
 enum SyncModelCoding {
     // MARK: - SyncDeviceID
 
