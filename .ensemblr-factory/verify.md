@@ -24,7 +24,7 @@ Answer every line that applies as `PASS`, `FAIL: <reason>` or `UNVERIFIABLE: <re
 
 A change that touches one of these paths is a UI change: every width, state and theme it can reach gets a screenshot and a verdict.
 
-- Paths: `Sources/Skrepka/{Branding,MenuBar,Picker,Settings,Sync,Welcome}/**`, `Sources/SkrepkaLinuxUI/{App,Appearance,Branding,Picker,Settings,Tray}/**`, `Sources/SkrepkaCore/{Branding,MenuBar}/**`
+- Paths: `Sources/Skrepka/{Branding,MenuBar,Picker,Settings,Sync,Welcome}/**`, `Sources/Skrepka/Platform/{AccessoryPanel,AppModalWindow,UserAlert}.swift`, `Sources/SkrepkaLinuxUI/{App,Appearance,Branding,Picker,Settings,Tray}/**`, `Sources/SkrepkaCore/{Branding,MenuBar}/**`
 - Widths: each window at its own size; on Linux at interface sizes 100% and 150%
 - States: default, hover, focus, open, loading, empty, error
 - Themes: light, dark

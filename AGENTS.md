@@ -292,9 +292,10 @@ once `scripts/linux-image.sh` has built the image.
 
 ## Conventions
 
-- `.env.example` lists every environment variable the app and
-  `scripts/notarize.sh` read, except the ones the session or shell sets. Each
-  script's header documents its own `SKREPKA_*` options.
+- `.env.example` lists every environment variable the app reads, except the
+  ones the session or shell sets, and the three `APPLE_API_*` credentials of
+  `scripts/notarize.sh`. The scripts' own `SKREPKA_*` options are not in it: read
+  the script and the `scripts/lib/` files it sources.
 - Secrets stay outside the repository: the notarization key at the path `.env`
   names, or a notarytool keychain profile, and the COPR token in
   `~/.config/copr`. A new secret comes from Infisical, an Ensemblr Secret row or
