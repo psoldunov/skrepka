@@ -7,10 +7,17 @@
 # git is real, but every GitHub URL is rewritten to a bare repository on disk,
 # one for each protocol, so where a push lands says which URL was used. git is
 # allowed no protocol but file, so nothing here can contact GitHub.
+#
+# git exports GIT_DIR, GIT_INDEX_FILE and the like to hooks and aliases, and
+# they outrank git -C. Unset here, or a run from a hook would commit the scratch
+# files to the repository the hook belongs to.
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+# shellcheck disable=SC2046 # one variable name per word
+unset $(git rev-parse --local-env-vars)
 
 ROOT="$(mktemp -d)"
 trap 'rm -rf "${ROOT}"' EXIT
@@ -47,7 +54,9 @@ write_fakes() {
 echo "gh $1 ${2:-}" >> "${FAKE_CALLS}"
 case "$*" in
 	"auth status") ;;
-	"auth status --active --hostname github.com --json hosts --jq "*) printf '%s' "${FAKE_SCOPES}" ;;
+	'auth status --active --hostname github.com --json hosts --jq .hosts["github.com"][0].scopes // empty')
+		printf '%s' "${FAKE_SCOPES}"
+		;;
 	"config get git_protocol") echo https ;;
 	"config get git_protocol -h github.com") echo "${FAKE_PROTOCOL}" ;;
 	"api user --jq .login") echo tester ;;

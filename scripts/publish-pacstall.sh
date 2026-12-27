@@ -16,7 +16,8 @@
 #   - the pacscript is committed exactly as it is on disk, so what Pacstall
 #     ships is what this repository records;
 #   - gh is logged in, and either set to SSH for github.com or using a token
-#     with the workflow scope: gh auth refresh -h github.com -s workflow;
+#     with the workflow scope: gh auth refresh -h github.com -s workflow. A
+#     token GitHub lists no scopes for is let through;
 #   - the release's .deb matches the .sha256 published beside it, and the
 #     pacscript's hash.
 #
