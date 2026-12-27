@@ -293,10 +293,12 @@ once `scripts/linux-image.sh` has built the image.
 ## Conventions
 
 - `.env.example` lists every environment variable the app and
-  `scripts/notarize.sh` read; each script's header documents its own `SKREPKA_*`
-  options. Secrets come from Infisical, Ensemblr Secret rows or CI variables,
-  never from a file in the repository. `.env` holds the path to the notarization
-  key, not the key.
+  `scripts/notarize.sh` read, except the ones the session or shell sets. Each
+  script's header documents its own `SKREPKA_*` options.
+- Secrets stay outside the repository: the notarization key at the path `.env`
+  names, or a notarytool keychain profile, and the COPR token in
+  `~/.config/copr`. A new secret comes from Infisical, an Ensemblr Secret row or
+  a CI variable.
 - Commit messages are `<type>: <description>`, with the types `CONTRIBUTING.md`
   lists. Commits and pull requests carry no AI attribution.
 

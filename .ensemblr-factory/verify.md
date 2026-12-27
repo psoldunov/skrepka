@@ -24,13 +24,13 @@ Answer every line that applies as `PASS`, `FAIL: <reason>` or `UNVERIFIABLE: <re
 
 A change that touches one of these paths is a UI change: every width, state and theme it can reach gets a screenshot and a verdict.
 
-- Paths: `Sources/Skrepka/{MenuBar,Picker,Settings,Sync,Welcome}/**`, `Sources/SkrepkaLinuxUI/{App,Appearance,Branding,Picker,Settings,Tray}/**`, `Sources/SkrepkaCore/Branding/**`
+- Paths: `Sources/Skrepka/{Branding,MenuBar,Picker,Settings,Sync,Welcome}/**`, `Sources/SkrepkaLinuxUI/{App,Appearance,Branding,Picker,Settings,Tray}/**`, `Sources/SkrepkaCore/{Branding,MenuBar}/**`
 - Widths: each window at its own size; on Linux at interface sizes 100% and 150%
 - States: default, hover, focus, open, loading, empty, error
 - Themes: light, dark
 
 How to capture, since no browser reaches these screens:
 
-- Linux Settings and picker: `scripts/screenshot-settings.sh`, which writes to `build/settings-shots/`.
+- Linux Settings and picker: `scripts/screenshot-settings.sh`, which writes to `build/settings-shots/`. Its 150% shots are dark only and cover General and the picker; the demos it runs take `SKREPKA_DEMO_SCALE`, `SKREPKA_DEMO_APPEARANCE` and `SKREPKA_DEMO_SECTION` for the rest.
 - Linux tray, shortcut, click-away and paste: `scripts/kde-smoke.sh` and `scripts/gnome-smoke.sh`, against a tarball from `scripts/build-deck.sh`. `CONTRIBUTING.md` names the GNOME checks that may fail today.
 - Mac app: launch with `scripts/run.sh`, then capture the window. A cell that needs an unlocked screen or an Accessibility grant this machine lacks is `UNVERIFIABLE`.

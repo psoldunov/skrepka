@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      # shortcut: Homebrew disables periphery on 2027-08-12, since upstream is
+      # archived. Install its 3.8.0 release zip before then.
       - run: brew install swiftlint periphery
       - run: scripts/doctor.sh
         env:
