@@ -40,9 +40,10 @@ pacscript_sha256() {
 }
 
 # fetch_release_deb VERSION DEST — downloads the .deb the release VERSION
-# carries to DEST, and checks it against the .sha256 published beside it. That
-# checksum comes from the same release, so it catches a damaged download, not
-# a replaced release.
+# carries to DEST, and checks it against the .sha256 published beside it, then
+# against the pacscript's hash. The published checksum comes from the same
+# release, so it catches a damaged download; the pacscript's catches a replaced
+# release.
 fetch_release_deb() {
 	local version="$1" dest="$2" published
 	curl -fL --progress-bar -o "${dest}" "${PACSTALL_RELEASES}/v${version}/${PACSTALL_ASSET}" \
@@ -51,6 +52,8 @@ fetch_release_deb() {
 		|| fail "could not download v${version}/${PACSTALL_ASSET}.sha256."
 	[[ "$(sha256_of "${dest}")" == "${published}" ]] \
 		|| fail "v${version}/${PACSTALL_ASSET} does not match its published .sha256."
+	[[ "$(sha256_of "${dest}")" == "$(pacscript_sha256)" ]] \
+		|| fail "the v${version} .deb is not the one ${PACSTALL_SCRIPT} pins; run scripts/pin-release.sh ${version}."
 }
 
 # lint_pacscript — shfmt and shellcheck, with the options pacstall-programs'
