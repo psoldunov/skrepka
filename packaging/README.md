@@ -445,7 +445,17 @@ pacstall-programs follows it. Three scripts, sharing `scripts/lib/pacstall.sh`:
     asks for.
 
   A second run for the same version replaces its branch and updates its pull
-  request. It needs `gh` logged in; nothing else is set up.
+  request.
+
+  A machine that publishes needs `gh` logged in, and one of these two:
+  - SSH as `gh`'s protocol for github.com, with a key GitHub accepts:
+    `gh config set git_protocol ssh -h github.com`;
+  - a `gh` token with the `workflow` scope, to push over HTTPS:
+    `gh auth refresh -h github.com -s workflow`.
+
+  The branch starts from their master, so it can carry a workflow file your fork
+  doesn't have yet, and GitHub refuses that over HTTPS from a token without the
+  scope. The script checks for it before it downloads anything.
 
 Their CI then installs the pull request's pacscript on Ubuntu's latest LTS,
 devel and rolling releases and Debian stable, testing and unstable, and a
