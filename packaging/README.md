@@ -422,11 +422,22 @@ pacstall-programs follows it. Three scripts, sharing `scripts/lib/pacstall.sh`:
     that every library resolves — `libgtk4-layer-shell` from `/usr/lib/skrepka`
     — and that the unit and the D-Bus file point at `/usr/bin`, then removes it
     with `pacstall -PR`;
-  - checks that apt refuses it on Ubuntu 22.04, on the `.deb`'s
-    `libc6 (>= 2.38)`.
+  - checks that apt refuses the `.deb` on Ubuntu 22.04, on its
+    `libc6 (>= 2.38)` and `libgtk-4-1 (>= 4.12)`. This container runs
+    `apt-get install` alone and never gets Pacstall: under 22.04's bash 5.1,
+    Pacstall 7.0.0's lock check takes the process that started it for another
+    instance and waits for it forever.
 
-  `SKREPKA_DEB=build/deck/skrepka-linux-x86_64.deb` tests an unreleased build
-  through a `file://` source. Pacstall sources a pacscript inside bubblewrap,
+  The install and refusal containers get 15 minutes each. One that takes longer
+  is stopped, and the test fails with the end of the log it wrote last.
+  `SKREPKA_PACSTALL_TIMEOUT` sets another limit, such as `30m`.
+
+  `SKREPKA_DEB=build/deck/skrepka-linux-x86_64.deb` tests an unreleased build,
+  through a `file://` source where Pacstall installs it. Without it, the 22.04
+  check downloads the published `.deb` and compares it with the pacscript's
+  hash.
+
+  Pacstall sources a pacscript inside bubblewrap,
   and under OrbStack's Rosetta translation of amd64 Debian 13's bubblewrap
   0.12 cannot mount anything — "Function not implemented", like Fedora 44's
   `tar` above — where Ubuntu's 0.11 can. Only where a probe of bwrap fails that

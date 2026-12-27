@@ -96,8 +96,6 @@ bold "Checking the v${VERSION} .deb against the pacscript"
 mkdir -p "${PACSTALL_BUILD}"
 DEB="${PACSTALL_BUILD}/${PACSTALL_ASSET%.deb}-${VERSION}.deb"
 fetch_release_deb "${VERSION}" "${DEB}"
-[[ "$(sha256_of "${DEB}")" == "$(pacscript_sha256)" ]] \
-	|| fail "the v${VERSION} .deb is not the one ${PACSTALL_SCRIPT} pins; run scripts/pin-release.sh ${VERSION}."
 echo "  $(pacscript_sha256)"
 
 # --------------------------------------------------------------------------

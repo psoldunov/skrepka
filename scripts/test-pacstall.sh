@@ -14,20 +14,31 @@
 # resolved every dependency, that the three binaries run and find every
 # library — libgtk4-layer-shell from the .deb's private copy — and that the
 # unit and the D-Bus file point at /usr/bin. `pacstall -PR` must then remove it
-# all. Last, Ubuntu 22.04, whose glibc is older than the build's, must be
-# refused by apt on the .deb's own `libc6 (>= 2.38)`: the pacscript sets no
-# `incompatible`, because Pacstall's reviewers want a dependency floor stated
-# as a dependency.
+# all.
+#
+# Last, in Ubuntu 22.04, whose glibc and GTK are older than the build's, apt
+# must refuse the .deb on its own `libc6 (>= 2.38)` and `libgtk-4-1 (>= 4.12)`:
+# the pacscript sets no `incompatible`, because Pacstall's reviewers want a
+# dependency floor stated as a dependency. That container never gets Pacstall.
+# Under 22.04's bash 5.1, Pacstall 7.0.0's lock check takes the process that
+# started it for another instance, and waits for it forever.
 #
 # SKREPKA_DEB swaps the pacscript's source for a file:// one, and its hash for
-# that file's; everything else is the committed pacscript.
+# that file's; everything else is the committed pacscript. Ubuntu 22.04 gets the
+# same file, or else the published .deb, checked against the pacscript's hash.
 #
-# Where Pacstall's sandbox, bubblewrap, cannot run at all — Debian 13's under
-# OrbStack's Rosetta translation of amd64 — the install goes without it, and
-# that image's result line says so.
+# Where Pacstall's sandbox, bubblewrap, cannot run at all, the install goes
+# without it, and that image's result line says so. That is Debian 13 under
+# OrbStack's Rosetta translation of amd64, its default on Apple silicon:
+# bubblewrap 0.12 cannot mount anything there ("Can't open source /: Function
+# not implemented"), where Ubuntu's 0.11 can. A real x86_64 machine has no such
+# gap.
 #
 # SKREPKA_PACSTALL_TEST_IMAGES overrides the images, space-separated, and
 # SKREPKA_PACSTALL_REFUSE_IMAGE the one that must refuse; empty skips it.
+# SKREPKA_PACSTALL_TIMEOUT is how long each image's container may run, 15m
+# unless set, in the form `timeout` takes: 90s, 30m. One that runs longer is
+# stopped, and the test fails with the end of the log it wrote last.
 
 set -euo pipefail
 
@@ -43,6 +54,7 @@ source scripts/lib/pacstall.sh
 
 read -r -a TEST_IMAGES <<< "${SKREPKA_PACSTALL_TEST_IMAGES:-ubuntu:26.04 debian:13}"
 REFUSE_IMAGE="${SKREPKA_PACSTALL_REFUSE_IMAGE-ubuntu:22.04}"
+TIME_LIMIT="${SKREPKA_PACSTALL_TIMEOUT:-15m}"
 STAGE="${PACSTALL_BUILD}/test"
 
 require_docker
@@ -79,35 +91,68 @@ if [[ -n "${DEB}" ]]; then
 else
 	cp "${PACSTALL_SCRIPT}" "${STAGE}/${PACSTALL_PKG}.pacscript"
 	echo "Testing the published v${VERSION} .deb the pacscript names."
+	[[ -z "${REFUSE_IMAGE}" ]] || fetch_release_deb "${VERSION}" "${STAGE}/${PACSTALL_ASSET}"
 fi
 
-# run_in IMAGE MODE — a fresh IMAGE with a sudo user and Pacstall installed as
-# pacstall-programs' tests.yml installs it, then MODE: `install` installs,
-# checks and removes the pacscript; `refuse` expects it to be refused. Pacstall
-# refuses to run as root, and its build sandbox wants --privileged, as there.
+# run_in IMAGE MODE — runs MODE in a fresh IMAGE. `install` adds a sudo user and
+# Pacstall, installed as pacstall-programs' tests.yml installs it, then
+# installs, checks and removes the pacscript. `refuse` adds nothing, and
+# expects apt to refuse the staged .deb. Pacstall refuses to run as root, and
+# its build sandbox wants --privileged, as there.
+#
+# The checks run under `timeout` inside the container, which therefore ends with
+# them. The shell around them outlives a timeout to print the newest log. Exits
+# 1 on a timeout, and returns the container's status otherwise.
 run_in() {
-	local image="$1" mode="$2"
+	local image="$1" mode="$2" status=0
 	docker run -i --rm --platform linux/amd64 --privileged \
 		-e TERM=xterm -e USER=tester -e LOGNAME=tester -e SUDO_USER=tester \
 		-v "${REPO}/${STAGE}:/work:ro" \
 		-v "${REPO}/scripts/lib/installed-check.sh:/installed-check.sh:ro" \
-		"${image}" bash -s -- "${VERSION}" "${PACSTALL_PKG}" "${mode}" << 'CHECK'
+		"${image}" bash -c '
+			limit="$1" status=0
+			shift
+			timeout "${limit}" bash -s -- "$@" || status=$?
+			if [[ "${status}" == 124 ]]; then
+				log="$(ls -t /tmp/*.log 2> /dev/null | sed -n 1p)"
+				[[ -z "${log}" ]] || tail -40 "${log}" >&2
+			fi
+			exit "${status}"' limited \
+		"${TIME_LIMIT}" "${VERSION}" "${PACSTALL_PKG}" "${PACSTALL_ASSET}" "${mode}" \
+		<< 'CHECK' || status=$?
 set -euo pipefail
-version="$1" pkg="$2" mode="$3"
+version="$1" pkg="$2" deb="$3" mode="$4"
 distro="$(. /etc/os-release && echo "${PRETTY_NAME}")"
 fail() {
 	echo "error: ${distro}: $1" >&2
 	exit 1
 }
 trap 'echo "error: ${distro}: line ${LINENO} exited $?" >&2' ERR
-# Its stdin is not this script's: bash reads the script from stdin, so a
-# command reading stdin would eat the lines after it.
+# as_tester COMMAND — runs it as the sudo user. Its stdin is not this script's:
+# bash reads the script from stdin, so a command reading stdin would eat the
+# lines after it.
 as_tester() {
 	sudo -E -u tester bash -c "$1" < /dev/null
 }
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq > /dev/null
+
+if [[ "${mode}" == refuse ]]; then
+	if apt-get install -y --no-install-recommends "/work/${deb}" > /tmp/apt.log 2>&1 < /dev/null; then
+		fail "apt installed ${deb}, whose libc6 (>= 2.38) and libgtk-4-1 (>= 4.12) it should not satisfy."
+	fi
+	for floor in 'libc6 (>= 2.38)' 'libgtk-4-1 (>= 4.12)'; do
+		grep -Fq "Depends: ${floor}" /tmp/apt.log || {
+			tail -30 /tmp/apt.log >&2
+			fail "apt failed, but not because it refused the .deb's ${floor}."
+		}
+	done
+	! dpkg-query -W skrepka > /dev/null 2>&1 || fail "skrepka is installed after a refusal."
+	echo "✓ ${distro}: refused by apt on libc6 (>= 2.38) and libgtk-4-1 (>= 4.12)"
+	exit 0
+fi
+
 apt-get install -y -qq --no-install-recommends \
 	apt-utils bash ca-certificates curl desktop-file-utils git lsb-release sudo wget \
 	> /tmp/apt.log 2>&1 || { tail -30 /tmp/apt.log >&2; fail "apt could not install Pacstall's prerequisites."; }
@@ -119,20 +164,16 @@ as_tester "cd /tmp && curl -fsSL 'https://pacstall.dev/q/install?dnt' -o pacstal
 	&& chmod +x pacstall-install.sh && printf 'N\n' | sudo ./pacstall-install.sh" \
 	> /tmp/pacstall-install.log 2>&1 \
 	|| { tail -30 /tmp/pacstall-install.log >&2; fail "Pacstall's installer failed."; }
-# Whole outputs, then matched: under pipefail, a reader that stops early
-# (head, grep -q) would fail the writer with SIGPIPE. Pacstall warns on stderr
-# whenever stdin is not a terminal, so these two leave stderr out.
 pacstall_version="$(as_tester 'pacstall -V' 2> /dev/null)"
 pacstall_version="$(sed -n '1s/\x1b\[[0-9;]*m//g; 1s/ *$//p' <<< "${pacstall_version}")"
+# listed — whether Pacstall lists the package. It takes the whole output, then
+# matches, as pacstall_version does: under pipefail, a reader that stops early
+# (head, grep -q) would fail the writer with SIGPIPE. Pacstall warns on stderr
+# whenever stdin is not a terminal, so both leave stderr out.
 listed() {
 	grep -Fxq "${pkg}" <<< "$(as_tester 'pacstall -L' 2> /dev/null)"
 }
 
-# Pacstall sources a pacscript inside bubblewrap. Debian 13's bubblewrap 0.12
-# cannot mount anything under Rosetta's amd64 translation, OrbStack's default
-# on Apple silicon ("Can't open source /: Function not implemented"), where
-# Ubuntu's 0.11 can, and a real x86_64 machine has no such gap. Only there does
-# the test go without the sandbox, and it says so.
 install="pacstall -PI"
 sandbox=""
 if ! bwrap --ro-bind / / --proc /proc --dev /dev true 2> /tmp/bwrap.log; then
@@ -142,19 +183,6 @@ if ! bwrap --ro-bind / / --proc /proc --dev /dev true 2> /tmp/bwrap.log; then
 	}
 	install="pacstall -P -Ns -I"
 	sandbox=", without Pacstall's sandbox, which cannot run under this CPU translation"
-fi
-
-if [[ "${mode}" == refuse ]]; then
-	if as_tester "${install} /work/${pkg}.pacscript" > /tmp/pacstall.log 2>&1; then
-		fail "Pacstall installed ${pkg}, whose libc6 (>= 2.38) this glibc cannot satisfy."
-	fi
-	grep -Fq 'skrepka : Depends: libc6 (>= 2.38)' /tmp/pacstall.log || {
-		tail -30 /tmp/pacstall.log >&2
-		fail "Pacstall failed, but not because apt refused the .deb's libc6 (>= 2.38)."
-	}
-	! dpkg-query -W skrepka > /dev/null 2>&1 || fail "skrepka is installed after a refusal."
-	echo "✓ ${distro}: refused by apt on libc6 (>= 2.38) (Pacstall ${pacstall_version}${sandbox})"
-	exit 0
 fi
 
 as_tester "${install} /work/${pkg}.pacscript" > /tmp/pacstall.log 2>&1 \
@@ -180,6 +208,9 @@ as_tester "pacstall -PR ${pkg}" > /tmp/pacstall-remove.log 2>&1 \
 
 echo "✓ ${distro}: skrepka ${installed}, skrepkad ${version}, installed and removed by Pacstall ${pacstall_version}${sandbox}"
 CHECK
+	[[ "${status}" -ne 124 ]] \
+		|| fail "${image} timed out after ${TIME_LIMIT} and was stopped; SKREPKA_PACSTALL_TIMEOUT sets the limit."
+	return "${status}"
 }
 
 for image in "${TEST_IMAGES[@]}"; do
