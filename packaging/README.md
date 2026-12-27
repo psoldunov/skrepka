@@ -437,11 +437,11 @@ pacstall-programs follows it. Three scripts, sharing `scripts/lib/pacstall.sh`:
   check downloads the published `.deb` and compares it with the pacscript's
   hash.
 
-  Pacstall sources a pacscript inside bubblewrap,
-  and under OrbStack's Rosetta translation of amd64 Debian 13's bubblewrap
-  0.12 cannot mount anything — "Function not implemented", like Fedora 44's
-  `tar` above — where Ubuntu's 0.11 can. Only where a probe of bwrap fails that
-  way does the test install with `--nosandbox`, and its result line says so.
+  Pacstall sources a pacscript inside bubblewrap, and under OrbStack's Rosetta
+  translation of amd64 Debian 13's bubblewrap 0.12 cannot mount anything —
+  "Function not implemented", like Fedora 44's `tar` above — where Ubuntu's 0.11
+  can. Only where a probe of bwrap fails that way does the test install with
+  `--nosandbox`, and its result line says so.
 - **`scripts/publish-pacstall.sh <version> [--dry-run]`** checks that the
   pacscript pins that version, is committed, and names the published `.deb`'s
   hash. Then it:

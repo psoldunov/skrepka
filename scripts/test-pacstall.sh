@@ -37,8 +37,9 @@
 # SKREPKA_PACSTALL_TEST_IMAGES overrides the images, space-separated, and
 # SKREPKA_PACSTALL_REFUSE_IMAGE the one that must refuse; empty skips it.
 # SKREPKA_PACSTALL_TIMEOUT is how long each image's container may run, 15m
-# unless set, in the form `timeout` takes: 90s, 30m. One that runs longer is
-# stopped, and the test fails with the end of the log it wrote last.
+# unless set, in the form `timeout` takes: 90s, 30m, or 0 for no limit. One that
+# runs longer is stopped, and the test fails with the end of the log it wrote
+# last.
 
 set -euo pipefail
 
@@ -100,6 +101,10 @@ fi
 # expects apt to refuse the staged .deb. Pacstall refuses to run as root, and
 # its build sandbox wants --privileged, as there.
 #
+# A package index that does not download fails either mode: apt-get update calls
+# that a success by default, and apt would then refuse any .deb for a dependency
+# it has never heard of.
+#
 # The checks run under `timeout` inside the container, which therefore ends with
 # them. The shell around them outlives a timeout to print the newest log. Exits
 # 1 on a timeout, and returns the container's status otherwise.
@@ -136,7 +141,7 @@ as_tester() {
 }
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq > /dev/null
+apt-get update -qq -o APT::Update::Error-Mode=any > /dev/null
 
 if [[ "${mode}" == refuse ]]; then
 	if apt-get install -y --no-install-recommends "/work/${deb}" > /tmp/apt.log 2>&1 < /dev/null; then
