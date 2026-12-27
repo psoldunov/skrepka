@@ -1,0 +1,37 @@
+# The two quality gates from the Gates table in AGENTS.md, one job each.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  doctor:
+    # The image with Xcode 27, whose Swift 6.4 is what the Linux image pins too.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # shortcut: Homebrew disables periphery on 2027-08-12, since upstream is
+      # archived. Install its 3.8.0 release zip before then.
+      - run: brew install swiftlint periphery
+      - run: scripts/doctor.sh
+        env:
+          # A missing tool fails the job instead of skipping its check.
+          SKREPKA_STRICT: 1
+
+  doctor-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SKREPKA_LINUX_RUNNER: container
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/linux-image.sh
+      # Not strict: Periphery ships no Linux binary, so that check is skipped here.
+      - run: scripts/doctor-linux.sh

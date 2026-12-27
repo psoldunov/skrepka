@@ -12,6 +12,10 @@
 #          the nix sandbox nix/dev-env.nix builds, or the build image — into
 #          .build-linux. bundle and notarize refuse to run there.
 
+# Untracked files copied into each new workspace. Only .env matters here: it
+# points scripts/notarize.sh at its App Store Connect API key.
+file_include_globs = [".env*", "!.env.example"]
+
 [scripts]
 # A fresh worktree starts with no .build/ (it is gitignored, so nothing is
 # carried over). Resolve the pinned graph in Package.resolved, then warm the
@@ -91,3 +95,33 @@ icon = "package"
 # otherwise falls back to the `skrepka` notarytool keychain profile.
 command = "scripts/notarize.sh"
 icon = "shield-check"
+
+[git]
+branch_from = "master"
+archive_after_merge = true
+delete_local_branch_on_archive = true
+update_base_after_merge = true
+
+[prompts]
+general = "This repo follows the ensemblr-factory repo contract: read AGENTS.md, GLOSSARY.md, docs/adr/ and .ensemblr-factory/verify.md before you change anything. Never add AI attribution to commits or PR bodies."
+code_review = "Review against .ensemblr-factory/verify.md and docs/adr/. Severity: blocker, should, nit."
+create_pr = "Write the body with the pr skill, cover the sections of .github/pull_request_template.md that apply, then humanizer. No AI attribution."
+
+# Issue pickup. `issues` is the ready marker: a status on Linear, a label on
+# GitHub. Both blocks stay off until someone turns them on in Ensemblr's
+# Settings, and only the copy of this file on master counts.
+[automations.explore]
+every = "15m"
+issues = "Needs triage"
+prompt = "/ensemblr-factory:maintain explore"
+
+[automations.implement]
+every = "15m"
+issues = "Ready for agent"
+prompt = "/ensemblr-factory:maintain implement"
+
+# Pickup skips a Linear issue outside these. The PS team is shared with other
+# repositories, so the project is what narrows it to this one.
+[linear]
+teams = ["PS"]
+projects = ["Skrepka"]
