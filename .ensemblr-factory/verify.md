@@ -6,7 +6,7 @@ Answer every line that applies as `PASS`, `FAIL: <reason>` or `UNVERIFIABLE: <re
 
 - V1: every local gate in the Gates table of `AGENTS.md` passes on the head commit. Proof: each gate's command and exit code.
 - V2: no new commit carries AI attribution. Proof: `git log origin/master..HEAD --format='%an%n%B'`.
-- V3: `.env.example` lists every environment variable the change adds. Proof: the diff of `.env.example` beside the new environment reads.
+- V3: `.env.example` lists every environment variable the change adds, within what the Conventions in `AGENTS.md` keep there. Proof: the diff of `.env.example` beside the new environment reads.
 - V4: no secret and no environment-specific URL is hardcoded. Proof: the diff.
 - V5: every line of the item's checklist is answered. Proof: the verdict file, one answer per checklist line.
 
@@ -24,7 +24,7 @@ Answer every line that applies as `PASS`, `FAIL: <reason>` or `UNVERIFIABLE: <re
 
 A change that touches one of these paths is a UI change: every width, state and theme it can reach gets a screenshot and a verdict.
 
-- Paths: `Sources/Skrepka/{Branding,MenuBar,Picker,Settings,Sync,Welcome}/**`, `Sources/Skrepka/Platform/{AccessoryPanel,AppModalWindow,UserAlert}.swift`, `Sources/SkrepkaLinuxUI/{App,Appearance,Branding,Picker,Settings,Tray}/**`, `Sources/SkrepkaCore/{Branding,MenuBar}/**`
+- Paths: `Sources/Skrepka/{Branding,MenuBar,Picker,Settings,Sync,Welcome}/**`, `Sources/Skrepka/Platform/{AccessoryPanel,AppModalWindow,UserAlert}.swift`, `Sources/SkrepkaLinuxUI/{App,Appearance,Branding,Picker,Settings,Tray}/**`, `Sources/SkrepkaLinuxUI/Backend/{CssInstaller,GtkBuild}.swift`, `Sources/SkrepkaCore/{Branding,MenuBar}/**`
 - Widths: each window at its own size; on Linux at interface sizes 100% and 150%
 - States: default, hover, focus, open, loading, empty, error
 - Themes: light, dark
