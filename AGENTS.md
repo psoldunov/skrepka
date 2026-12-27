@@ -10,6 +10,18 @@ Linux is supported on KDE Plasma (tested on a real Steam Deck), GNOME, sway and
 X11 — but GNOME, sway and X11 have only ever run in headless containers. Keep
 that distinction in anything you write about them.
 
+The stack is Swift in one SwiftPM package, with no Xcode project: SwiftUI, AppKit
+and SwiftData on the Mac, GTK 4 and SQLite on Linux, SwiftNIO with TLS for sync
+on both.
+
+Read before you change anything:
+
+- `GLOSSARY.md`: the domain's words. Use them in code, docs and prompts.
+- `docs/adr/`: the load-bearing decisions. A change that contradicts one adds an
+  ADR that supersedes it. Decisions on sync and the Linux side taken before this
+  folder existed are in `docs/linux-sync/open-questions.md`.
+- `.ensemblr-factory/verify.md`: the checks a change passes before it is done.
+
 ## Build and run
 
 ```
@@ -262,6 +274,53 @@ the real permission path.
 - `Tests/` — Swift Testing, one suite directory per library that has tests;
   `SkrepkaDaemonTests` covers the daemon, its D-Bus interface and the CLI
   together. `Tests/SkrepkaTestSupport/` is what the suites share.
+
+## Gates
+
+Each command checks and changes no tracked file. Rows with `local` run on this
+machine, through Ensemblr's compute queue; rows with `CI` run in
+`.github/workflows/ci.yml`, on every pull request and on pushes to `master`.
+
+| Gate | Command | Where |
+| --- | --- | --- |
+| doctor | `scripts/doctor.sh` | local, CI |
+| doctor-linux | `scripts/doctor-linux.sh` | CI |
+
+CI runs `doctor` on a Mac, so a green CI `doctor` is the Mac run that a change
+made on Linux still owes. `doctor-linux` can also run on a Mac before the push,
+once `scripts/linux-image.sh` has built the image.
+
+## Conventions
+
+- `.env.example` lists every environment variable the app and
+  `scripts/notarize.sh` read; each script's header documents its own `SKREPKA_*`
+  options. Secrets come from Infisical, Ensemblr Secret rows or CI variables,
+  never from a file in the repository. `.env` holds the path to the notarization
+  key, not the key.
+- Commit messages are `<type>: <description>`, with the types `CONTRIBUTING.md`
+  lists. Commits and pull requests carry no AI attribution.
+
+## Factory
+
+This repo follows the ensemblr-factory repo contract: pack `generic`, base branch
+`master`.
+
+| File | Holds |
+| --- | --- |
+| `.ensemblr-factory/verify.md` | the verify checklist and the visual matrix |
+| `.ensemblr/settings.toml` | setup and run scripts, the automations with their ready markers, the tracker scope |
+| `.out-of-scope/<slug>.md` | one rejected idea per file; read before proposing one |
+
+A `.out-of-scope/` file:
+
+```markdown
+# <Title of the rejected idea>
+
+**Decision:** <one sentence>
+**Why:**
+- <reason>
+**Rejected in:** <item ref or change request>
+```
 
 ## Rules
 
