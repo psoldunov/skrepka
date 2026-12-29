@@ -1,5 +1,7 @@
 # 📎 Skrepka (SKRYEP-kuh)
 
+[![Listed on OpenMacApps](https://openmacapps.com/badge-large.svg)](https://openmacapps.com/apps/skrepka/)
+
 A clipboard-history manager for macOS and Linux. Press one shortcut anywhere and
 a picker opens over whatever app you are in, without taking focus away from it;
 choose an entry and it lands where you were typing. Machines you pair share
