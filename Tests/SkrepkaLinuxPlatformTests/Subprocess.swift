@@ -42,11 +42,27 @@ final class Subprocess {
         case spawnFailed(String, errno: Int32)
     }
 
-    /// Spawns a child, with each stream either inherited, discarded, or piped.
+    /// Spawns a child, with each stream either discarded or piped.
     ///
+    /// The child's pipe ends are always closed here. The parent's are too until
+    /// the return hands them over: a failed spawn would otherwise leak a pair of
+    /// descriptors nobody holds, which repeated failures turn into the
+    /// file-descriptor limit.
+    ///
+    /// - Parameters:
+    ///   - executable: The absolute path to run.
+    ///   - arguments: Its arguments, without the executable's own name.
+    ///   - environment: Its whole environment.
+    ///   - stdin: What its standard input is.
+    ///   - stdout: What its standard output is.
+    ///   - stderrPath: The file its standard error goes to. Clipboard-tool
+    ///     chatter is noise, hence the default; a long-lived child wants a real
+    ///     file, since a compositor's own complaint is the only thing that says
+    ///     why it failed to come up.
     /// - Returns: the child, plus the parent's end of whichever pipes were
     ///   asked for. The caller closes those. A throw closes them instead, so a
     ///   failed spawn leaves the caller nothing to clean up.
+    /// - Throws: ``Failure`` when the path is not executable or the spawn fails.
     static func spawn(
         _ executable: String,
         arguments: [String],
@@ -66,12 +82,6 @@ final class Subprocess {
         let streams = try openStreams(
             &actions, stdin: stdin, stdout: stdout, executable: executable
         )
-        // The child's ends are always this function's to close. The parent's
-        // are the caller's only once they have been returned, and everything
-        // that can go wrong happens before that — so until the last line, they
-        // are this function's too. Left out of the cleanup, a failed spawn
-        // would leak a pair of descriptors nobody holds a reference to, which
-        // repeated failures turn into the file-descriptor limit.
         var handedOff = false
         defer {
             for descriptor in streams.childEnds { close(descriptor) }
@@ -82,10 +92,6 @@ final class Subprocess {
             }
         }
 
-        // Clipboard-tool chatter is noise, so it goes to /dev/null by default.
-        // A long-lived child gets a real file instead: when a compositor fails
-        // to come up, its own complaint is the only thing that says why, and
-        // discarding it turns a diagnosable failure into a flake.
         posix_spawn_file_actions_addopen(
             &actions, 2, stderrPath, O_WRONLY | O_CREAT | O_TRUNC, 0o644
         )
@@ -96,14 +102,32 @@ final class Subprocess {
             for pointer in argv + envp { free(pointer) }
         }
 
+        var attributes = posix_spawnattr_t()
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        unblockSignals(&attributes)
+
         var pid: pid_t = 0
-        let result = posix_spawn(&pid, executable, &actions, nil, argv, envp)
+        let result = posix_spawn(&pid, executable, &actions, &attributes, argv, envp)
         guard result == 0 else { throw Failure.spawnFailed(executable, errno: result) }
-        // Ownership moves with the return, and nothing between here and it can
-        // fail, so this is the one point where it is true to say the caller has
-        // the parent ends.
         handedOff = true
         return (Subprocess(pid: pid), streams.stdin, streams.stdout)
+    }
+
+    /// Starts the child with no signal blocked.
+    ///
+    /// A child inherits the spawning thread's signal mask, and the threads Swift
+    /// runs tests on block SIGTERM. Without this, ``terminate()`` waits its full
+    /// three seconds before SIGKILL and holds one of those threads throughout,
+    /// which on a four-core machine leaves too few for the tests that wait on a
+    /// clock.
+    ///
+    /// - Parameter attributes: The initialised spawn attributes to set it on.
+    private static func unblockSignals(_ attributes: inout posix_spawnattr_t) {
+        var unblocked = sigset_t()
+        sigemptyset(&unblocked)
+        posix_spawnattr_setsigmask(&attributes, &unblocked)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSIGMASK))
     }
 
     /// Wires whichever streams were asked to be piped, sending the rest to
