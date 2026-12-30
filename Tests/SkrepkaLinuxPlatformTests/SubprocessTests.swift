@@ -25,6 +25,18 @@ struct SubprocessTests {
         #expect(status == 0)
     }
 
+    /// A child that inherits the test thread's blocked signals sits out SIGTERM
+    /// until ``Subprocess/terminate()`` falls back to SIGKILL three seconds later.
+    @Test("a child ends on SIGTERM, whatever the spawning thread blocks")
+    func terminateDoesNotWaitForTheKill() throws {
+        let child = try Subprocess.spawn("/bin/sleep", arguments: ["30"], environment: [:]).process
+
+        let started = ContinuousClock.now
+        child.terminate()
+
+        #expect(ContinuousClock.now - started < .seconds(1))
+    }
+
     /// Once `waitpid` has returned a child, its pid may belong to another
     /// process, and waiting for it again never succeeds.
     @Test("a child whose exit was already read keeps its status and is not terminated again")
