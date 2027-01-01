@@ -15,6 +15,9 @@
 #   - VERSION is the one the pacscript pins;
 #   - the pacscript is committed exactly as it is on disk, so what Pacstall
 #     ships is what this repository records;
+#   - gh is logged in, and either set to SSH for github.com or using a token
+#     with the workflow scope: gh auth refresh -h github.com -s workflow. A
+#     token GitHub lists no scopes for is let through;
 #   - the release's .deb matches the .sha256 published beside it, and the
 #     pacscript's hash.
 #
@@ -73,6 +76,31 @@ pacscript_full_version() {
 	printf '%s%s\n' "${version}" "${release:+-${release}}"
 }
 
+# fork_url FORK — the URL to push FORK through: SSH when that is gh's protocol
+# for github.com, HTTPS otherwise. gh auth login sets the protocol for the
+# host; without -h, gh answers its default instead, which stays https.
+fork_url() {
+	if [[ "$(gh config get git_protocol -h github.com 2> /dev/null)" == ssh ]]; then
+		printf 'git@github.com:%s.git\n' "$1"
+	else
+		printf 'https://github.com/%s.git\n' "$1"
+	fi
+}
+
+# require_workflow_scope — exits 1 when gh's token has scopes and workflow is
+# not one of them; with --dry-run, prints a note instead. The branch starts
+# from upstream's master, so it can carry a workflow file the fork does not have
+# yet, and GitHub refuses that over HTTPS from such a token. A token GitHub
+# lists no scopes for, such as a fine-grained one, is left for the push to judge.
+require_workflow_scope() {
+	local scopes remedy="run gh auth refresh -h github.com -s workflow"
+	scopes="$(gh auth status --active --hostname github.com --json hosts \
+		--jq '.hosts["github.com"][0].scopes // empty')"
+	[[ -n "${scopes}" && ", ${scopes}, " != *", workflow, "* ]] || return 0
+	[[ "${DRY_RUN}" == 1 ]] || fail "gh's token has no workflow scope, and GitHub can refuse the push without it; ${remedy}."
+	echo "note: gh's token has no workflow scope; a real run refuses to publish until you ${remedy}."
+}
+
 # --------------------------------------------------------------------------
 # Checks
 # --------------------------------------------------------------------------
@@ -89,6 +117,9 @@ fi
 
 gh auth status > /dev/null 2>&1 || fail "gh is not logged in; run gh auth login."
 OWNER="$(gh api user --jq .login)"
+FORK="${OWNER}/pacstall-programs"
+FORK_URL="$(fork_url "${FORK}")"
+[[ "${FORK_URL}" != https://* ]] || require_workflow_scope
 
 require_docker
 
@@ -195,7 +226,6 @@ fi
 # Fork, push, open
 # --------------------------------------------------------------------------
 
-FORK="${OWNER}/pacstall-programs"
 if ! gh repo view "${FORK}" > /dev/null 2>&1; then
 	bold "Forking ${UPSTREAM} to ${FORK}"
 	gh repo fork "${UPSTREAM}" --clone=false --default-branch-only
@@ -203,11 +233,6 @@ if ! gh repo view "${FORK}" > /dev/null 2>&1; then
 		gh repo view "${FORK}" > /dev/null 2>&1 && break
 		sleep 3
 	done
-fi
-if [[ "$(gh config get git_protocol 2> /dev/null)" == ssh ]]; then
-	FORK_URL="git@github.com:${FORK}.git"
-else
-	FORK_URL="https://github.com/${FORK}.git"
 fi
 if programs remote get-url fork > /dev/null 2>&1; then
 	programs remote set-url fork "${FORK_URL}"

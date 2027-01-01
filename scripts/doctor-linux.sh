@@ -67,6 +67,7 @@ linux_env_reenter scripts/doctor-linux.sh "$@"
 # There is no `xcrun` here, so it is invoked directly.
 check "format" swift-format lint --strict --recursive --parallel Sources Tests
 check "GNOME extension" scripts/test-gnome-extension.sh
+check "Pacstall publisher" scripts/test-publish-pacstall.sh
 
 # SwiftLint publishes prebuilt Linux binaries. The build image and the nix
 # sandbox both carry 0.65.1; a native toolchain without it reports a skip.

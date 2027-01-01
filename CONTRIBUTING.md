@@ -109,7 +109,7 @@ headless.
 ## The quality gate
 
 ```sh
-scripts/doctor.sh          # format check, GNOME extension checks, lint, build with warnings as errors, tests, dead-code scan
+scripts/doctor.sh          # format check, GNOME extension and Pacstall publisher checks, lint, build with warnings as errors, tests, dead-code scan
 scripts/doctor.sh --fast   # everything but the tests and the dead-code scan — the mid-edit loop
 ```
 
